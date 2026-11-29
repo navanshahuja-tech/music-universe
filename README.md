@@ -1,0 +1,197 @@
+# Sonic Atlas
+
+A 2D similarity map of the 75,000 most-tagged artists in MusicBrainz.
+
+```
+data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_points.json   ──► web/public/ (static map data)
+   (JSON dump,           stream → tags → TF-IDF       output/bands_metadata.csv ──► upload_to_supabase.py ──► Supabase
+    never extracted)     → UMAP (cosine)                                                                     (search, details,
+                         → similar artists                                                                    similar artists)
+```
+
+- **Map data** (`id`, `name`, `x`, `y`, `g` = primary genre, `f` = genre family,
+  `p` = popularity) ships as a
+  static asset, so the map renders with no backend at all.
+- **Search and full metadata** (type, country, years, all tags) come from Supabase via the
+  `search_bands` RPC and the `bands` table. If Supabase isn't configured or fails, the
+  frontend searches the static map data offline.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `build_musicbrainz_map.py` | Streaming MusicBrainz → coordinates pipeline |
+| `upload_to_supabase.py` | Bulk `COPY` + upsert of `output/bands_metadata.csv` |
+| `supabase/migrations/20261129000000_create_bands.sql` | Table, trigram indexes, RLS read policy, `search_bands` RPC |
+| `supabase/migrations/20261129010000_add_band_similar.sql` | `similar_ids` column (similar artists) |
+| `data/artist.tar.xz` | MusicBrainz JSON artist dump (ignored by git) |
+| `output/` | Generated files (ignored by git) |
+| `web/` | Vite + React + TypeScript + deck.gl frontend |
+| `web/public/map_points.json` | Tracked static map data and offline search index |
+
+`fetch_data.py`, `process_map.py`, `bands.json`, and `cache.db` belong to the earlier
+Last.fm prototype. Sonic Atlas doesn't use them.
+
+## Setup (macOS)
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env          # fill in SUPABASE_DB_URL
+cp web/.env.example web/.env.local   # fill in VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
+```
+
+The stack is verified on macOS with system Python 3.9: numpy 2.0.2, numba 0.60.0,
+scikit-learn 1.6.1, umap-learn 0.5.12. `pynndescent` is pinned to `0.5.13` for
+compatibility with that Numba/NumPy combination.
+
+Download the `artist` JSON dump from the
+[MusicBrainz JSON dumps](https://data.metabrainz.org/pub/musicbrainz/data/json-dumps/)
+(`LATEST/artist.tar.xz`) to `data/artist.tar.xz`.
+
+## 1. Build the map
+
+```bash
+# quick smoke test (stops after 5,000 matching artists)
+.venv/bin/python build_musicbrainz_map.py --test-limit 5000
+
+# full build
+.venv/bin/python build_musicbrainz_map.py --input data/artist.tar.xz --min-tags 2 --max-artists 75000
+cp output/map_points.json web/public/map_points.json
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--input` | `data/artist.tar.xz` | Dump path; read with `tarfile.open(..., mode="r\|xz")` |
+| `--min-tags` | `2` | Minimum distinct non-noise tags/genres per artist |
+| `--only-groups` | off | Keep only `type == "Group"` |
+| `--max-artists` | `75000` | Keep the N most popular matching artists |
+| `--test-limit` | none | Stop streaming after N matching artists |
+| `--output-dir` | `output` | Where outputs are written |
+| `--cache` | `output/artist_candidates.jsonl.gz` | Compact cache of tagged artists (see below) |
+| `--no-cache` | off | Always stream the dump; don't read or write the cache |
+| `--umap-input` | `tfidf` | `tfidf` (sparse, best) or `svd` (TruncatedSVD-50 first) |
+
+The first full run streams the dump (~1.75 GB) and also writes a ~30 MB gzip cache
+of every tagged artist. Later runs read the cache instead, so retuning ranking or
+layout takes ~2 minutes. Delete the cache after downloading a new dump. The cache is
+only written by complete runs (never with `--test-limit`), and it's written atomically.
+
+How the pipeline works:
+
+1. Streams `mbdump/artist` line by line from the xz tar without extracting it, and keeps
+   a bounded min-heap of the top `--max-artists` artists by popularity (ties broken by
+   tag count). Special-purpose artists (`Various Artists`, `[unknown]`, …) are skipped.
+2. Drops noise tags (`seen live`, `favorites`, …), net-downvoted tags, and
+   self-referential tags (`carlozerulodj`, the artist's own name). Genres are weighted
+   1.5× over free-form tags.
+3. Builds a log-scaled TF-IDF artist × tag matrix focused on sound. Tags used by
+   fewer than 3 artists are dropped, and non-musical tags ("british", "female
+   vocalist", …) are down-weighted to 0.3×.
+4. Runs UMAP (cosine, `n_neighbors=15`, `min_dist=0.02`, seed 42) directly on the
+   sparse matrix. Coordinates are scaled into [-1000, 1000], then a tiny overlap pass
+   (0.2 units) un-stacks artists with identical tags without flattening clusters.
+5. Assigns each artist a genre family (Metal, Rock, Hip Hop, …; rules in
+   `_FAMILY_PHRASES`) and computes its 8 most similar artists by full TF-IDF cosine,
+   with a small bonus for better-known names.
+6. Writes `map_points.json` and `.json.gz` (compact points) plus `bands_metadata.csv`
+   (Postgres-ready, with `tags` as a `text[]` literal).
+
+### Layout quality
+
+Settings were chosen by measuring *neighbor preservation*: of each artist's 15 most
+tag-similar artists, how many are also among its 15 nearest dots on the map.
+
+| Layout | Preservation |
+| --- | --- |
+| SVD-50 → UMAP `n_neighbors=30, min_dist=0.45` + 3-unit spacing (old) | 0.33 vs SVD neighbors; looked like an even grid |
+| SVD-50 → UMAP `n_neighbors=15, min_dist=0.02` + 0.2 spacing | 0.45 vs SVD neighbors, 0.16 vs TF-IDF neighbors |
+| **TF-IDF → UMAP `n_neighbors=15, min_dist=0.02` + 0.2 spacing** | **0.28 vs TF-IDF neighbors** |
+
+A 2D map can't keep every relationship, so the artist panel's "Similar artists"
+comes from `similar_ids` (exact tag similarity), not from map distance.
+
+### Popularity (spam-resistant)
+
+Raw MusicBrainz vote totals are easy to brigade. SB19 had 23k tag votes (vs. ~430
+for The Beatles), and some artists self-apply 100+ tags. `popularity_score()`:
+
+- counts only the top 15 tags, each capped at 30 votes, plus rating votes (capped at
+  60, worth half a tag vote each);
+- applies the harsher of two brigade penalties, floored at 10%:
+  - any single tag above 80 votes (no organic artist has one) → × 80 / max votes;
+  - flat voting: more than 5 tags within 75% of the top tag's votes (organic tagging
+    falls off steeply; brigades vote every tag evenly) → × (5 / n)².
+- is stored ×10 as an integer.
+
+The thresholds were picked from the full dump; see the constants at the top of the
+script. Result: the top 30 are The Beatles, Taylor Swift, Pink Floyd, Aphex Twin,
+Queen, Björk, Radiohead, …, and SB19 ranks #317 instead of #1.
+
+## 2. Load Supabase
+
+Apply both migrations in order (Supabase SQL editor, or `supabase db push`), then:
+
+```bash
+.venv/bin/python upload_to_supabase.py            # reads output/bands_metadata.csv
+```
+
+`SUPABASE_DB_URL` must be the project's **Session Pooler** Postgres URI. The script
+stages rows with `COPY` into a temp table, upserts them into `public.bands`, and
+deletes rows that are no longer in the map, all in one transaction. That keeps search
+in sync with the static map. Pass `--keep-stale` to skip the delete. It refuses to
+sync an empty CSV.
+
+Security: `anon` and `authenticated` get `SELECT` on `bands` plus `EXECUTE` on
+`search_bands` and nothing else. RLS is enabled. Only the publishable/anon key ever
+reaches the browser.
+
+## 3. Frontend
+
+```bash
+cd web
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # type-check + production build to web/dist
+npm run lint
+```
+
+### Map rendering
+
+- **Level of detail:** zoomed out, only the ~2,500 most popular artists render as
+  bright "stars" and the rest as faint dust. Each zoom level brightens 4× more artists,
+  so star density on screen stays constant.
+- **Genre families:** dots are colored by 16 broad families. The legend lists every
+  family; click one to isolate it, or ▸ to expand its subgenres (e.g. Metal → Black,
+  Thrash, Death, Doom, Sludge…) and isolate one of those.
+- **Dot size = standing within the genre:** each artist is ranked by popularity
+  inside its genre family (70%) and overall (30%) (`web/src/popularity.ts`). A steep
+  curve keeps most dots small, so each genre's legends stand out; the biggest are drawn
+  on top. The artist panel and tooltip show the tier: *Legend* (top 2% of the family),
+  *Established* (top 15%), *Known* (top 50%), *Underground*. Zoomed-out "stars" and
+  label priority use the same score, so a jazz or blues legend isn't hidden as dust.
+- **Zoom scaling:** dots grow much more slowly than the map (capped at 1.5×), so
+  neighbors separate as you zoom. Max zoom is 9. Search and similar-artist clicks fly
+  to zoom 6.3, where artists inside a tight cluster are clearly apart. The flight is
+  animated in `App.tsx`. It must clear the `zoomX`/`zoomY` fields that deck.gl's
+  orthographic controller writes after a scroll zoom; otherwise the viewport keeps
+  drawing at the old zoom.
+- **Labels:** placed on the CPU by popularity, without overlaps, CJK-width aware, and
+  never under the floating panels. deck.gl's GPU `CollisionFilterExtension` is
+  deliberately not used; it hid every label with the current luma.gl.
+
+## Deploy (static)
+
+Build command `npm run build`, root directory `web`, output directory `dist`. Set
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as build-time environment variables.
+
+- **Vercel**: `web/vercel.json` rewrites all routes to `index.html`.
+- **Cloudflare Pages**: SPA fallback is automatic. `web/public/_headers` gives
+  `map_points.json` a one-day cache. The ~8.4 MB file is under the 25 MB per-file limit,
+  and both hosts serve it compressed (≈3.4 MB gzip).
+
+## What git ignores
+
+`.venv/`, `.env`, `web/.env.local`, `data/`, `output/`, `cache.db*`, `bands.json`. Never
+commit the dump, generated outputs, or credentials. `web/public/map_points.json` *is*
+committed on purpose.

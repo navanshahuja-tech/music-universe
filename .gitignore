@@ -1,0 +1,14 @@
+.venv/
+.env
+web/.env.local
+__pycache__/
+*.py[cod]
+cache.db
+cache.db-shm
+cache.db-wal
+bands.json
+data/
+output/
+.DS_Store
+.playwright-mcp/
+web/dist/

@@ -1,0 +1,9 @@
+requests
+python-dotenv
+scikit-learn
+umap-learn
+numpy
+tqdm
+orjson
+pynndescent==0.5.13
+psycopg[binary]>=3.2,<4
