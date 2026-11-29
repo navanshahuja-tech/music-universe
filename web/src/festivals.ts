@@ -1,3 +1,5 @@
+import { dataUrl } from './dataUrl'
+
 /** A festival edition from public/festivals.json (built by build_festival_data.py). */
 export type Festival = {
   id: string
@@ -21,7 +23,7 @@ let request: Promise<Festival[]> | null = null
 
 /** Fetches the festival lineups once; later calls share the same request. */
 export function loadFestivals(): Promise<Festival[]> {
-  request ??= fetch('/festivals.json')
+  request ??= fetch(dataUrl('festivals.json'))
     .then((response) => {
       if (!response.ok) throw new Error(`Could not load festivals (${response.status})`)
       return response.json() as Promise<Festival[]>

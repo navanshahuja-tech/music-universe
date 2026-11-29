@@ -1,9 +1,32 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+
+/**
+ * Content hash of each data file in public/, appended to its URL as ?v=… The files are
+ * cached by browsers for a day, so without this a deploy with new data (e.g. the era
+ * years added to map_points.json) is ignored by anyone who visited recently.
+ */
+function dataVersions(): Record<string, string> {
+  const files = ['map_points.json', 'map_points_sphere.json', 'festivals.json']
+  return Object.fromEntries(
+    files.map((name) => {
+      const path = new URL(`./public/${name}`, import.meta.url)
+      const hash = existsSync(path)
+        ? createHash('sha256').update(readFileSync(path)).digest('hex').slice(0, 12)
+        : 'missing'
+      return [name, hash]
+    }),
+  )
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __DATA_VERSIONS__: JSON.stringify(dataVersions()),
+  },
   build: {
     // deck.gl (2D map + 3D globe layers) is one ~950 kB vendor chunk (~265 kB gzip),
     // cached separately from app code.

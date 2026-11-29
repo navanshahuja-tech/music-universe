@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
+import { dataUrl } from './dataUrl'
 import { ArtistArtwork, MusicControlBar, TopPreviews } from './MusicPlayer'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
@@ -449,7 +450,7 @@ function App() {
 
   useEffect(() => {
     let active = true
-    fetch('/map_points.json')
+    fetch(dataUrl('map_points.json'))
       .then((response) => {
         if (!response.ok) throw new Error(`Could not load map_points.json (${response.status})`)
         return response.json() as Promise<RawMapPoint[]>
@@ -501,7 +502,7 @@ function App() {
   useEffect(() => {
     if (viewMode !== '3d' || globeRequestedRef.current) return
     globeRequestedRef.current = true
-    fetch('/map_points_sphere.json')
+    fetch(dataUrl('map_points_sphere.json'))
       .then((response) => {
         if (!response.ok) throw new Error(`Could not load the globe (${response.status})`)
         return response.json() as Promise<Array<{ id: string; lat: number; lon: number }>>

@@ -351,6 +351,14 @@ The top bar's **About this map** opens a plain-language explanation of how posit
 colour, size, lines and the globe work, plus the map's limits
 (`web/src/AboutPanel.tsx`).
 
+### Data caching
+
+`web/public/_headers` lets browsers cache the data files for a day. To make sure a
+deploy with new data is never hidden by a stale copy, `vite.config.ts` hashes
+`map_points.json`, `map_points_sphere.json` and `festivals.json` at build time.
+`web/src/dataUrl.ts` then requests them as `/<file>?v=<hash>`, so changed data gets a
+new URL and unchanged data stays cached.
+
 ## Deploy (static)
 
 Build command `npm run build`, root directory `web`, output directory `dist`. Set
