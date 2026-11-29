@@ -1,0 +1,351 @@
+import {
+  _GlobeController as GlobeController,
+  _GlobeView as GlobeView,
+  _GlobeViewport as GlobeViewport,
+  LayerExtension,
+} from '@deck.gl/core'
+import type { MapPoint } from './mapLayers'
+
+/** Globe camera: deck.gl GlobeView view state. */
+export type GlobeState = {
+  longitude: number
+  latitude: number
+  zoom: number
+  /** Roll of the globe on screen; free rotation changes it. */
+  bearing?: number
+  minZoom: number
+  maxZoom: number
+}
+
+type Rect = { left: number; top: number; right: number; bottom: number }
+
+type Vec3 = [number, number, number]
+
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/**
+ * GlobeController with free (trackball) rotation.
+ *
+ * deck.gl's controller already rotates the globe about the camera's own axes, but it
+ * locks "north up" whenever the bearing is within 1° of zero: horizontal drags then
+ * spin around the polar axis and latitude is clamped short of the poles, i.e. the
+ * globe turns on a fixed axis. This subclass undoes that lock at the start of every
+ * drag by restoring the camera-frame horizontal axis (position × right, using
+ * deck.gl's own tangent basis), so the globe can be rolled in any direction, over the
+ * poles, and keeps spinning freely after a flick.
+ */
+export class FreeGlobeController extends GlobeController {
+  constructor(...args: ConstructorParameters<typeof GlobeController>) {
+    super(...args)
+    const self = this as unknown as { ControllerState: new (...a: never[]) => object }
+    const BaseState = self.ControllerState as unknown as new (...a: never[]) => {
+      panStart(params: unknown): {
+        getState(): Record<string, unknown>
+        _getUpdatedState(update: Record<string, unknown>): unknown
+      }
+      getViewportProps(): { longitude: number; latitude: number; bearing?: number }
+    }
+    self.ControllerState = class FreeGlobeState extends BaseState {
+      panStart(params: unknown) {
+        const next = super.panStart(params)
+        const state = next.getState()
+        if (!state.startPanLockBearing) return next
+        const { longitude, latitude, bearing = 0 } = this.getViewportProps()
+        const phi = (latitude * Math.PI) / 180
+        const lambda = (longitude * Math.PI) / 180
+        const b = (bearing * Math.PI) / 180
+        const position: Vec3 = [
+          Math.cos(phi) * Math.cos(lambda),
+          Math.cos(phi) * Math.sin(lambda),
+          Math.sin(phi),
+        ]
+        const north: Vec3 = [-Math.sin(phi) * Math.cos(lambda), -Math.sin(phi) * Math.sin(lambda), Math.cos(phi)]
+        const east: Vec3 = [-Math.sin(lambda), Math.cos(lambda), 0]
+        const right: Vec3 = [
+          east[0] * Math.cos(b) - north[0] * Math.sin(b),
+          east[1] * Math.cos(b) - north[1] * Math.sin(b),
+          east[2] * Math.cos(b) - north[2] * Math.sin(b),
+        ]
+        const frame = state.startPanCameraFrame as Record<string, unknown>
+        return next._getUpdatedState({
+          startPanCameraFrame: { ...frame, axisHorizontal: cross(position, right) },
+          startPanLockBearing: false,
+        }) as typeof next
+      }
+    } as unknown as new (...a: never[]) => object
+  }
+}
+
+// farZMultiplier: artists lifted by fame can sit beyond the default far plane near the rim.
+export const GLOBE_VIEW = new GlobeView({
+  id: 'globe',
+  controller: { type: FreeGlobeController, inertia: 400 },
+  resolution: 5,
+  farZMultiplier: 2,
+})
+
+const MAX_LATITUDE = 85.051129
+
+/**
+ * deck.gl draws the globe at scale 2^zoom / (π·cos(latitude)), so the same `zoom`
+ * looks larger away from the equator. This is the equator-equivalent zoom, i.e. the
+ * true on-screen scale, used for dot sizes, labels, lift, framing and flights.
+ */
+export function effectiveZoom(state: { zoom: number; latitude: number }): number {
+  const latitude = Math.max(-MAX_LATITUDE, Math.min(MAX_LATITUDE, state.latitude))
+  return state.zoom - Math.log2(Math.cos((latitude * Math.PI) / 180))
+}
+
+/** Inverse of effectiveZoom: the deck.gl zoom that gives `effective` at `latitude`. */
+export function deckZoom(effective: number, latitude: number): number {
+  const clamped = Math.max(-MAX_LATITUDE, Math.min(MAX_LATITUDE, latitude))
+  return effective + Math.log2(Math.cos((clamped * Math.PI) / 180))
+}
+
+/**
+ * Hides vertices on the far side of the globe using deck.gl's ray/sphere test.
+ * Artists are drawn without depth-testing against the surface: near the rim the
+ * surface curves toward the camera so steeply that it would clip the front-side
+ * dots into "C" shapes. With this, front artists are always whole and far-side
+ * artists are always hidden.
+ */
+export class GlobeBackfaceCull extends LayerExtension {
+  static extensionName = 'GlobeBackfaceCull'
+
+  getShaders() {
+    return {
+      inject: {
+        'vs:DECKGL_FILTER_GL_POSITION': `
+          if (project_globe_is_occluded(geometry.position.xyz)) {
+            position = vec4(0.0, 0.0, 2.0, 1.0);
+          }
+        `,
+      },
+    }
+  }
+}
+
+/** Layer props for globe artists, arcs and labels: culled, not depth-tested. */
+export const GLOBE_OVERLAY_PROPS = {
+  extensions: [new GlobeBackfaceCull()],
+  parameters: { depthCompare: 'always' as const, depthWriteEnabled: false },
+}
+
+const EARTH_RADIUS_METERS = 6_371_000
+/** Height of the lift above the surface, in screen pixels. */
+const LIFT_PIXELS = 8
+
+/**
+ * Altitude for dots, arcs and labels so they never z-fight with (or dip behind) the
+ * globe surface. It is a fixed number of screen pixels, not meters: a fixed 150 km
+ * lift was right for the whole-globe view, but at deep zoom the camera is only
+ * ~200 km above the surface, so the artists were magnified ~4× by perspective.
+ * Quantised to half zoom levels to limit position updates. All artists share it,
+ * so it acts like a slightly larger sphere (no relative distortion).
+ */
+export function globeAltitude(zoom: number): number {
+  const step = Math.round(zoom * 2) / 2
+  return (LIFT_PIXELS * EARTH_RADIUS_METERS) / pixelsPerRadian(step)
+}
+
+/**
+ * Fame height (3D only): artists rise above the globe by popularity within their
+ * genre (size score s, see popularity.ts). Underground artists stay on the solid
+ * globe, where zoomed-in reading works; legends float in an outer shell. The steep
+ * curve matches dot size: s=0.5 → 1% of the maximum, s=0.9 → 48%, s=0.95 → 70%,
+ * s=0.99 → 93%.
+ * (Underground-at-the-core was considered, but the camera cannot go inside the globe,
+ * so deep artists would always be thousands of km away and unreadable.)
+ */
+export const FAME_LIFT_MAX = 0.35 // of the globe radius
+const FAME_CURVE = 7
+
+export function fameLiftMeters(sizeScore: number): number {
+  return FAME_LIFT_MAX * EARTH_RADIUS_METERS * sizeScore ** FAME_CURVE
+}
+
+/**
+ * Share of the fame height applied at a zoom: full over the whole-globe view, easing
+ * to zero by FAME_FADE_LEVELS zoom levels closer. deck.gl sizes "pixels" by
+ * perspective relative to the surface, so lifted artists near a close camera would be
+ * magnified (huge labels and dots); flattening on approach keeps zoomed-in reading
+ * exact while the overview shows the fame structure.
+ */
+const FAME_FADE_START = 0.75 // zoom levels above the whole-globe view
+const FAME_FADE_LEVELS = 3
+
+export function fameLiftScale(zoom: number, wholeGlobeZoom: number): number {
+  const step = Math.round(zoom * 2) / 2
+  const progress = (step - wholeGlobeZoom - FAME_FADE_START) / FAME_FADE_LEVELS
+  const clamped = Math.min(1, Math.max(0, progress))
+  // Smoothstep, so the flattening starts and ends gently.
+  return 1 - clamped * clamped * (3 - 2 * clamped)
+}
+
+/**
+ * Zoom at which an artist's surroundings read as separate dots. Positions are at
+ * least 6e-4 rad apart (build_musicbrainz_map.py SPHERE_MIN_SEPARATION); at zoom z
+ * one radian spans about 81.5·2^z px, so zoom 8.3 puts neighbours ≥ 15 px apart.
+ */
+export const GLOBE_FOCUS_ZOOM = 8.3
+export const GLOBE_MAX_ZOOM = 10
+
+/** Pixels per radian of great-circle distance at a given globe zoom. */
+export function pixelsPerRadian(zoom: number): number {
+  return (512 * 2 ** zoom) / (2 * Math.PI)
+}
+
+/** Zoom at which the whole globe fills about 85% of the stage height. */
+export function globeFitZoom(stageHeight: number): number {
+  return Math.log2((0.425 * Math.max(stageHeight, 200)) / pixelsPerRadian(0))
+}
+
+/**
+ * Globe zoom → the 2D map zoom that gives the same dot sizes. Calibrated so the
+ * whole-globe view matches the 2D overview and dots then grow at the same rate.
+ */
+export function sizeZoomForGlobe(globeZoom: number, stageHeight: number, overviewZoom2d: number) {
+  return overviewZoom2d + (globeZoom - globeFitZoom(stageHeight))
+}
+
+export function unitVector(lon: number, lat: number): [number, number, number] {
+  const phi = (lat * Math.PI) / 180
+  const lambda = (lon * Math.PI) / 180
+  return [Math.cos(phi) * Math.cos(lambda), Math.cos(phi) * Math.sin(lambda), Math.sin(phi)]
+}
+
+export function angularDistance(a: [number, number], b: [number, number]): number {
+  const [ax, ay, az] = unitVector(a[0], a[1])
+  const [bx, by, bz] = unitVector(b[0], b[1])
+  return Math.acos(Math.min(1, Math.max(-1, ax * bx + ay * by + az * bz)))
+}
+
+/** Normalised mean direction of several [lon, lat] points, as [lon, lat]. */
+export function centroid(points: Array<[number, number]>): [number, number] {
+  let x = 0
+  let y = 0
+  let z = 0
+  for (const [lon, lat] of points) {
+    const [px, py, pz] = unitVector(lon, lat)
+    x += px
+    y += py
+    z += pz
+  }
+  const length = Math.hypot(x, y, z) || 1
+  return [(Math.atan2(y, x) * 180) / Math.PI, (Math.asin(z / length) * 180) / Math.PI]
+}
+
+/**
+ * Screen position of a point, or null when it is on (or too close to) the far side
+ * of the globe. `minFacing` is the minimum cosine between the point and the view
+ * centre; a little above 0 keeps labels off the crowded rim. `extraAltitude` is the
+ * artist's fame height, if any.
+ */
+export function makeGlobeProjector(
+  state: GlobeState,
+  width: number,
+  height: number,
+  minFacing = 0.15,
+) {
+  const viewport = new GlobeViewport({
+    width,
+    height,
+    longitude: state.longitude,
+    latitude: state.latitude,
+    zoom: state.zoom,
+    bearing: state.bearing ?? 0,
+  })
+  const [cx, cy, cz] = unitVector(state.longitude, state.latitude)
+  const altitude = globeAltitude(effectiveZoom(state))
+  return (lon: number, lat: number, extraAltitude = 0): [number, number] | null => {
+    const [px, py, pz] = unitVector(lon, lat)
+    if (px * cx + py * cy + pz * cz < minFacing) return null
+    const [x, y] = viewport.project([lon, lat, altitude + extraAltitude])
+    return [x, y]
+  }
+}
+
+const WIDE_CHARACTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/
+
+function estimateLabelWidth(name: string): number {
+  let width = 0
+  for (const character of name) width += WIDE_CHARACTER.test(character) ? 12.5 : 6.6
+  return Math.max(26, width)
+}
+
+/**
+ * Overlap-free label placement for the globe: same rules as the 2D map (priority
+ * artists first, then by size score; never under the floating panels), using the
+ * globe projection and skipping the far side.
+ */
+export function placeGlobeLabels({
+  candidates,
+  position,
+  unit,
+  view,
+  project,
+  liftOf,
+  radiusOf,
+  width,
+  height,
+  obstacles,
+  include,
+  maxLabels,
+}: {
+  candidates: MapPoint[]
+  position: (band: MapPoint) => [number, number] | undefined
+  /** Precomputed unit vector per artist, for a cheap visibility pre-check. */
+  unit: (band: MapPoint) => [number, number, number] | undefined
+  view: GlobeState
+  project: (lon: number, lat: number, extraAltitude?: number) => [number, number] | null
+  /** Fame height of an artist in meters (0 when fame height is off). */
+  liftOf: (band: MapPoint) => number
+  radiusOf: (band: MapPoint) => number
+  width: number
+  height: number
+  obstacles: Rect[]
+  include: (band: MapPoint) => boolean
+  maxLabels: number
+}): MapPoint[] {
+  const accepted: Rect[] = [...obstacles]
+  const labels: MapPoint[] = []
+  // Anything further from the view centre than the screen's half-diagonal (plus a
+  // margin) cannot be on screen: skip it with one dot product instead of projecting.
+  const [cx, cy, cz] = unitVector(view.longitude, view.latitude)
+  const reach = Math.min(
+    Math.PI / 2,
+    (1.2 * Math.hypot(width, height)) / 2 / pixelsPerRadian(effectiveZoom(view)),
+  )
+  const minDot = Math.cos(reach)
+  for (const band of candidates) {
+    if (labels.length >= maxLabels) break
+    const vector = unit(band)
+    if (!vector || vector[0] * cx + vector[1] * cy + vector[2] * cz < minDot) continue
+    if (!include(band)) continue
+    const lonLat = position(band)
+    if (!lonLat) continue
+    const screen = project(lonLat[0], lonLat[1], liftOf(band))
+    if (!screen) continue
+    const [x, y] = screen
+    if (x < 0 || y < 9 || x > width || y > height - 9) continue
+    const left = x + radiusOf(band) + 4
+    const box = { left, top: y - 9, right: left + estimateLabelWidth(band.name), bottom: y + 9 }
+    if (
+      box.right > width ||
+      accepted.some(
+        (other) =>
+          box.left < other.right + 8 &&
+          box.right + 8 > other.left &&
+          box.top < other.bottom + 5 &&
+          box.bottom + 5 > other.top,
+      )
+    ) {
+      continue
+    }
+    accepted.push(box)
+    labels.push(band)
+  }
+  return labels
+}

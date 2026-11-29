@@ -11,6 +11,7 @@ import {
   ChevronUp,
   Compass,
   ExternalLink,
+  Info,
   Headphones,
   Search,
   SlidersHorizontal,
@@ -18,8 +19,28 @@ import {
   X,
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
+import { AboutPanel } from './AboutPanel'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
 import { popularityTier, rankPopularity, type RawMapPoint } from './popularity'
+import {
+  angularDistance,
+  centroid,
+  deckZoom,
+  effectiveZoom,
+  globeAltitude,
+  GLOBE_FOCUS_ZOOM,
+  GLOBE_MAX_ZOOM,
+  GLOBE_VIEW,
+  globeFitZoom,
+  makeGlobeProjector,
+  pixelsPerRadian,
+  placeGlobeLabels,
+  fameLiftMeters,
+  fameLiftScale,
+  sizeZoomForGlobe,
+  unitVector,
+  type GlobeState,
+} from './globe'
 import {
   familyOf,
   filterKey,
@@ -89,6 +110,8 @@ const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
+/** A selection's lines must span at least this many pixels to be readable. */
+const MIN_CONSTELLATION_PIXELS = 120
 /** Bright "stars" on screen at the initial zoom; ×4 per zoom level (constant density). */
 const STARS_AT_INITIAL_ZOOM = 2500
 
@@ -110,7 +133,8 @@ function estimateLabelWidth(name: string): number {
 }
 
 const SUBGENRES_PER_FAMILY = 12
-const SIMILAR_SHOWN = 6
+/** Similar artists listed in the panel and joined to the selection by map lines. */
+const SIMILAR_SHOWN = 5
 
 function toSearchResult(band: MapPoint): SearchResult {
   return {
@@ -244,6 +268,18 @@ function App() {
   const detailRequestRef = useRef(0)
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
   const [overlayRects, setOverlayRects] = useState<Rect[]>([])
+  // 2D map (default) or 3D globe. Each keeps its own camera.
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
+  const [globePositions, setGlobePositions] = useState<Map<string, [number, number]> | null>(
+    null,
+  )
+  const [globeError, setGlobeError] = useState('')
+  const globeRequestedRef = useRef(false)
+  const [globeViewState, setGlobeViewState] = useState<GlobeState | null>(null)
+  // 3D only: lift artists above the globe by fame (legends float, underground on it).
+  const [fameHeight, setFameHeight] = useState(true)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const closeAbout = useCallback(() => setAboutOpen(false), [])
   const [viewState, setViewState] = useState<MapState>({
     target: [0, 0, 0],
     zoom: INITIAL_ZOOM,
@@ -280,6 +316,23 @@ function App() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (viewMode !== '3d' || globeRequestedRef.current) return
+    globeRequestedRef.current = true
+    fetch('/map_points_sphere.json')
+      .then((response) => {
+        if (!response.ok) throw new Error(`Could not load the globe (${response.status})`)
+        return response.json() as Promise<Array<{ id: string; lat: number; lon: number }>>
+      })
+      .then((points) => {
+        setGlobePositions(new Map(points.map((point) => [point.id, [point.lon, point.lat]])))
+      })
+      .catch((error: unknown) => {
+        globeRequestedRef.current = false
+        setGlobeError(error instanceof Error ? error.message : 'Could not load the globe.')
+      })
+  }, [viewMode])
 
   useEffect(() => {
     const query = searchQuery.trim()
@@ -515,9 +568,16 @@ function App() {
     const accepted: Rect[] = [...overlayRects]
     const labels: MapPoint[] = []
 
-    for (const band of bandsByPopularity) {
+    // The selection and its connected similar artists are placed first so they are
+    // always labelled; then everything else by popularity.
+    const priority = selectedBand ? [selectedBand, ...nearestNeighbors] : []
+    const priorityIds = new Set(priority.map((band) => band.id))
+    const candidates = priority.length
+      ? [...priority, ...bandsByPopularity.filter((band) => !priorityIds.has(band.id))]
+      : bandsByPopularity
+    for (const band of candidates) {
       if (labels.length >= MAX_LABELS) break
-      if (!matchesFilter(band, genreFilter)) continue
+      if (!priorityIds.has(band.id) && !matchesFilter(band, genreFilter)) continue
       const x = stageSize.width / 2 + (band.x - targetX) * scale
       const y = stageSize.height / 2 - (band.y - targetY) * scale
       if (x < 0 || y < 9 || x > stageSize.width || y > stageSize.height - 9) continue
@@ -540,7 +600,16 @@ function App() {
       labels.push(band)
     }
     return labels
-  }, [bandsByPopularity, genreFilter, overlayRects, stageSize, viewState.target, viewState.zoom])
+  }, [
+    bandsByPopularity,
+    genreFilter,
+    nearestNeighbors,
+    overlayRects,
+    selectedBand,
+    stageSize,
+    viewState.target,
+    viewState.zoom,
+  ])
 
   // Without Supabase (or when it fails) search falls back to the static map data.
   const useLocalSearch = !supabase || Boolean(searchError)
@@ -595,24 +664,280 @@ function App() {
     [cancelFlight],
   )
 
+  /**
+   * Globe camera flight: rotates along the shorter way round in longitude. `zoom` is
+   * an effective (on-screen) zoom; it is interpolated as such and converted to deck.gl's
+   * latitude-dependent zoom every frame. The current roll (bearing) is kept.
+   */
+  const flyToGlobe = useCallback(
+    (longitude: number, latitude: number, zoom: number) => {
+      cancelFlight()
+      let from: { longitude: number; latitude: number; zoom: number } | null = null
+      let start: number | null = null
+      const step = (now: number) => {
+        start ??= now
+        const progress = Math.min(1, (now - start) / FLIGHT_DURATION_MS)
+        const eased =
+          progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2
+        setGlobeViewState((current) => {
+          if (!current) return current
+          from ??= {
+            longitude: current.longitude,
+            latitude: current.latitude,
+            zoom: effectiveZoom(current),
+          }
+          const deltaLongitude = ((((longitude - from.longitude) % 360) + 540) % 360) - 180
+          const nextLongitude = from.longitude + deltaLongitude * eased
+          const nextLatitude = from.latitude + (latitude - from.latitude) * eased
+          return {
+            ...current,
+            longitude: ((((nextLongitude + 180) % 360) + 360) % 360) - 180,
+            latitude: nextLatitude,
+            zoom: deckZoom(from.zoom + (zoom - from.zoom) * eased, nextLatitude),
+          }
+        })
+        flightRef.current = progress < 1 ? requestAnimationFrame(step) : null
+      }
+      flightRef.current = requestAnimationFrame(step)
+    },
+    [cancelFlight],
+  )
+
+  // How to frame the selection once its similar artists load: "focus" after a
+  // search or panel click (frame artist + connections), "reveal" after clicking a dot
+  // (only zoom out, and only if some connections are off-screen).
+  const fitModeRef = useRef<'focus' | 'reveal'>('reveal')
+  const fittedSelectionRef = useRef<string | null>(null)
+
   const flyToBand = useCallback(
     (band: MapPoint) => {
+      fitModeRef.current = 'focus'
+      fittedSelectionRef.current = null
       void selectBand(band)
+      if (viewMode === '3d') {
+        const position = globePositions?.get(band.id)
+        if (position && globeViewState) {
+          flyToGlobe(position[0], position[1], Math.max(GLOBE_FOCUS_ZOOM, effectiveZoom(globeViewState)))
+        }
+        return
+      }
       const zoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
       flyTo(band.x, band.y, Math.max(FOCUS_ZOOM, zoom))
     },
-    [flyTo, selectBand, viewState.zoom],
+    [flyTo, flyToGlobe, globePositions, globeViewState, selectBand, viewMode, viewState.zoom],
   )
 
+  // Frame the selected artist together with the similar artists its lines point to.
+  useEffect(() => {
+    if (viewMode !== '2d') return
+    if (!selectedBand || !similarFromTags.length || !stageSize.width || !stageSize.height) return
+    if (fittedSelectionRef.current === selectedBand.id) return
+    fittedSelectionRef.current = selectedBand.id
+
+    const points = [selectedBand, ...similarFromTags]
+    const wide = stageSize.width >= 900
+    const pad = wide
+      ? { left: 370, right: 420, top: 110, bottom: 80 }
+      : { left: 24, right: 24, top: 90, bottom: 24 }
+    const safeWidth = Math.max(120, stageSize.width - pad.left - pad.right)
+    const safeHeight = Math.max(120, stageSize.height - pad.top - pad.bottom)
+    const xs = points.map((band) => band.x)
+    const ys = points.map((band) => band.y)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    const fitZoom = Math.log2(
+      Math.min(safeWidth / Math.max(maxX - minX, 1e-6), safeHeight / Math.max(maxY - minY, 1e-6)),
+    )
+    const zoomNow = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
+
+    if (fitModeRef.current === 'reveal') {
+      const targetX = viewState.target?.[0] ?? 0
+      const targetY = viewState.target?.[1] ?? 0
+      const scale = 2 ** zoomNow
+      const allVisible = points.every((band) => {
+        const x = stageSize.width / 2 + (band.x - targetX) * scale
+        const y = stageSize.height / 2 - (band.y - targetY) * scale
+        return (
+          x >= pad.left && x <= stageSize.width - pad.right && y >= pad.top && y <= stageSize.height - pad.bottom
+        )
+      })
+      const spanPixels = Math.max(maxX - minX, maxY - minY) * scale
+      if (allVisible && spanPixels >= MIN_CONSTELLATION_PIXELS) return
+    }
+
+    const spanNow = Math.max(maxX - minX, maxY - minY) * 2 ** zoomNow
+    let zoom = Math.min(FOCUS_ZOOM, fitZoom)
+    if (fitModeRef.current === 'reveal') {
+      // Clicking a dot: zoom out only as far as needed, or zoom in (never past the
+      // focus zoom) when the connections are too close together to read.
+      zoom =
+        spanNow < MIN_CONSTELLATION_PIXELS
+          ? Math.max(zoomNow, Math.min(FOCUS_ZOOM, fitZoom))
+          : Math.min(zoomNow, fitZoom)
+    }
+    const scale = 2 ** zoom
+    // Put the bounding-box centre at the centre of the area not covered by panels.
+    const offsetX = pad.left + safeWidth / 2 - stageSize.width / 2
+    const offsetY = pad.top + safeHeight / 2 - stageSize.height / 2
+    flyTo((minX + maxX) / 2 - offsetX / scale, (minY + maxY) / 2 + offsetY / scale, zoom)
+  }, [flyTo, selectedBand, similarFromTags, stageSize, viewMode, viewState.target, viewState.zoom])
+
+  // Globe version: frame the selection and its connections on the visible hemisphere.
+  useEffect(() => {
+    if (viewMode !== '3d' || !globePositions || !globeViewState) return
+    if (!selectedBand || !similarFromTags.length || !stageSize.width || !stageSize.height) return
+    if (fittedSelectionRef.current === selectedBand.id) return
+    fittedSelectionRef.current = selectedBand.id
+
+    const points = [selectedBand, ...similarFromTags]
+      .map((band) => globePositions.get(band.id))
+      .filter((position): position is [number, number] => position !== undefined)
+    if (!points.length) return
+    const center = centroid(points)
+    const spread = Math.max(...points.map((point) => angularDistance(center, point)))
+    const wide = stageSize.width >= 900
+    // A centred box clear of the side panels.
+    const box = wide
+      ? Math.min(stageSize.width - 2 * 420, stageSize.height - 2 * 110)
+      : Math.min(stageSize.width, stageSize.height) - 48
+    const fitZoom = Math.log2(
+      Math.max(box, 160) / 2 / (pixelsPerRadian(0) * Math.max(Math.sin(Math.min(spread, Math.PI / 2)), 1e-6)),
+    )
+    const wholeGlobe = globeFitZoom(stageSize.height)
+
+    if (fitModeRef.current === 'reveal') {
+      const project = makeGlobeProjector(globeViewState, stageSize.width, stageSize.height, 0)
+      const screen = points.map(([lon, lat]) => project(lon, lat))
+      const inBox = screen.every(
+        (point) =>
+          point !== null &&
+          Math.abs(point[0] - stageSize.width / 2) <= box / 2 &&
+          Math.abs(point[1] - stageSize.height / 2) <= box / 2,
+      )
+      const spanNow = spread * 2 * pixelsPerRadian(effectiveZoom(globeViewState))
+      if (inBox && spanNow >= MIN_CONSTELLATION_PIXELS) return
+    }
+    const zoom = Math.max(wholeGlobe, Math.min(GLOBE_FOCUS_ZOOM, fitZoom))
+    flyToGlobe(center[0], center[1], zoom)
+  }, [
+    flyToGlobe,
+    globePositions,
+    globeViewState,
+    selectedBand,
+    similarFromTags,
+    stageSize,
+    viewMode,
+  ])
+
   const currentZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
+  // On the globe, dot sizes and the star/dust cut-off follow an equivalent 2D zoom.
+  const globeSizeZoom = globeViewState
+    ? sizeZoomForGlobe(effectiveZoom(globeViewState), stageSize.height, INITIAL_ZOOM)
+    : INITIAL_ZOOM
+  const activeSizeZoom = viewMode === '3d' ? globeSizeZoom : currentZoom
   // Quantized so the 75k-point attribute update only happens every half zoom level.
-  const zoomStep = Math.round(currentZoom * 2) / 2
+  const zoomStep = Math.round(activeSizeZoom * 2) / 2
   const starThreshold = useMemo(() => {
     const stars = Math.round(STARS_AT_INITIAL_ZOOM * 4 ** (zoomStep - INITIAL_ZOOM))
     return stars >= bandsByPopularity.length ? -1 : bandsByPopularity[stars].s
   }, [bandsByPopularity, zoomStep])
   const selectedBandId = selectedBand?.id ?? null
   const hoveredBandId = hoveredBand?.band.id ?? null
+  const globeUnits = useMemo(() => {
+    const units = new Map<string, [number, number, number]>()
+    globePositions?.forEach(([lon, lat], id) => units.set(id, unitVector(lon, lat)))
+    return units
+  }, [globePositions])
+  const globeLift = globeAltitude(globeViewState ? effectiveZoom(globeViewState) : 0)
+  // Fame height is full over the whole globe and eases to zero as you zoom in.
+  const fameScale =
+    fameHeight && globeViewState
+      ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(stageSize.height))
+      : 0
+  const liftOf = useCallback(
+    (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
+    [fameScale],
+  )
+  const globePosition = useCallback(
+    (band: MapPoint): [number, number, number] => {
+      const position = globePositions?.get(band.id)
+      return position ? [position[0], position[1], globeLift + liftOf(band)] : [0, 0, -1e7]
+    },
+    [globeLift, globePositions, liftOf],
+  )
+
+  const globeLabels = useMemo(() => {
+    if (viewMode !== '3d' || !globePositions || !globeViewState) return []
+    if (!stageSize.width || !stageSize.height) return []
+    const priority = selectedBand ? [selectedBand, ...nearestNeighbors] : []
+    const priorityIds = new Set(priority.map((band) => band.id))
+    return placeGlobeLabels({
+      candidates: priority.length
+        ? [...priority, ...bandsByPopularity.filter((band) => !priorityIds.has(band.id))]
+        : bandsByPopularity,
+      position: (band) => globePositions.get(band.id),
+      unit: (band) => globeUnits.get(band.id),
+      view: globeViewState,
+      project: makeGlobeProjector(globeViewState, stageSize.width, stageSize.height),
+      liftOf,
+      radiusOf: (band) => dotRadiusPixels(band, globeSizeZoom),
+      width: stageSize.width,
+      height: stageSize.height,
+      obstacles: overlayRects,
+      include: (band) => priorityIds.has(band.id) || matchesFilter(band, genreFilter),
+      maxLabels: MAX_LABELS,
+    })
+  }, [
+    bandsByPopularity,
+    genreFilter,
+    globePositions,
+    globeSizeZoom,
+    globeUnits,
+    globeViewState,
+    liftOf,
+    nearestNeighbors,
+    overlayRects,
+    selectedBand,
+    stageSize,
+    viewMode,
+  ])
+
+  const globeLayers = useMemo(
+    () =>
+      viewMode === '3d' && globePositions
+        ? createMapLayers({
+            bands: bandsDrawOrder,
+            visibleLabels: globeLabels,
+            filter: genreFilter,
+            selectedBandId,
+            hoveredBandId,
+            selectedBand,
+            connections: nearestNeighbors,
+            zoom: globeSizeZoom,
+            starThreshold,
+            globe: { position: globePosition, positionKey: `${globeLift}|${fameScale}` },
+          })
+        : [],
+    [
+      bandsDrawOrder,
+      genreFilter,
+      fameScale,
+      globeLabels,
+      globeLift,
+      globePosition,
+      globePositions,
+      globeSizeZoom,
+      hoveredBandId,
+      nearestNeighbors,
+      selectedBand,
+      selectedBandId,
+      starThreshold,
+      viewMode,
+    ],
+  )
+
   const layers = useMemo(
     () =>
       createMapLayers({
@@ -621,6 +946,8 @@ function App() {
         filter: genreFilter,
         selectedBandId,
         hoveredBandId,
+        selectedBand,
+        connections: nearestNeighbors,
         zoom: currentZoom,
         starThreshold,
       }),
@@ -630,10 +957,32 @@ function App() {
       genreFilter,
       starThreshold,
       hoveredBandId,
+      nearestNeighbors,
+      selectedBand,
       selectedBandId,
       visibleLabels,
     ],
   )
+
+  const switchView = (mode: '2d' | '3d') => {
+    if (mode === viewMode) return
+    cancelFlight()
+    setHoveredBand(null)
+    if (mode === '3d' && !globeViewState) {
+      const wholeGlobe = globeFitZoom(stageSize.height)
+      setGlobeViewState({
+        longitude: 0,
+        latitude: 0,
+        zoom: wholeGlobe,
+        minZoom: wholeGlobe - 1,
+        maxZoom: GLOBE_MAX_ZOOM,
+      })
+    }
+    // Re-frame any current selection in the new view, moving only if needed.
+    fitModeRef.current = 'reveal'
+    fittedSelectionRef.current = null
+    setViewMode(mode)
+  }
 
   const clearSearch = () => {
     setSearchQuery('')
@@ -672,7 +1021,33 @@ function App() {
           <span className="meta-number">{bands.length ? bands.length.toLocaleString() : '—'}</span>
           <span className="meta-label">artists mapped</span>
           <span className="topbar-meta-divider" />
-          <span className="map-coordinate">UMAP&nbsp; · &nbsp;2D</span>
+          <button className="about-button" onClick={() => setAboutOpen(true)}>
+            <Info size={13} />
+            About this map
+          </button>
+          {viewMode === '3d' && (
+            <button
+              className={`fame-toggle ${fameHeight ? 'active' : ''}`}
+              aria-pressed={fameHeight}
+              onClick={() => setFameHeight((on) => !on)}
+              title="Lift artists above the globe by fame: legends float, underground artists stay on the surface"
+            >
+              <span className="fame-toggle-dot" />
+              Fame height
+            </button>
+          )}
+          <div className="view-toggle" role="group" aria-label="Map view">
+            {(['2d', '3d'] as const).map((mode) => (
+              <button
+                key={mode}
+                className={`view-toggle-option ${viewMode === mode ? 'active' : ''}`}
+                aria-pressed={viewMode === mode}
+                onClick={() => switchView(mode)}
+              >
+                {mode.toUpperCase()}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -700,11 +1075,40 @@ function App() {
             <span>{loadError}</span>
           </div>
         )}
-        {!loading && !loadError && (
+        {!loading && !loadError && viewMode === '3d' && (!globePositions || !globeViewState) && (
+          <div className={globeError ? 'load-error' : 'loading-state'} role={globeError ? 'alert' : 'status'}>
+            {globeError ? (
+              <>
+                <strong>Couldn’t load the 3D globe</strong>
+                <span>{globeError}</span>
+              </>
+            ) : (
+              <>
+                <span className="loading-orbit">
+                  <span />
+                </span>
+                <span>Wrapping the universe into a globe…</span>
+              </>
+            )}
+          </div>
+        )}
+        {viewMode === '3d' && globePositions && globeViewState && (
+          // Soft atmosphere behind the globe, sized to its on-screen radius.
+          <div
+            className="globe-atmosphere"
+            aria-hidden="true"
+            style={{
+              width: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
+              height: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
+            }}
+          />
+        )}
+        {!loading && !loadError && (viewMode === '2d' || (globePositions && globeViewState)) && (
           <DeckGL
-            views={MAP_VIEW}
-            layers={layers}
-            viewState={viewState}
+            key={viewMode}
+            views={viewMode === '3d' ? GLOBE_VIEW : MAP_VIEW}
+            layers={viewMode === '3d' ? globeLayers : layers}
+            viewState={viewMode === '3d' && globeViewState ? globeViewState : viewState}
             onHover={(info) => {
               setHoveredBand(
                 info.object
@@ -713,7 +1117,10 @@ function App() {
               )
             }}
             onClick={(info) => {
-              if (info.object) void selectBand(info.object as MapPoint)
+              if (!info.object) return
+              fitModeRef.current = 'reveal'
+              fittedSelectionRef.current = null
+              void selectBand(info.object as MapPoint)
             }}
             onViewStateChange={({ viewState: nextViewState, interactionState }) => {
               const userInput =
@@ -728,7 +1135,11 @@ function App() {
                 // Ignore deck.gl's own echoes (e.g. leftover scroll-zoom updates) mid-flight.
                 return
               }
-              setViewState(nextViewState as MapState)
+              if (viewMode === '3d') {
+                setGlobeViewState(nextViewState as unknown as GlobeState)
+              } else {
+                setViewState(nextViewState as MapState)
+              }
             }}
             style={{
               position: 'absolute',
@@ -754,7 +1165,7 @@ function App() {
           <span className="pan-icon">
             <ArrowDownRight size={14} />
           </span>
-          <span>Drag to explore</span>
+          <span>{viewMode === '3d' ? 'Drag to rotate' : 'Drag to explore'}</span>
           <span className="instruction-dot">·</span>
           <span>Scroll to zoom</span>
         </div>
@@ -773,8 +1184,12 @@ function App() {
               }}
               onFocus={() => setSearchOpen(true)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && displayedResults[0]) {
-                  flyToBand(resultToBand(displayedResults[0]))
+                if (event.key === 'Enter' && searchQuery.trim()) {
+                  // Supabase results may still be in flight; the offline index answers
+                  // instantly, so Enter always goes somewhere.
+                  const result =
+                    displayedResults[0] ?? searchLocal(searchIndex, searchQuery.trim(), 1)[0]
+                  if (result) flyToBand(resultToBand(result))
                 }
                 if (event.key === 'Escape') setSearchOpen(false)
               }}
@@ -1104,6 +1519,7 @@ function App() {
           <span>BUILT FROM LISTENING PATTERNS</span>
         </div>
       </section>
+      {aboutOpen && <AboutPanel onClose={closeAbout} />}
     </main>
   )
 }

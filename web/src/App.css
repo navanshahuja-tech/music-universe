@@ -1448,3 +1448,234 @@
 .genre-legend.is-closed .size-key {
   display: none;
 }
+
+/* 2D / 3D view toggle in the top bar. */
+.view-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid rgba(195, 216, 225, 0.16);
+  border-radius: 6px;
+  background: rgba(10, 16, 22, 0.6);
+}
+
+.view-toggle-option {
+  min-width: 34px;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  color: #7f8f99;
+  background: transparent;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.view-toggle-option:hover {
+  color: #ecf4f4;
+}
+
+.view-toggle-option.active {
+  color: #071015;
+  background: #a4f5d9;
+}
+
+/* Glow behind the 3D globe; the deck.gl canvas above it is transparent. */
+.globe-atmosphere {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    circle,
+    rgba(14, 24, 32, 0.95) 0%,
+    rgba(14, 24, 32, 0.95) 69%,
+    rgba(120, 230, 205, 0.16) 70.5%,
+    rgba(120, 230, 205, 0.05) 76%,
+    transparent 82%
+  );
+  box-shadow: 0 0 120px 10px rgba(110, 220, 200, 0.06);
+}
+
+/* 3D only: fame height on/off. */
+.fame-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  margin-right: 10px;
+  padding: 0 11px;
+  border: 1px solid rgba(195, 216, 225, 0.16);
+  border-radius: 6px;
+  color: #7f8f99;
+  background: rgba(10, 16, 22, 0.6);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.fame-toggle:hover {
+  color: #ecf4f4;
+}
+
+.fame-toggle-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.fame-toggle.active {
+  color: #a4f5d9;
+  border-color: rgba(164, 245, 217, 0.4);
+}
+
+.fame-toggle.active .fame-toggle-dot {
+  background: #a4f5d9;
+  box-shadow: 0 0 6px rgba(164, 245, 217, 0.8);
+}
+
+/* "About this map" button and dialog. */
+.about-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin-right: 10px;
+  padding: 0 11px;
+  border: 1px solid rgba(195, 216, 225, 0.16);
+  border-radius: 6px;
+  color: #9fb0ba;
+  background: rgba(10, 16, 22, 0.6);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.about-button:hover {
+  color: #ecf4f4;
+  border-color: rgba(164, 245, 217, 0.35);
+}
+
+.about-backdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(4, 7, 10, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+.about-panel {
+  display: flex;
+  width: min(640px, 100%);
+  max-height: min(86vh, 820px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(195, 216, 225, 0.14);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #0f171e 0%, #0a1015 100%);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+
+.about-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 14px;
+  border-bottom: 1px solid rgba(195, 216, 225, 0.08);
+}
+
+.about-kicker {
+  color: #6f8a86;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.about-header h2 {
+  margin: 6px 0 0;
+  color: #eef6f5;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 26px;
+  font-weight: 400;
+}
+
+.about-body {
+  overflow-y: auto;
+  padding: 6px 24px 22px;
+  color: #b6c4ca;
+  font-size: 13px;
+  line-height: 1.6;
+  scrollbar-color: #394750 transparent;
+  scrollbar-width: thin;
+}
+
+.about-body section {
+  padding: 14px 0 4px;
+}
+
+.about-body h3 {
+  margin: 0 0 6px;
+  color: #a4f5d9;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.about-body p,
+.about-body ul,
+.about-body ol {
+  margin: 0 0 8px;
+}
+
+.about-body ul,
+.about-body ol {
+  padding-left: 18px;
+}
+
+.about-body li {
+  margin-bottom: 5px;
+}
+
+.about-body b {
+  color: #e6eff1;
+  font-weight: 600;
+}
+
+.about-source {
+  margin-top: 14px !important;
+  padding-top: 12px;
+  border-top: 1px solid rgba(195, 216, 225, 0.08);
+  color: #6f7f89;
+  font-size: 11px;
+}
+
+.about-source a {
+  color: #a4f5d9;
+}
+
+.about-body ol {
+  list-style: decimal;
+}
+
+.about-body ul {
+  list-style: disc;
+}
+
+.about-body li::marker {
+  color: #6f8a86;
+}

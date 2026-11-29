@@ -1,2 +1,4 @@
 /map_points.json
   Cache-Control: public, max-age=86400
+/map_points_sphere.json
+  Cache-Control: public, max-age=86400

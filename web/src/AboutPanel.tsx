@@ -1,0 +1,137 @@
+import { useEffect, useRef } from 'react'
+import { X } from 'lucide-react'
+
+type AboutPanelProps = {
+  onClose: () => void
+}
+
+/** Plain-language explanation of how the map is built and how to read it. */
+export function AboutPanel({ onClose }: AboutPanelProps) {
+  const closeRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    closeRef.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="about-backdrop" onMouseDown={onClose}>
+      <div
+        className="about-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="about-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="about-header">
+          <div>
+            <span className="about-kicker">ABOUT THIS MAP</span>
+            <h2 id="about-title">How the universe is drawn</h2>
+          </div>
+          <button ref={closeRef} className="panel-close" aria-label="Close" onClick={onClose}>
+            <X size={17} />
+          </button>
+        </div>
+
+        <div className="about-body">
+          <section>
+            <h3>Where an artist sits</h3>
+            <p>
+              Position comes from one thing only: the <b>tags</b> MusicBrainz listeners have
+              given each artist (genres such as “thrash metal”, “bhangra” or “shoegaze”). No
+              audio, sales or streaming data is used.
+            </p>
+            <ol>
+              <li>
+                Each artist’s tags become a profile. Curated genres count more, while
+                non-musical tags (“british”, “female vocalist”), spam and self-name tags
+                count less or are removed.
+              </li>
+              <li>
+                Rare tags carry more weight than common ones: sharing “shoegaze” says more
+                than sharing “rock”.
+              </li>
+              <li>Every artist is compared with every other, and its 15 closest matches are found.</li>
+              <li>
+                A layout algorithm (UMAP) pulls each artist towards those matches and pushes
+                unrelated ones apart, until similar scenes settle into clusters.
+              </li>
+            </ol>
+          </section>
+
+          <section>
+            <h3>How to read it</h3>
+            <ul>
+              <li>
+                <b>Close together = similar sound tags.</b> This is the most reliable thing
+                the map shows.
+              </li>
+              <li>
+                <b>Directions mean nothing.</b> Left, right, up or down are not genres or
+                moods, and distances between far-apart clusters are only rough.
+              </li>
+              <li>
+                <b>Colour</b> is the genre family (Metal, Rock, Hip Hop…). The legend can
+                isolate a family or one of its subgenres.
+              </li>
+              <li>
+                <b>Size</b> is how big the artist is within its own genre, from underground
+                (small) to legend (large). Popularity is a spam-filtered count of
+                MusicBrainz tag and rating votes, so “underground” means few listeners have
+                tagged the artist, not necessarily that it is new.
+              </li>
+              <li>
+                <b>Lines</b> from a selected artist go to its 5 most similar artists,
+                measured on the full tag profiles rather than on the map.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h3>The 3D globe</h3>
+            <p>
+              The globe is the same map wrapped around a sphere: the centre of the flat map
+              faces you and its edges meet at the back, so neighbourhoods are identical in
+              both views. With <b>Fame height</b> on, each genre’s legends float above the
+              globe and underground artists stay on its surface.
+            </p>
+          </section>
+
+          <section>
+            <h3>Limits</h3>
+            <ul>
+              <li>
+                A flat map can’t keep every relationship. On average about 4 in 10 of an
+                artist’s closest matches are among its 15 nearest dots.
+              </li>
+              <li>
+                Artists spanning many styles get pulled several ways and can land between
+                scenes. Their lines show where their closest matches really are.
+              </li>
+              <li>
+                Positions are only as good as the tags: artists with only a few tags, or
+                unusual ones, are placed less reliably.
+              </li>
+              <li>
+                Only the 75,000 most-tagged MusicBrainz artists are included.
+              </li>
+            </ul>
+          </section>
+
+          <p className="about-source">
+            Data from{' '}
+            <a href="https://musicbrainz.org" target="_blank" rel="noreferrer">
+              MusicBrainz
+            </a>
+            : core artist data CC0; tags and ratings CC BY-NC-SA 3.0. Built with TF-IDF tag
+            profiles, exact cosine neighbours and UMAP.
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,5 +1,6 @@
-import { ScatterplotLayer, TextLayer } from '@deck.gl/layers'
+import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, filterKey, matchesFilter, type GenreFilter, type RGB } from './genres'
+import { GLOBE_OVERLAY_PROPS } from './globe'
 
 export type MapPoint = {
   id: string
@@ -22,10 +23,35 @@ type MapLayerOptions = {
   filter: GenreFilter
   selectedBandId: string | null
   hoveredBandId: string | null
+  /** Selected artist and its most similar artists, joined by connection lines. */
+  selectedBand: MapPoint | null
+  connections: MapPoint[]
   zoom: number
   /** Artists at or below this size score render as faint "dust" (level of detail). */
   starThreshold: number
+  /**
+   * Globe mode (3D view): positions come from `globePosition` ([lon, lat, altitude]),
+   * an occluding sphere hides the far side, and connections become great-circle arcs.
+   * Omitted for the 2D map, whose layers and props are unchanged.
+   */
+  globe?: {
+    position: (band: MapPoint) => [number, number, number]
+    /** Changes whenever positions change (zoom-dependent lift, fame height on/off). */
+    positionKey: string
+  }
 }
+
+/** Dark sphere drawn under the artists so the far side of the globe is hidden. */
+const GLOBE_SURFACE: Array<Array<[number, number]>> = [
+  [
+    [-180, 90],
+    [0, 90],
+    [180, 90],
+    [180, -90],
+    [0, -90],
+    [-180, -90],
+  ],
+]
 
 const RADIUS_MIN_PIXELS = 0.7
 const DUST_RADIUS_FACTOR = 0.5
@@ -68,9 +94,21 @@ export function createMapLayers({
   filter,
   selectedBandId,
   hoveredBandId,
+  selectedBand,
+  connections,
   zoom,
   starThreshold,
+  globe,
 }: MapLayerOptions) {
+  const positionOf = globe
+    ? globe.position
+    : (band: MapPoint): [number, number] => [band.x, band.y]
+  const suffix = globe ? '-globe' : ''
+  const positionKey = globe?.positionKey ?? 0
+  // Globe only: hide far-side artists in the shader instead of depth-testing them.
+  const overlay = globe ? GLOBE_OVERLAY_PROPS : {}
+  const connectedIds = new Set(connections.map((band) => band.id))
+  const connectionKey = connections.map((band) => band.id).join(',')
   const activeFilter = filterKey(filter)
   const radiusScale = zoomScale(zoom)
   const isDust = (band: MapPoint) =>
@@ -78,14 +116,101 @@ export function createMapLayers({
   const colorFor = (band: MapPoint): RGB =>
     familyOf(band.f).color
   const isEmphasized = (band: MapPoint) =>
+    connectedIds.has(band.id) ||
     band.id === selectedBandId || band.id === hoveredBandId
 
+  const connectionData = selectedBand ? connections : []
+  const connectionLayers = globe
+    ? [
+        // Great-circle arcs, lifted slightly so they stay above the globe surface. They
+        // keep normal depth testing (no shader culling) so the globe itself hides the
+        // part of an arc that passes behind it.
+        new ArcLayer<MapPoint>({
+          id: 'similar-connections-outline-globe',
+          data: connectionData,
+          pickable: false,
+          greatCircle: true,
+          getSourcePosition: () => (selectedBand ? positionOf(selectedBand) : [0, 0]),
+          getTargetPosition: (band) => positionOf(band),
+          getHeight: 0.04,
+          getSourceColor: [6, 10, 14, 210],
+          getTargetColor: [6, 10, 14, 210],
+          getWidth: 4.5,
+          widthUnits: 'pixels',
+          updateTriggers: {
+            getSourcePosition: [selectedBandId, positionKey],
+            getTargetPosition: [positionKey],
+          },
+        }),
+        new ArcLayer<MapPoint>({
+          id: 'similar-connections-globe',
+          data: connectionData,
+          pickable: false,
+          greatCircle: true,
+          getSourcePosition: () => (selectedBand ? positionOf(selectedBand) : [0, 0]),
+          getTargetPosition: (band) => positionOf(band),
+          getHeight: 0.04,
+          getSourceColor: (band) => [...colorFor(band), 235],
+          getTargetColor: (band) => [...colorFor(band), 235],
+          getWidth: 2,
+          widthUnits: 'pixels',
+          updateTriggers: {
+            getSourcePosition: [selectedBandId, positionKey],
+            getTargetPosition: [positionKey],
+          },
+        }),
+      ]
+    : [
+        // Drawn first so the lines sit underneath the dots they connect. A dark, wider
+        // underlay keeps the coloured line readable across dense clusters.
+        new LineLayer<MapPoint>({
+          id: 'similar-connections-outline',
+          data: connectionData,
+          pickable: false,
+          getSourcePosition: () => [selectedBand?.x ?? 0, selectedBand?.y ?? 0],
+          getTargetPosition: (band) => [band.x, band.y],
+          getColor: [6, 10, 14, 210],
+          getWidth: 4.5,
+          widthUnits: 'pixels',
+          updateTriggers: {
+            getSourcePosition: [selectedBandId],
+          },
+        }),
+        new LineLayer<MapPoint>({
+          id: 'similar-connections',
+          data: connectionData,
+          pickable: false,
+          getSourcePosition: () => [selectedBand?.x ?? 0, selectedBand?.y ?? 0],
+          getTargetPosition: (band) => [band.x, band.y],
+          getColor: (band) => [...colorFor(band), 235],
+          getWidth: 2,
+          widthUnits: 'pixels',
+          updateTriggers: {
+            getSourcePosition: [selectedBandId],
+          },
+        }),
+      ]
+
   return [
+    ...(globe
+      ? [
+          new SolidPolygonLayer<Array<[number, number]>>({
+            id: 'globe-surface',
+            data: GLOBE_SURFACE,
+            getPolygon: (polygon) => polygon,
+            filled: true,
+            getFillColor: [10, 16, 22, 255],
+          }),
+        ]
+      : []),
+    ...connectionLayers,
     new ScatterplotLayer<MapPoint>({
-      id: 'artist-points',
+      id: `artist-points${suffix}`,
+      ...overlay,
       data: bands,
       pickable: true,
-      getPosition: (band) => [band.x, band.y],
+      getPosition: positionOf,
+      billboard: Boolean(globe),
       getRadius: (band) => getRadius(band) * (isDust(band) ? DUST_RADIUS_FACTOR : 1),
       radiusScale,
       radiusUnits: 'pixels',
@@ -99,7 +224,9 @@ export function createMapLayers({
       lineWidthMaxPixels: 1.5,
       getFillColor: (band) => {
         const [red, green, blue] = colorFor(band)
-        if (filter) return [red, green, blue, matchesFilter(band, filter) ? 232 : 22]
+        if (filter) {
+          return [red, green, blue, matchesFilter(band, filter) || isEmphasized(band) ? 232 : 22]
+        }
         return [red, green, blue, isDust(band) ? DUST_ALPHA : 235]
       },
       getLineColor: (band) =>
@@ -107,36 +234,46 @@ export function createMapLayers({
           ? [247, 252, 255, 255]
           : [8, 12, 17, radiusScale < 0.8 || isDust(band) ? 0 : 210],
       updateTriggers: {
-        getFillColor: [activeFilter, starThreshold, selectedBandId, hoveredBandId],
-        getRadius: [activeFilter, starThreshold, selectedBandId, hoveredBandId],
-        getLineColor: [selectedBandId, hoveredBandId, radiusScale < 0.8, starThreshold],
-        getLineWidth: [selectedBandId, hoveredBandId],
+        getPosition: [positionKey],
+        getFillColor: [activeFilter, starThreshold, selectedBandId, hoveredBandId, connectionKey],
+        getRadius: [activeFilter, starThreshold, selectedBandId, hoveredBandId, connectionKey],
+        getLineColor: [selectedBandId, hoveredBandId, radiusScale < 0.8, starThreshold, connectionKey],
+        getLineWidth: [selectedBandId, hoveredBandId, connectionKey],
       },
     }),
     new ScatterplotLayer<MapPoint>({
-      id: 'selected-ring',
+      id: `selected-ring${suffix}`,
+      ...overlay,
       data: bands.filter((band) => isEmphasized(band)),
-      updateTriggers: { getRadius: [zoom] },
       pickable: false,
-      getPosition: (band) => [band.x, band.y],
+      getPosition: positionOf,
+      billboard: Boolean(globe),
       getRadius: (band) => dotRadiusPixels(band, zoom) + 3.5,
       radiusUnits: 'pixels',
       filled: false,
       stroked: true,
       lineWidthUnits: 'pixels',
-      getLineWidth: 1.6,
-      getLineColor: [188, 255, 239, 240],
+      getLineWidth: (band) => (connectedIds.has(band.id) ? 1.2 : 1.6),
+      getLineColor: (band) =>
+        connectedIds.has(band.id) ? [...colorFor(band), 230] : [188, 255, 239, 240],
+      updateTriggers: {
+        getPosition: [positionKey],
+        getRadius: [zoom],
+        getLineColor: [connectionKey],
+        getLineWidth: [connectionKey],
+      },
     }),
     // Overlap-free placement is computed on the CPU (App.tsx visibleLabels), so no
     // GPU collision extension is needed.
     new TextLayer<MapPoint>({
-      id: 'artist-labels',
+      id: `artist-labels${suffix}`,
+      ...overlay,
       data: visibleLabels,
       pickable: true,
-      getPosition: (band) => [band.x, band.y],
+      getPosition: positionOf,
       getText: (band) => band.name,
       getColor: (band) => {
-        const isDimmed = !matchesFilter(band, filter)
+        const isDimmed = !matchesFilter(band, filter) && !isEmphasized(band)
         return isDimmed ? [168, 181, 194, 85] : [230, 239, 244, 250]
       },
       getSize: 12,
@@ -153,6 +290,7 @@ export function createMapLayers({
       outlineWidth: 1,
       outlineColor: [8, 12, 17, 255],
       updateTriggers: {
+        getPosition: [positionKey],
         getColor: [activeFilter],
         getPixelOffset: [zoom],
       },

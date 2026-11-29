@@ -71,6 +71,8 @@ cp output/map_points.json web/public/map_points.json
 | `--cache` | `output/artist_candidates.jsonl.gz` | Compact cache of tagged artists (see below) |
 | `--no-cache` | off | Always stream the dump; don't read or write the cache |
 | `--umap-input` | `tfidf` | `tfidf` (sparse, best) or `svd` (TruncatedSVD-50 first) |
+| `--embedding` | `plane` | `sphere` wraps the 2D map onto a globe (see below) |
+| `--plane-points` | `output/map_points.json` | 2D map read by `--embedding sphere` |
 
 The first full run streams the dump (~1.75 GB) and also writes a ~30 MB gzip cache
 of every tagged artist. Later runs read the cache instead, so retuning ranking or
@@ -103,6 +105,33 @@ How the pipeline works:
    with a small bonus for better-known names.
 6. Writes `map_points.json` and `.json.gz` (compact points) plus `bands_metadata.csv`
    (Postgres-ready, with `tags` as a `text[]` literal).
+
+### 3D globe (`--embedding sphere`)
+
+```bash
+.venv/bin/python build_musicbrainz_map.py --embedding sphere
+cp output/map_points_sphere.json web/public/map_points_sphere.json
+```
+
+This reads the published 2D map and writes only `map_points_sphere.json`
+(`id`, `lat`, `lon`, ~5 s). It never touches the 2D outputs; rebuilding with this
+code was verified to give byte-identical `map_points.json` and
+`bands_metadata.csv`.
+
+The 2D map is wrapped with an inverse Lambert azimuthal equal-area projection: the map
+centre faces the viewer and the edges meet at the back. Distance from the centre is
+partly rank-equalised (`SPHERE_DENSITY_BLEND = 0.5`) so the dense core doesn't crowd one
+small patch. Because the globe is derived from the 2D layout, both views agree on who
+sits near whom:
+
+| Layout | Neighbor preservation | Similar artists in 15 nearest | Globe coverage |
+| --- | --- | --- | --- |
+| 2D map | 0.305 | 39.0% | — |
+| UMAP `output_metric="haversine"` (rejected) | 0.048 | 6.2% | uniform scatter |
+| **Wrapped 2D map, blend 0.5** | **0.302** | **38.5%** | 58% |
+
+UMAP's spherical mode scattered artists almost uniformly in umap-learn 0.5.x, even
+when initialised from the wrapped layout, so it isn't used.
 
 ### Layout quality
 
@@ -177,6 +206,13 @@ npm run lint
   on top. The artist panel and tooltip show the tier: *Legend* (top 2% of the family),
   *Established* (top 15%), *Known* (top 50%), *Underground*. Zoomed-out "stars" and
   label priority use the same score, so a jazz or blues legend isn't hidden as dust.
+- **Similar-artist lines:** selecting an artist draws lines (colored by the target's
+  genre family) to the 5 artists in its "Similar artists" list, rings those artists,
+  and always labels them. When the list loads, the camera frames the artist and all 5
+  connections in the area between the side panels:
+  - after a search or a panel click, it frames the whole group;
+  - after clicking a dot, it only zooms out if a connection is off-screen, or zooms in
+    if the group spans under 120 px.
 - **Zoom scaling:** dots grow much more slowly than the map (capped at 1.5×), so
   neighbors separate as you zoom. Max zoom is 9. Search and similar-artist clicks fly
   to zoom 6.3, where artists inside a tight cluster are clearly apart. The flight is
@@ -186,6 +222,54 @@ npm run lint
 - **Labels:** placed on the CPU by popularity, without overlaps, CJK-width aware, and
   never under the floating panels. deck.gl's GPU `CollisionFilterExtension` is
   deliberately not used; it hid every label with the current luma.gl.
+
+### 2D / 3D toggle
+
+The top bar switches between the flat map (default) and a globe (deck.gl
+`_GlobeView`, experimental). `map_points_sphere.json` loads only the first time 3D is
+opened. Each view keeps its own camera; the selection, filters, similar artists and
+search are shared. On the globe:
+
+- **Free rotation:** drag rotates the globe like a trackball in any direction,
+  including over the poles, and a flick keeps it spinning briefly.
+  `FreeGlobeController` (`web/src/globe.ts`) removes deck.gl's "north up" lock, which
+  otherwise spins horizontal drags around the polar axis and stops short of the poles.
+  deck.gl's globe zoom depends on latitude, so all screen-scale logic (dot sizes,
+  labels, lift, framing, flights) uses the equator-equivalent `effectiveZoom`.
+- **Arcs:** similar-artist lines become great-circle arcs.
+- **Hidden far side:** far-side artists are culled in the shader
+  (`GlobeBackfaceCull`, using deck.gl's `project_globe_is_occluded`) rather than
+  depth-tested, so dots near the rim aren't clipped by the curving surface.
+- **Lift:** artists, labels and arcs float a fixed ~8 screen pixels above the surface
+  (`globeAltitude`). A fixed distance in meters magnified everything ~4× by
+  perspective at deep zoom.
+- **Same rules as 2D:** labels skip the far side and the floating panels, and dot
+  sizes and star/dust follow an equivalent 2D zoom.
+
+### Fame height (3D)
+
+With **Fame height** on (the default in 3D), artists rise above the globe by their size
+score (popularity within their genre, `web/src/globe.ts` `fameLiftMeters`). Underground
+artists stay on the globe surface, and each genre's legends float in an outer shell up
+to 35% of the radius above it. A steep curve (`s^7`) means only roughly the top few
+percent rise noticeably, matching dot size.
+
+The lift is full over the whole-globe view and eases to zero within about 3 zoom
+levels (`fameLiftScale`). deck.gl sizes "pixels" by perspective relative to the
+surface, so lifted artists near a close camera were magnified; flattening on approach
+keeps zoomed-in reading exact.
+
+Why fame and not age: popularity exists for all 75,000 artists. `begin_year` exists
+for only 66%, and for people it is the birth year, not the start of their career.
+Putting underground artists deep inside the sphere was rejected because the camera
+can't enter the globe, so deep artists would always be thousands of km away and
+unreadable.
+
+### About this map
+
+The top bar's **About this map** opens a plain-language explanation of how positions,
+colour, size, lines and the globe work, plus the map's limits
+(`web/src/AboutPanel.tsx`).
 
 ## Deploy (static)
 
