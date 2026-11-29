@@ -102,6 +102,23 @@ export function AboutPanel({ onClose }: AboutPanelProps) {
           </section>
 
           <section>
+            <h3>Fame &amp; Era</h3>
+            <p>
+              <b>Fame</b> ranks each artist within its own genre by spam-filtered MusicBrainz
+              tag and rating votes: <b>Legend</b> (top 2%), <b>Established</b> (top 2–15%),{' '}
+              <b>Known</b> (15–40%), <b>Cult</b> (40–70%) and <b>Underground</b> (bottom 30%).
+              It measures how widely an artist is tagged, not sales or streams.
+            </p>
+            <p>
+              <b>Era</b> is when the act started: the formation year for bands, and for
+              solo artists an estimate of birth year + 20 (MusicBrainz stores birth years).
+              About a third of artists have no year and appear as <b>Unknown</b>. The two
+              filters combine with each other and with genres or festivals, so
+              “Underground + 2020s+” shows genuinely new acts.
+            </p>
+          </section>
+
+          <section>
             <h3>Festivals</h3>
             <p>
               The <b>Festivals</b> list in the legend highlights the acts announced for the

@@ -265,6 +265,32 @@ Putting underground artists deep inside the sphere was rejected because the came
 can't enter the globe, so deep artists would always be thousands of km away and
 unreadable.
 
+### Fame & Era filters
+
+The **Fame & Era** panel (`web/src/StagePanel.tsx`) offers two multi-select filters.
+They combine with each other and with the genre or festival filter, and each row shows
+a live count.
+
+| Fame (rank within genre family) | Share |
+| --- | --- |
+| Legend | top 2% |
+| Established | top 2–15% |
+| Known | 15–40% |
+| Cult | 40–70% |
+| Underground | bottom 30% |
+
+- **Fame** uses mid-rank percentiles for ties (`web/src/popularity.ts`). Popularity
+  scores are coarse, and taking the lowest percentile of each tie group used to put 58%
+  of artists in the bottom tier. Dot size is unchanged.
+- **Era** (Pre-1980, 1980s–90s, 2000s, 2010s, 2020s+, Unknown) comes from the
+  `b` field in `map_points.json`, written by `career_start()` in the pipeline. For bands
+  it's the MusicBrainz formation year. For solo artists MusicBrainz stores a birth year,
+  so the pipeline estimates birth + 20 and flags it with `e: 1`. About 34% of artists
+  have no year.
+
+The dock panels act as an accordion: Fame & Era and Festivals close each other, and on
+phones only one panel is open at a time.
+
 ### Festival filter (2027)
 
 The legend's **Festivals 2027** list covers Wacken Open Air, Hellfest, Graspop Metal

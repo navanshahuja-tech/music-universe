@@ -1,5 +1,5 @@
 import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
-import { familyOf, filterKey, matchesFilter, type GenreFilter, type RGB } from './genres'
+import { familyOf, type RGB } from './genres'
 import { GLOBE_OVERLAY_PROPS } from './globe'
 
 export type MapPoint = {
@@ -13,14 +13,25 @@ export type MapPoint = {
   p: number
   /** Size score 0–1 from popularity rank (see popularity.ts). */
   s: number
-  /** Popularity percentile within the genre family, 0–1. */
+  /** Popularity percentile within the genre family, 0–1 (mid-rank; for tiers). */
   fp: number
+  /** Fame tier index into FAME_TIERS (popularity.ts). */
+  ft: number
+  /** Era index into ERAS (popularity.ts). */
+  er: number
+  /** Year the act started, if known. */
+  b?: number
+  /** 1 when `b` is estimated from a birth year. */
+  e?: number
 }
 
 type MapLayerOptions = {
   bands: MapPoint[]
   visibleLabels: MapPoint[]
-  filter: GenreFilter
+  /** Active filters (genre/festival, fame, era) as one predicate; null = no filter. */
+  matches: ((band: MapPoint) => boolean) | null
+  /** Changes whenever `matches` changes meaning (for deck.gl update triggers). */
+  matchKey: string
   selectedBandId: string | null
   hoveredBandId: string | null
   /** Selected artist and its most similar artists, joined by connection lines. */
@@ -91,7 +102,8 @@ export function dotRadiusPixels(band: MapPoint, zoom: number): number {
 export function createMapLayers({
   bands,
   visibleLabels,
-  filter,
+  matches,
+  matchKey,
   selectedBandId,
   hoveredBandId,
   selectedBand,
@@ -109,10 +121,10 @@ export function createMapLayers({
   const overlay = globe ? GLOBE_OVERLAY_PROPS : {}
   const connectedIds = new Set(connections.map((band) => band.id))
   const connectionKey = connections.map((band) => band.id).join(',')
-  const activeFilter = filterKey(filter)
+  const activeFilter = matchKey
   const radiusScale = zoomScale(zoom)
   const isDust = (band: MapPoint) =>
-    band.s <= starThreshold && !isEmphasized(band) && !(filter && matchesFilter(band, filter))
+    band.s <= starThreshold && !isEmphasized(band) && !(matches && matches(band))
   const colorFor = (band: MapPoint): RGB =>
     familyOf(band.f).color
   const isEmphasized = (band: MapPoint) =>
@@ -224,8 +236,8 @@ export function createMapLayers({
       lineWidthMaxPixels: 1.5,
       getFillColor: (band) => {
         const [red, green, blue] = colorFor(band)
-        if (filter) {
-          return [red, green, blue, matchesFilter(band, filter) || isEmphasized(band) ? 232 : 22]
+        if (matches) {
+          return [red, green, blue, matches(band) || isEmphasized(band) ? 232 : 22]
         }
         return [red, green, blue, isDust(band) ? DUST_ALPHA : 235]
       },
@@ -273,7 +285,7 @@ export function createMapLayers({
       getPosition: positionOf,
       getText: (band) => band.name,
       getColor: (band) => {
-        const isDimmed = !matchesFilter(band, filter) && !isEmphasized(band)
+        const isDimmed = matches !== null && !matches(band) && !isEmphasized(band)
         return isDimmed ? [168, 181, 194, 85] : [230, 239, 244, 250]
       },
       getSize: 12,

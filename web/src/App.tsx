@@ -24,7 +24,18 @@ import { ArtistArtwork, MusicControlBar, TopPreviews } from './MusicPlayer'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
-import { popularityTier, rankPopularity, type RawMapPoint } from './popularity'
+import {
+  ERAS,
+  eraDescription,
+  eraIndex,
+  FAME_TIERS,
+  fameTierIndex,
+  popularityTier,
+  rankPopularity,
+  UNKNOWN_ERA,
+  type RawMapPoint,
+} from './popularity'
+import { StagePanel } from './StagePanel'
 import {
   angularDistance,
   centroid,
@@ -93,7 +104,7 @@ type Rect = { left: number; top: number; right: number; bottom: number }
 
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
-  '.map-heading, .search-panel, .search-results, .genre-legend, .festival-panel, .map-stats, .detail-panel.visible, .map-credit, .map-instructions'
+  '.map-heading, .search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .map-stats, .detail-panel.visible, .map-credit, .map-instructions'
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
   controller: true,
@@ -365,8 +376,53 @@ function App() {
     genreFilter?.kind === 'festival'
       ? festivals.find((festival) => festival.id === genreFilter.value) ?? null
       : null
+  // Fame & Era filters (indices into FAME_TIERS / ERAS); empty set = no constraint.
+  // They combine (AND) with each other and with the genre/festival filter.
+  const [fameFilter, setFameFilter] = useState<ReadonlySet<number>>(() => new Set())
+  const [eraFilter, setEraFilter] = useState<ReadonlySet<number>>(() => new Set())
+  const [stageOpen, setStageOpen] = useState(false)
+  /**
+   * Dock panels behave like an accordion so they never overflow the screen: Fame & Era
+   * and Festivals share a column and close each other; on phones (one stacked column)
+   * opening any panel closes the other two.
+   */
+  const togglePanel = (panel: 'genres' | 'stage' | 'festivals') => {
+    const opening =
+      panel === 'genres' ? !legendOpen : panel === 'stage' ? !stageOpen : !festivalsOpen
+    const narrow = window.matchMedia('(max-width: 760px)').matches
+    if (panel === 'genres') setLegendOpen(opening)
+    if (panel === 'stage') setStageOpen(opening)
+    if (panel === 'festivals') setFestivalsOpen(opening)
+    if (!opening) return
+    if (panel !== 'stage' && (narrow || panel === 'festivals')) setStageOpen(false)
+    if (panel !== 'festivals' && (narrow || panel === 'stage')) setFestivalsOpen(false)
+    if (panel !== 'genres' && narrow) setLegendOpen(false)
+  }
+  const anyFilterActive = genreFilter !== null || fameFilter.size > 0 || eraFilter.size > 0
+  const matchesAll = useCallback(
+    (band: MapPoint) =>
+      matchesFilter(band, genreFilter) &&
+      (fameFilter.size === 0 || fameFilter.has(band.ft)) &&
+      (eraFilter.size === 0 || eraFilter.has(band.er)),
+    [eraFilter, fameFilter, genreFilter],
+  )
+  // Per-tier and per-era counts, each respecting all *other* active filters.
+  const stageCounts = useMemo(() => {
+    const fame = FAME_TIERS.map(() => 0)
+    const era = ERAS.map(() => 0)
+    for (const band of bands) {
+      if (!matchesFilter(band, genreFilter)) continue
+      if (eraFilter.size === 0 || eraFilter.has(band.er)) fame[band.ft] += 1
+      if (fameFilter.size === 0 || fameFilter.has(band.ft)) era[band.er] += 1
+    }
+    return { fame, era }
+  }, [bands, eraFilter, fameFilter, genreFilter])
+  const matchKey = `${filterKey(genreFilter)}|${[...fameFilter].sort().join(',')}|${[...eraFilter].sort().join(',')}`
   const [expandedFamily, setExpandedFamily] = useState<string | null>(null)
-  const [legendOpen, setLegendOpen] = useState(true)
+  // Open on wide screens; collapsed on phones, where the dock stacks vertically.
+  const [legendOpen, setLegendOpen] = useState(
+    () => !window.matchMedia('(max-width: 760px)').matches,
+  )
   const searchInputRef = useRef<HTMLInputElement>(null)
   const mapStageRef = useRef<HTMLElement>(null)
   const detailRequestRef = useRef(0)
@@ -404,7 +460,14 @@ function App() {
         setBands(
           data.map((point) => {
             const rank = ranks.get(point.id)
-            return { ...point, s: rank?.sizeScore ?? 0, fp: rank?.familyPercentile ?? 0 }
+            const familyPercentile = rank?.familyPercentile ?? 0
+            return {
+              ...point,
+              s: rank?.sizeScore ?? 0,
+              fp: familyPercentile,
+              ft: fameTierIndex(familyPercentile),
+              er: eraIndex(point.b),
+            }
           }),
         )
       })
@@ -617,6 +680,8 @@ function App() {
         p: result.popularity,
         s: 0,
         fp: 0,
+        ft: 4,
+        er: UNKNOWN_ERA,
       },
     [bandsById],
   )
@@ -674,6 +739,9 @@ function App() {
     expandedFamily,
     festivalsOpen,
     genreFilter,
+    stageOpen,
+    fameFilter,
+    eraFilter,
     searchResultsOpen,
     loading,
   ])
@@ -710,7 +778,7 @@ function App() {
       : bandsByPopularity
     for (const band of candidates) {
       if (labels.length >= MAX_LABELS) break
-      if (!priorityIds.has(band.id) && !matchesFilter(band, genreFilter)) continue
+      if (!priorityIds.has(band.id) && !matchesAll(band)) continue
       const x = stageSize.width / 2 + (band.x - targetX) * scale
       const y = stageSize.height / 2 - (band.y - targetY) * scale
       if (x < 0 || y < 9 || x > stageSize.width || y > stageSize.height - 9) continue
@@ -735,7 +803,7 @@ function App() {
     return labels
   }, [
     bandsByPopularity,
-    genreFilter,
+    matchesAll,
     nearestNeighbors,
     overlayRects,
     selectedBand,
@@ -1080,12 +1148,12 @@ function App() {
       width: stageSize.width,
       height: stageSize.height,
       obstacles: overlayRects,
-      include: (band) => priorityIds.has(band.id) || matchesFilter(band, genreFilter),
+      include: (band) => priorityIds.has(band.id) || matchesAll(band),
       maxLabels: MAX_LABELS,
     })
   }, [
     bandsByPopularity,
-    genreFilter,
+    matchesAll,
     globePositions,
     globeSizeZoom,
     globeUnits,
@@ -1104,7 +1172,8 @@ function App() {
         ? createMapLayers({
             bands: bandsDrawOrder,
             visibleLabels: globeLabels,
-            filter: genreFilter,
+            matches: anyFilterActive ? matchesAll : null,
+            matchKey,
             selectedBandId,
             hoveredBandId,
             selectedBand,
@@ -1116,7 +1185,9 @@ function App() {
         : [],
     [
       bandsDrawOrder,
-      genreFilter,
+      matchesAll,
+      matchKey,
+      anyFilterActive,
       fameScale,
       globeLabels,
       globeLift,
@@ -1142,7 +1213,8 @@ function App() {
         : createMapLayers({
         bands: bandsDrawOrder,
         visibleLabels,
-        filter: genreFilter,
+        matches: anyFilterActive ? matchesAll : null,
+        matchKey,
         selectedBandId,
         hoveredBandId,
         selectedBand,
@@ -1153,7 +1225,9 @@ function App() {
     [
       bandsDrawOrder,
       currentZoom,
-      genreFilter,
+      matchesAll,
+      matchKey,
+      anyFilterActive,
       starThreshold,
       hoveredBandId,
       nearestNeighbors,
@@ -1463,7 +1537,7 @@ function App() {
         <div className={`genre-legend ${legendOpen ? 'is-open' : 'is-closed'}`}>
           <button
             className="legend-heading"
-            onClick={() => setLegendOpen((open) => !open)}
+            onClick={() => togglePanel('genres')}
             aria-expanded={legendOpen}
           >
             <span className="legend-heading-left">
@@ -1518,10 +1592,37 @@ function App() {
           </div>
         </div>
 
+        <div className="dock-column">
+        <StagePanel
+          open={stageOpen}
+          onToggleOpen={() => togglePanel('stage')}
+          fame={fameFilter}
+          era={eraFilter}
+          onToggleFame={(index) =>
+            setFameFilter((current) => {
+              const next = new Set(current)
+              if (!next.delete(index)) next.add(index)
+              return next
+            })
+          }
+          onToggleEra={(index) =>
+            setEraFilter((current) => {
+              const next = new Set(current)
+              if (!next.delete(index)) next.add(index)
+              return next
+            })
+          }
+          onClear={() => {
+            setFameFilter(new Set())
+            setEraFilter(new Set())
+          }}
+          fameCounts={stageCounts.fame}
+          eraCounts={stageCounts.era}
+        />
         <div className={`festival-panel ${festivalsOpen ? 'is-open' : 'is-closed'}`}>
           <button
             className="legend-heading"
-            onClick={() => setFestivalsOpen((open) => !open)}
+            onClick={() => togglePanel('festivals')}
             aria-expanded={festivalsOpen}
           >
             <span className="legend-heading-left">
@@ -1561,6 +1662,7 @@ function App() {
               <span>HIGHLIGHT ANNOUNCED ACTS · CLICK AGAIN TO CLEAR</span>
             </div>
           )}
+        </div>
         </div>
         </div>
 
@@ -1682,6 +1784,9 @@ function App() {
                       .filter((year): year is number => year !== null)
                       .join(' – ') || 'Years unknown'}
                   </span>
+                </div>
+                <div className="stage-era-line">
+                  {eraDescription(selectedBand.b, Boolean(selectedBand.e))}
                 </div>
               </div>
 

@@ -59,6 +59,10 @@ FLAT_TAG_MIN_VOTES = 5.0
 MAX_ORGANIC_FLAT_TAGS = 5
 MIN_SPAM_FACTOR = 0.1
 
+# Era filter (see career_start).
+PERSON_DEBUT_AGE = 20
+CURRENT_YEAR = time.gmtime().tm_year
+
 # "Similar artists" lists (see similar_artists).
 SIMILAR_ARTISTS = 8
 SIMILAR_CANDIDATES = 40
@@ -830,6 +834,20 @@ def build_sphere_map(plane_points_path: Path, output_dir: Path) -> None:
     )
 
 
+def career_start(record: ArtistRecord) -> tuple[Optional[int], bool]:
+    """Year the act started, for the frontend's Era filter.
+
+    Groups and other entities: the MusicBrainz begin year (formation). Persons:
+    MusicBrainz stores the birth year, so the start is estimated as birth year +
+    PERSON_DEBUT_AGE, capped at the current year, and flagged as estimated.
+    """
+    if record.begin_year is None:
+        return None, False
+    if record.artist_type == "Person":
+        return min(record.begin_year + PERSON_DEBUT_AGE, CURRENT_YEAR), True
+    return record.begin_year, False
+
+
 def primary_genre(record: ArtistRecord) -> str:
     weights = record.genre_weights or record.tag_weights
     best_key = max(weights, key=lambda key: (weights[key], key))
@@ -916,6 +934,11 @@ def export_outputs(
                 "f": genre_family(record),
                 "p": record.popularity,
             }
+            start_year, estimated = career_start(record)
+            if start_year is not None:
+                point["b"] = start_year
+                if estimated:
+                    point["e"] = 1
             encoded = orjson.dumps(point)
             if index:
                 json_file.write(b",")
