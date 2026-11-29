@@ -15,11 +15,13 @@ import {
   Headphones,
   Search,
   SlidersHorizontal,
+  Ticket,
   Sparkles,
   X,
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
+import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
 import { popularityTier, rankPopularity, type RawMapPoint } from './popularity'
 import {
@@ -90,7 +92,7 @@ type Rect = { left: number; top: number; right: number; bottom: number }
 
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
-  '.map-heading, .search-panel, .search-results, .genre-legend, .map-stats, .detail-panel.visible, .map-credit, .map-instructions'
+  '.map-heading, .search-panel, .search-results, .genre-legend, .festival-panel, .map-stats, .detail-panel.visible, .map-credit, .map-instructions'
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
   controller: true,
@@ -246,6 +248,99 @@ function LegendFamily({
   )
 }
 
+type FestivalSectionProps = {
+  festivals: Festival[]
+  error: string
+  filter: GenreFilter
+  bandsById: Map<string, MapPoint>
+  onToggle: (festival: Festival) => void
+  onFlyTo: (band: MapPoint) => void
+}
+
+/** Festival picker in the legend: highlights the artists announced for a festival. */
+function FestivalSection({
+  festivals,
+  error,
+  filter,
+  bandsById,
+  onToggle,
+  onFlyTo,
+}: FestivalSectionProps) {
+  const activeId = filter?.kind === 'festival' ? filter.value : null
+  if (error) return <div className="festival-error">Festival lineups unavailable.</div>
+  if (!festivals.length) return <div className="festival-error">Loading lineups…</div>
+
+  return (
+    <div className="festival-section">
+      {festivals.map((festival) => {
+        const active = festival.id === activeId
+        const members = active
+          ? festival.artists
+              .map((id) => bandsById.get(id))
+              .filter((band): band is MapPoint => band !== undefined)
+              .sort((a, b) => b.p - a.p || a.name.localeCompare(b.name))
+          : []
+        return (
+          <div key={festival.id} className={`festival ${active ? 'is-active' : ''}`}>
+            <button
+              className={`legend-item festival-item ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              onClick={() => onToggle(festival)}
+              title={`${festival.dates} · ${festival.location}`}
+            >
+              <span className="legend-swatch festival-swatch" />
+              <span className="legend-name">{festival.name}</span>
+              <span className="legend-count">{festival.artists.length}</span>
+            </button>
+            {active && (
+              <div className="festival-card">
+                <div className="festival-meta">
+                  {festival.dates} · {festival.location}
+                </div>
+                <div className="festival-coverage">
+                  <b>{festival.artists.length}</b> of {festival.announced} announced acts are on
+                  the map
+                </div>
+                <div className="festival-bands">
+                  {members.map((band) => (
+                    <button
+                      key={band.id}
+                      className="festival-band"
+                      onClick={() => onFlyTo(band)}
+                      title={`${band.g} · fly to ${band.name}`}
+                    >
+                      <span
+                        className="legend-swatch legend-swatch-small"
+                        style={{ backgroundColor: rgb(familyOf(band.f).color) }}
+                      />
+                      <span className="legend-name">{band.name}</span>
+                    </button>
+                  ))}
+                </div>
+                {festival.unmatched.length > 0 && (
+                  <details className="festival-unmatched">
+                    <summary>{festival.unmatched.length} not on the map</summary>
+                    <p>{festival.unmatched.join(', ')}</p>
+                  </details>
+                )}
+                <a
+                  className="festival-source"
+                  href={festival.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Official line-up <ExternalLink size={10} /> · as of{' '}
+                  {formatUpdated(festival.updated)}
+                </a>
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function App() {
   const [bands, setBands] = useState<MapPoint[]>([])
   const [loading, setLoading] = useState(true)
@@ -261,6 +356,14 @@ function App() {
   const [detailError, setDetailError] = useState('')
   const [hoveredBand, setHoveredBand] = useState<HoveredBand | null>(null)
   const [genreFilter, setGenreFilter] = useState<GenreFilter>(null)
+  const [festivals, setFestivals] = useState<Festival[]>([])
+  const [festivalError, setFestivalError] = useState('')
+  // Collapsed by default so the panel doesn't cover the map until it's wanted.
+  const [festivalsOpen, setFestivalsOpen] = useState(false)
+  const activeFestival =
+    genreFilter?.kind === 'festival'
+      ? festivals.find((festival) => festival.id === genreFilter.value) ?? null
+      : null
   const [expandedFamily, setExpandedFamily] = useState<string | null>(null)
   const [legendOpen, setLegendOpen] = useState(true)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -311,6 +414,20 @@ function App() {
       })
       .finally(() => {
         if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    loadFestivals()
+      .then((list) => {
+        if (active) setFestivals(list)
+      })
+      .catch((error: unknown) => {
+        if (active) setFestivalError(error instanceof Error ? error.message : 'failed')
       })
     return () => {
       active = false
@@ -543,7 +660,16 @@ function App() {
     measure()
     const timeout = window.setTimeout(measure, 450)
     return () => window.clearTimeout(timeout)
-  }, [stageSize, selectedBand, legendOpen, expandedFamily, searchResultsOpen, loading])
+  }, [
+    stageSize,
+    selectedBand,
+    legendOpen,
+    expandedFamily,
+    festivalsOpen,
+    genreFilter,
+    searchResultsOpen,
+    loading,
+  ])
 
   // Sorted once per dataset; reused by label placement and the static search fallback.
   // Ordered by size score (popularity within the genre), so each genre's legends
@@ -830,6 +956,67 @@ function App() {
     stageSize,
     viewMode,
   ])
+
+  // Picking a festival frames its artists (once per festival and view). The 5% most
+  // outlying artists are ignored so a single stray act doesn't zoom the view out.
+  const festivalFitRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (genreFilter?.kind !== 'festival') {
+      festivalFitRef.current = null
+      return
+    }
+    const key = `${genreFilter.value}|${viewMode}`
+    if (festivalFitRef.current === key || !stageSize.width || !stageSize.height) return
+    const members = bands.filter((band) => genreFilter.ids.has(band.id))
+    if (!members.length) return
+    const wide = stageSize.width >= 900
+
+    if (viewMode === '2d') {
+      festivalFitRef.current = key
+      const quantile = (values: number[], q: number) => {
+        const sorted = [...values].sort((a, b) => a - b)
+        return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))]
+      }
+      const xs = members.map((band) => band.x)
+      const ys = members.map((band) => band.y)
+      const [minX, maxX] = [quantile(xs, 0.05), quantile(xs, 0.95)]
+      const [minY, maxY] = [quantile(ys, 0.05), quantile(ys, 0.95)]
+      const pad = wide
+        ? { left: 370, right: 120, top: 110, bottom: 80 }
+        : { left: 24, right: 24, top: 90, bottom: 24 }
+      const safeWidth = Math.max(120, stageSize.width - pad.left - pad.right)
+      const safeHeight = Math.max(120, stageSize.height - pad.top - pad.bottom)
+      const fitZoom = Math.log2(
+        Math.min(safeWidth / Math.max(maxX - minX, 1e-6), safeHeight / Math.max(maxY - minY, 1e-6)),
+      )
+      const zoom = Math.max(-2.5, Math.min(FOCUS_ZOOM, fitZoom))
+      const scale = 2 ** zoom
+      const offsetX = pad.left + safeWidth / 2 - stageSize.width / 2
+      const offsetY = pad.top + safeHeight / 2 - stageSize.height / 2
+      flyTo((minX + maxX) / 2 - offsetX / scale, (minY + maxY) / 2 + offsetY / scale, zoom)
+      return
+    }
+
+    if (!globePositions || !globeViewState) return
+    festivalFitRef.current = key
+    const points = members
+      .map((band) => globePositions.get(band.id))
+      .filter((position): position is [number, number] => position !== undefined)
+    if (!points.length) return
+    const center = centroid(points)
+    const distances = points.map((point) => angularDistance(center, point)).sort((a, b) => a - b)
+    const spread = distances[Math.floor(0.95 * (distances.length - 1))]
+    const box = wide
+      ? Math.min(stageSize.width - 2 * 420, stageSize.height - 2 * 110)
+      : Math.min(stageSize.width, stageSize.height) - 48
+    const fitZoom = Math.log2(
+      Math.max(box, 160) /
+        2 /
+        (pixelsPerRadian(0) * Math.max(Math.sin(Math.min(spread, Math.PI / 2)), 1e-6)),
+    )
+    const zoom = Math.max(globeFitZoom(stageSize.height), Math.min(GLOBE_FOCUS_ZOOM, fitZoom))
+    flyToGlobe(center[0], center[1], zoom)
+  }, [bands, flyTo, flyToGlobe, genreFilter, globePositions, globeViewState, stageSize, viewMode])
 
   const currentZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
   // On the globe, dot sizes and the star/dust cut-off follow an equivalent 2D zoom.
@@ -1263,6 +1450,7 @@ function App() {
           </div>
         </div>
 
+        <div className="bottom-left-dock">
         <div className={`genre-legend ${legendOpen ? 'is-open' : 'is-closed'}`}>
           <button
             className="legend-heading"
@@ -1319,6 +1507,52 @@ function App() {
             <span className="legend-footer-line" />
             <span>CLICK TO ISOLATE · ▸ FOR SUBGENRES</span>
           </div>
+        </div>
+
+        <div className={`festival-panel ${festivalsOpen ? 'is-open' : 'is-closed'}`}>
+          <button
+            className="legend-heading"
+            onClick={() => setFestivalsOpen((open) => !open)}
+            aria-expanded={festivalsOpen}
+          >
+            <span className="legend-heading-left">
+              <Ticket size={14} />
+              <span>FESTIVALS {festivals[0]?.edition ?? ''}</span>
+            </span>
+            <span className="festival-heading-right">
+              {activeFestival && (
+                <span className="festival-active-chip" title="Festival filter is on">
+                  {activeFestival.name}
+                </span>
+              )}
+              {festivalsOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            </span>
+          </button>
+          {festivalsOpen && (
+            <div className="legend-list festival-list">
+              <FestivalSection
+                festivals={festivals}
+                error={festivalError}
+                filter={genreFilter}
+                bandsById={bandsById}
+                onToggle={(festival) =>
+                  setGenreFilter((current) =>
+                    current?.kind === 'festival' && current.value === festival.id
+                      ? null
+                      : { kind: 'festival', value: festival.id, ids: new Set(festival.artists) },
+                  )
+                }
+                onFlyTo={flyToBand}
+              />
+            </div>
+          )}
+          {festivalsOpen && (
+            <div className="legend-footer">
+              <span className="legend-footer-line" />
+              <span>HIGHLIGHT ANNOUNCED ACTS · CLICK AGAIN TO CLEAR</span>
+            </div>
+          )}
+        </div>
         </div>
 
         {hoveredBand && !selectedBand && (

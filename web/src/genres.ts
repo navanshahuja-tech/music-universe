@@ -47,11 +47,21 @@ export function rgb(color: RGB): string {
   return `rgb(${color.join(',')})`
 }
 
-/** Isolate either a whole family ("metal") or a single subgenre ("black metal"). */
-export type GenreFilter = { kind: 'family' | 'genre'; value: string } | null
+/**
+ * Isolate a whole family ("metal"), a single subgenre ("black metal") or the artists
+ * announced for a festival (`ids` = MusicBrainz ids from festivals.json).
+ */
+export type GenreFilter =
+  | { kind: 'family' | 'genre'; value: string }
+  | { kind: 'festival'; value: string; ids: ReadonlySet<string> }
+  | null
 
-export function matchesFilter(band: { f?: string; g: string }, filter: GenreFilter): boolean {
+export function matchesFilter(
+  band: { id: string; f?: string; g: string },
+  filter: GenreFilter,
+): boolean {
   if (!filter) return true
+  if (filter.kind === 'festival') return filter.ids.has(band.id)
   return filter.kind === 'family' ? (band.f ?? 'other') === filter.value : band.g === filter.value
 }
 

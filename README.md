@@ -265,6 +265,38 @@ Putting underground artists deep inside the sphere was rejected because the came
 can't enter the globe, so deep artists would always be thousands of km away and
 unreadable.
 
+### Festival filter (2027)
+
+The legend's **Festivals 2027** list covers Wacken Open Air, Hellfest, Graspop Metal
+Meeting, Download, Summer Breeze and Bloodstock. Selecting one highlights and labels
+the announced acts that are on the map, frames them in 2D or 3D, and shows a card with
+the dates, coverage ("52 of 70 announced acts are on the map"), a clickable band list,
+the acts not on the map, and the official source link.
+
+- `festivals/lineups_2027.json` holds the names exactly as announced, with source URL
+  and fetch date. They were collected from the official line-up pages; Wacken's renders
+  in JavaScript, so it was collected with a headless scrape.
+- `festivals/overrides.json` maps misspellings on the festival pages to MusicBrainz
+  ids, for example "KANONEFIEBER" → Kanonenfieber and "Dark Tranquility" → Dark
+  Tranquillity.
+- `build_festival_data.py` matches the names to map artists and writes
+  `web/public/festivals.json`. Matching is accent-, case- and punctuation-insensitive,
+  a leading "the" and "feat." credits are optional, and the metal, punk or rock
+  artist wins on duplicate names. It prints a per-festival report of matches,
+  ambiguous picks and acts not on the map.
+
+To refresh a lineup, re-collect the names into `lineups_2027.json`, then:
+
+```bash
+.venv/bin/python build_festival_data.py
+```
+
+Then rebuild and deploy the site.
+
+Some well-known acts (Edguy, Pig Destroyer, Benediction, Gutalax…) are "not on the
+map" because MusicBrainz gives them only one distinct genre tag, and the map keeps
+artists with at least two (`--min-tags 2`).
+
 ### About this map
 
 The top bar's **About this map** opens a plain-language explanation of how positions,

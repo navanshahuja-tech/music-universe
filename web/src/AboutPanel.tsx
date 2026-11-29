@@ -102,6 +102,17 @@ export function AboutPanel({ onClose }: AboutPanelProps) {
           </section>
 
           <section>
+            <h3>Festivals</h3>
+            <p>
+              The <b>Festivals</b> list in the legend highlights the acts announced for the
+              2027 editions of six major European metal festivals. Lineups are collected
+              from each festival’s official line-up page (the card shows the date) and can
+              lag behind new announcements. Acts that aren’t among the map’s 75,000 artists
+              are listed as “not on the map”.
+            </p>
+          </section>
+
+          <section>
             <h3>Limits</h3>
             <ul>
               <li>

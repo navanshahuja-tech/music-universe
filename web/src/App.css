@@ -498,11 +498,9 @@
   background: rgba(196, 218, 226, 0.12);
 }
 
-.genre-legend {
-  position: absolute;
-  z-index: 10;
-  bottom: 26px;
-  left: 30px;
+.genre-legend,
+.festival-panel {
+  position: relative;
   width: 252px;
   overflow: hidden;
   border: 1px solid rgba(195, 216, 225, 0.13);
@@ -545,7 +543,7 @@
 }
 
 .legend-list {
-  max-height: min(330px, 42vh);
+  max-height: min(400px, 46vh);
   overflow: auto;
   padding: 5px;
   scrollbar-color: #394750 transparent;
@@ -1290,13 +1288,17 @@
     display: none;
   }
 
-  .genre-legend {
+  .bottom-left-dock {
     bottom: 13px;
     left: 13px;
-    width: min(224px, calc(100vw - 26px));
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 8px;
   }
 
-  .genre-legend.is-closed {
+  .genre-legend,
+  .genre-legend.is-closed,
+  .festival-panel {
     width: min(224px, calc(100vw - 26px));
   }
 
@@ -1678,4 +1680,163 @@
 
 .about-body li::marker {
   color: #6f8a86;
+}
+
+/* Festival filter (legend panel). */
+.legend-subheading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 7px 5px;
+  color: #6f8a86;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.festival-swatch {
+  border: 1px solid #f2c46d;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.festival-item.active .festival-swatch {
+  background: #f2c46d;
+}
+
+.festival-card {
+  margin: 2px 0 8px 18px;
+  padding: 7px 8px 8px;
+  border-left: 1px solid rgba(242, 196, 109, 0.35);
+  color: #9fb0ba;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.festival-meta {
+  color: #c6d3d7;
+}
+
+.festival-coverage {
+  margin: 3px 0 6px;
+  color: #7f8f99;
+}
+
+.festival-coverage b {
+  color: #f2c46d;
+  font-weight: 600;
+}
+
+.festival-bands {
+  max-height: 170px;
+  overflow-y: auto;
+  scrollbar-color: #394750 transparent;
+  scrollbar-width: thin;
+}
+
+.festival-band {
+  display: flex;
+  width: 100%;
+  height: 20px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  color: #b6c4ca;
+  background: transparent;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.festival-band:hover {
+  color: #ecf4f4;
+  background: rgba(204, 229, 231, 0.07);
+}
+
+.festival-unmatched {
+  margin-top: 6px;
+  color: #6f7f89;
+}
+
+.festival-unmatched summary {
+  cursor: pointer;
+}
+
+.festival-unmatched p {
+  margin: 4px 0 0;
+  text-transform: none;
+}
+
+.festival-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 6px;
+  color: #a4f5d9;
+  text-decoration: none;
+}
+
+.festival-source:hover {
+  text-decoration: underline;
+}
+
+.festival-error {
+  padding: 6px 7px;
+  color: #6f7f89;
+  font-size: 10px;
+}
+
+/* Bottom-left dock: genre legend with the collapsible festival panel to its right
+   (stacked above it on narrow screens). */
+.bottom-left-dock {
+  position: absolute;
+  z-index: 10;
+  bottom: 26px;
+  left: 30px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.bottom-left-dock > * {
+  pointer-events: auto;
+}
+
+.festival-panel.is-closed .legend-heading {
+  border-bottom: 0;
+}
+
+.festival-heading-right {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.festival-active-chip {
+  overflow: hidden;
+  max-width: 120px;
+  padding: 2px 7px;
+  border: 1px solid rgba(242, 196, 109, 0.45);
+  border-radius: 10px;
+  color: #f2c46d;
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.festival-list .festival-section {
+  padding-top: 2px;
+}
+
+.festival-panel .legend-heading-left span {
+  white-space: nowrap;
+}
+
+.festival-panel .festival-active-chip {
+  max-width: 104px;
 }
