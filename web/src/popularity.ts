@@ -11,6 +11,10 @@ export type RawMapPoint = {
   b?: number
   /** 1 when `b` is estimated from a birth year. */
   e?: number
+  /** Country code, artist type code, 1 when ended (see build_musicbrainz_map.py). */
+  c?: string
+  t?: string
+  d?: number
 }
 
 /** Share of the size score that comes from rank within the genre family. */

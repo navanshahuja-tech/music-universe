@@ -23,6 +23,16 @@ export type MapPoint = {
   b?: number
   /** 1 when `b` is estimated from a birth year. */
   e?: number
+  /** Country code (MusicBrainz), if known. */
+  c?: string
+  /** Raw artist type code from map_points.json (g/p/o/v). */
+  t?: string
+  /** 1 when the act has ended (split up / deceased). */
+  d?: number
+  /** Region id (places.ts). */
+  rg: string
+  /** Artist type group id (places.ts ARTIST_TYPES). */
+  ty: string
 }
 
 type MapLayerOptions = {

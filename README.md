@@ -265,6 +265,23 @@ Putting underground artists deep inside the sphere was rejected because the came
 can't enter the globe, so deep artists would always be thousands of km away and
 unreadable.
 
+### Explore filters (place, status, artist type)
+
+The **Explore** panel (`web/src/ExplorePanel.tsx`) offers three multi-select filters
+that combine with everything else.
+
+- **Where they're from:** 8 regions, each expanding to its countries, plus "Unknown
+  country". `web/src/places.ts` maps all 203 MusicBrainz country codes, including
+  historical ones (SU, YU, XC, XG) and XE/XW. 87% of artists have a country.
+- **Status:** *Active* or *Ended*. MusicBrainz's `ended` flag means split up for
+  bands and deceased for people; 9,665 artists have ended.
+- **Artist type:** Bands, Solo artists, Orchestras & choirs, Virtual & characters, and
+  Other / unknown.
+
+The pipeline writes `c` (country), `t` (type code `g`/`p`/`o`/`v`) and `d: 1` (ended)
+to each point in `map_points.json`. Counts update live, each respecting the other
+filters; for example Finland + Active + Bands + Metal gives 454.
+
 ### Fame & Era filters
 
 The **Fame & Era** panel (`web/src/StagePanel.tsx`) offers two multi-select filters.

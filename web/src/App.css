@@ -273,7 +273,9 @@
   z-index: 12;
   top: 152px;
   left: 30px;
-  width: min(300px, calc(100vw - 42px));
+  /* Same width as the genre legend below it, so the second dock column (Explore, Fame
+     & Era, Festivals) never runs under the search box. */
+  width: min(252px, calc(100vw - 42px));
 }
 
 .search-box {
@@ -500,7 +502,8 @@
 
 .genre-legend,
 .festival-panel,
-.stage-panel {
+.stage-panel,
+.explore-panel {
   position: relative;
   width: 252px;
   overflow: hidden;
@@ -544,7 +547,9 @@
 }
 
 .legend-list {
-  max-height: min(400px, 46vh);
+  /* Never taller than the space between the search box and the bottom of the map
+     (~460 px of header, search and panel chrome). */
+  max-height: max(120px, min(400px, calc(100vh - 460px)));
   overflow: auto;
   padding: 5px;
   scrollbar-color: #394750 transparent;
@@ -1267,8 +1272,8 @@
 
   .search-panel {
     top: 123px;
-    left: 15px;
-    width: min(285px, calc(100vw - 30px));
+    left: 13px;
+    width: min(224px, calc(100vw - 26px));
   }
 
   .map-stats {
@@ -1300,7 +1305,8 @@
   .genre-legend,
   .genre-legend.is-closed,
   .festival-panel,
-  .stage-panel {
+  .stage-panel,
+  .explore-panel {
     width: min(224px, calc(100vw - 26px));
   }
 
@@ -2115,11 +2121,13 @@
   pointer-events: auto;
 }
 
-.stage-panel.is-closed .legend-heading {
+.stage-panel.is-closed .legend-heading,
+.explore-panel.is-closed .legend-heading {
   border-bottom: 0;
 }
 
-.stage-panel .legend-heading-left span {
+.stage-panel .legend-heading-left span,
+.explore-panel .legend-heading-left span {
   white-space: nowrap;
 }
 
@@ -2217,7 +2225,36 @@
 @media (max-width: 760px) {
   .legend-list,
   .stage-list,
+  .explore-list,
   .festival-list {
-    max-height: 42vh;
+    max-height: 36vh;
   }
+}
+
+/* Explore panel: region → country, status and artist type. */
+.explore-panel .explore-chip {
+  max-width: 130px;
+  margin-left: 6px;
+}
+
+.legend-expand-spacer {
+  width: 18px;
+  flex: none;
+}
+
+.explore-flag {
+  width: 14px;
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  text-align: center;
+}
+
+.explore-list .legend-name.explore-country {
+  min-width: 0;
+  text-transform: none;
+}
+
+.explore-list .legend-item .legend-name {
+  flex: 1;
 }

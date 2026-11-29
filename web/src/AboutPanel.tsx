@@ -119,6 +119,17 @@ export function AboutPanel({ onClose }: AboutPanelProps) {
           </section>
 
           <section>
+            <h3>Explore</h3>
+            <p>
+              The <b>Explore</b> panel filters by where artists are from (region, then
+              country), whether they are still <b>active</b> or have <b>ended</b> (a band that
+              split up, or an artist who has died), and the kind of act (bands, solo artists,
+              orchestras &amp; choirs, virtual acts and characters). Country and type come from
+              MusicBrainz; 13% of artists have no country.
+            </p>
+          </section>
+
+          <section>
             <h3>Festivals</h3>
             <p>
               The <b>Festivals</b> list in the legend highlights the acts announced for the

@@ -59,6 +59,17 @@ FLAT_TAG_MIN_VOTES = 5.0
 MAX_ORGANIC_FLAT_TAGS = 5
 MIN_SPAM_FACTOR = 0.1
 
+# Explore filters: compact artist-type codes written to map_points.json ("t").
+# Missing "t" means other/unknown. "c" is the country code, "d": 1 means ended
+# (a band that split up, or a solo artist who has died).
+ARTIST_TYPE_CODES = {
+    "Group": "g",
+    "Person": "p",
+    "Orchestra": "o",
+    "Choir": "o",
+    "Character": "v",
+}
+
 # Era filter (see career_start).
 PERSON_DEBUT_AGE = 20
 CURRENT_YEAR = time.gmtime().tm_year
@@ -934,6 +945,13 @@ def export_outputs(
                 "f": genre_family(record),
                 "p": record.popularity,
             }
+            if record.country:
+                point["c"] = record.country
+            type_code = ARTIST_TYPE_CODES.get(record.artist_type)
+            if type_code:
+                point["t"] = type_code
+            if record.ended:
+                point["d"] = 1
             start_year, estimated = career_start(record)
             if start_year is not None:
                 point["b"] = start_year
