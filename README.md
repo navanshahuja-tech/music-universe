@@ -297,6 +297,28 @@ Some well-known acts (Edguy, Pig Destroyer, Benediction, Gutalax…) are "not on
 map" because MusicBrainz gives them only one distinct genre tag, and the map keeps
 artists with at least two (`--min-tags 2`).
 
+### Audio previews (iTunes)
+
+Selecting an artist fetches up to 3 preview tracks from the free, keyless and
+CORS-enabled iTunes Search API (`web/src/lib/itunes.ts`), in parallel with the
+Supabase metadata request.
+
+- **Matching:** results must have a `previewUrl` and an artist name that matches.
+  Exact matches (case-, accent- and hyphen-insensitive) come first, then names that
+  contain the band as whole words, so "Mono" ≠ "Monolord". Results are deduplicated by
+  title and cached per band.
+- **Player:** `web/src/lib/usePreviewPlayer.ts` drives one shared `<audio>` element.
+  The first preview auto-plays, with a sticky pause: pausing turns auto-play off for
+  later selections and Play turns it back on. Closing the panel pauses without changing
+  that.
+- **UI:** `web/src/MusicPlayer.tsx` renders the header artwork, the Top Previews list
+  (with Apple Music links) and the control bar pinned to the bottom of the artist panel
+  (play/pause, scrubbable progress, mute).
+
+The search uses `attribute=artistTerm&limit=10`. For very generic names the top 10
+results can all be other artists' songs that merely contain the word, and the panel
+then says "No audio previews available".
+
 ### About this map
 
 The top bar's **About this map** opens a plain-language explanation of how positions,

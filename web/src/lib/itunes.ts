@@ -1,0 +1,110 @@
+/**
+ * iTunes Search API client for 30-second audio previews and album artwork.
+ * Free, keyless and CORS-enabled (`access-control-allow-origin: *`).
+ */
+
+export type TrackPreview = {
+  trackId: number
+  trackName: string
+  collectionName: string
+  previewUrl: string
+  trackViewUrl: string
+  /** 300×300 album artwork. */
+  artworkUrl: string
+}
+
+type ITunesResult = {
+  trackId?: number
+  trackName?: string
+  artistName?: string
+  collectionName?: string
+  previewUrl?: string
+  trackViewUrl?: string
+  artworkUrl100?: string
+}
+
+const MAX_PREVIEWS = 3
+const cache = new Map<string, TrackPreview[]>()
+
+/** Unicode hyphens (map names use U+2010, e.g. "blink‐182") become "-". */
+function normalizeHyphens(value: string): string {
+  return value.replace(/[‐-―−]/g, '-')
+}
+
+/** Case-, accent- and hyphen-insensitive form used for artist-name matching. */
+function normalizeArtist(value: string): string {
+  return normalizeHyphens(value)
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLocaleLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Top preview tracks for a band. Results must have a `previewUrl` and an artist name
+ * that matches: exact matches first, then names containing the band as whole words
+ * (so "Mono" does not match "Monolord", but "Diljit Dosanjh" matches "Daddy Yankee &
+ * Diljit Dosanjh"). Deduplicated by track name; at most 3. Successful lookups are
+ * cached per band; failures return [] and are not cached. Aborts are rethrown.
+ */
+export async function fetchBandPreviews(
+  bandName: string,
+  signal?: AbortSignal,
+): Promise<TrackPreview[]> {
+  const key = bandName.toLowerCase()
+  const cached = cache.get(key)
+  if (cached) return cached
+
+  const term = normalizeHyphens(bandName).trim()
+  if (!term) return []
+  const url =
+    `https://itunes.apple.com/search?term=${encodeURIComponent(term)}` +
+    '&entity=song&attribute=artistTerm&limit=10'
+
+  let results: ITunesResult[]
+  try {
+    const response = await fetch(url, { signal })
+    if (!response.ok) return []
+    const body = (await response.json()) as { results?: ITunesResult[] }
+    results = Array.isArray(body.results) ? body.results : []
+  } catch (error: unknown) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    return []
+  }
+
+  const wanted = normalizeArtist(bandName)
+  const wholeWord = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(wanted)}($|[^\\p{L}\\p{N}])`, 'u')
+  const exact: ITunesResult[] = []
+  const partial: ITunesResult[] = []
+  for (const result of results) {
+    if (!result.previewUrl || !result.trackName || !result.artistName) continue
+    const artist = normalizeArtist(result.artistName)
+    if (artist === wanted) exact.push(result)
+    else if (wholeWord.test(artist)) partial.push(result)
+  }
+
+  const seen = new Set<string>()
+  const previews: TrackPreview[] = []
+  for (const result of [...exact, ...partial]) {
+    const title = result.trackName!.toLocaleLowerCase()
+    if (seen.has(title)) continue
+    seen.add(title)
+    previews.push({
+      trackId: result.trackId ?? previews.length,
+      trackName: result.trackName!,
+      collectionName: result.collectionName ?? '',
+      previewUrl: result.previewUrl!,
+      trackViewUrl: result.trackViewUrl ?? '',
+      artworkUrl: (result.artworkUrl100 ?? '').replace('100x100bb', '300x300bb'),
+    })
+    if (previews.length >= MAX_PREVIEWS) break
+  }
+
+  cache.set(key, previews)
+  return previews
+}

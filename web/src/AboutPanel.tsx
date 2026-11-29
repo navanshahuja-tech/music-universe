@@ -113,6 +113,17 @@ export function AboutPanel({ onClose }: AboutPanelProps) {
           </section>
 
           <section>
+            <h3>Audio previews</h3>
+            <p>
+              Selecting an artist plays a 30-second preview of its top tracks, with album
+              artwork. Audio previews and artwork are courtesy of Apple (iTunes Search API);
+              each track links to Apple Music. Pausing turns auto-play off for the next
+              artists you select, and pressing Play turns it back on. Some artists have no
+              previews, or share a name with others on iTunes, in which case none are shown.
+            </p>
+          </section>
+
+          <section>
             <h3>Limits</h3>
             <ul>
               <li>

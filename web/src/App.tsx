@@ -12,7 +12,6 @@ import {
   Compass,
   ExternalLink,
   Info,
-  Headphones,
   Search,
   SlidersHorizontal,
   Ticket,
@@ -21,6 +20,8 @@ import {
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
+import { ArtistArtwork, MusicControlBar, TopPreviews } from './MusicPlayer'
+import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
 import { popularityTier, rankPopularity, type RawMapPoint } from './popularity'
@@ -491,8 +492,14 @@ function App() {
     }
   }, [searchOpen, searchQuery])
 
+  // Audio previews (iTunes): one shared <audio>, auto-play with a sticky pause.
+  const player = usePreviewPlayer()
+  const { loadBand: loadPreviews, stop: stopPreviews } = player
+
   const selectBand = useCallback(async (band: MapPoint) => {
     const requestId = ++detailRequestRef.current
+    // Previews load in parallel with the Supabase metadata request below.
+    void loadPreviews(band.name)
     setSelectedBand(band)
     setSelectedMetadata(null)
     setDetailLoading(true)
@@ -541,7 +548,7 @@ function App() {
         error instanceof Error ? error.message : 'The artist metadata request failed.',
       )
     }
-  }, [])
+  }, [loadPreviews])
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -1184,6 +1191,8 @@ function App() {
 
   const closeDetails = () => {
     detailRequestRef.current += 1
+    // Pause without changing the auto-play preference.
+    stopPreviews()
     setSelectedBand(null)
     setSelectedMetadata(null)
     setDetailLoading(false)
@@ -1596,7 +1605,7 @@ function App() {
                   <span className="art-ring art-ring-one" />
                   <span className="art-ring art-ring-two" />
                   <span className="art-core">
-                    <Headphones size={27} strokeWidth={1.5} />
+                    <ArtistArtwork url={player.previews[0]?.artworkUrl} name={selectedBand.name} />
                   </span>
                   <span className="art-spark art-spark-one" />
                   <span className="art-spark art-spark-two" />
@@ -1699,6 +1708,8 @@ function App() {
                 </>
               )}
 
+              <TopPreviews player={player} />
+
               <div className="neighbor-section">
                 <div className="section-title neighbor-title">
                   <span>SIMILAR ARTISTS</span>
@@ -1750,6 +1761,7 @@ function App() {
                   {selectedBand.x.toFixed(1)} <i>/</i> {selectedBand.y.toFixed(1)}
                 </span>
               </div>
+              <MusicControlBar player={player} bandName={selectedBand.name} />
             </>
           )}
         </aside>
@@ -1760,6 +1772,8 @@ function App() {
         </div>
       </section>
       {aboutOpen && <AboutPanel onClose={closeAbout} />}
+      {/* Single shared element so only one preview plays at a time. */}
+      <audio ref={player.audioRef} preload="none" />
     </main>
   )
 }

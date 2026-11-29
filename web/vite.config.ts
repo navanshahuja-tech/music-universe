@@ -5,7 +5,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   build: {
-    chunkSizeWarningLimit: 900,
+    // deck.gl (2D map + 3D globe layers) is one ~950 kB vendor chunk (~265 kB gzip),
+    // cached separately from app code.
+    chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks(id) {
