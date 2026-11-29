@@ -1,4 +1,4 @@
-# Sonic Atlas
+# Music Universe
 
 A 2D similarity map of the 75,000 most-tagged artists in MusicBrainz.
 
@@ -30,7 +30,7 @@ data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_point
 | `web/public/map_points.json` | Tracked static map data and offline search index |
 
 `fetch_data.py`, `process_map.py`, `bands.json`, and `cache.db` belong to the earlier
-Last.fm prototype. Sonic Atlas doesn't use them.
+Last.fm prototype. Music Universe doesn't use them.
 
 ## Setup (macOS)
 

@@ -938,9 +938,14 @@ function App() {
     ],
   )
 
+  // Each view mode mounts its own DeckGL (and WebGL context), so layer instances must
+  // never be reused across a switch: 2D layers kept from before a 3D visit still
+  // pointed at GPU buffers of the destroyed context and drew nothing.
   const layers = useMemo(
     () =>
-      createMapLayers({
+      viewMode !== '2d'
+        ? []
+        : createMapLayers({
         bands: bandsDrawOrder,
         visibleLabels,
         filter: genreFilter,
@@ -960,6 +965,7 @@ function App() {
       nearestNeighbors,
       selectedBand,
       selectedBandId,
+      viewMode,
       visibleLabels,
     ],
   )
@@ -1002,12 +1008,12 @@ function App() {
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
       <header className="topbar">
-        <a className="brand" href="#" aria-label="Sonic Atlas home">
+        <a className="brand" href="#" aria-label="Music Universe home">
           <span className="brand-mark">
             <AudioLines size={18} strokeWidth={2.2} />
           </span>
           <span className="brand-copy">
-            <span className="brand-name">sonic atlas</span>
+            <span className="brand-name">music universe</span>
             <span className="brand-caption">a map of music taste</span>
           </span>
         </a>

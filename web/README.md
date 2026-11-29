@@ -1,4 +1,4 @@
-# Sonic Atlas — web
+# Music Universe — web
 
 React + TypeScript + Vite frontend that renders the 75,000-artist map with deck.gl
 and reads search and artist details from Supabase. See the [root README](../README.md)
