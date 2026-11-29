@@ -208,11 +208,13 @@ npm run lint
   label priority use the same score, so a jazz or blues legend isn't hidden as dust.
 - **Similar-artist lines:** selecting an artist draws lines (colored by the target's
   genre family) to the 5 artists in its "Similar artists" list, rings those artists,
-  and always labels them. When the list loads, the camera frames the artist and all 5
-  connections in the area between the side panels:
-  - after a search or a panel click, it frames the whole group;
-  - after clicking a dot, it only zooms out if a connection is off-screen, or zooms in
-    if the group spans under 120 px.
+  and always labels them.
+- **Focus on selection:** selecting an artist by any route (map click, search,
+  similar-artist row, festival list, switching 2D/3D) centres it in the unobstructed map
+  area at a fixed zoom (`FOCUS_ZOOM` in 2D, `GLOBE_FOCUS_ZOOM` in 3D). That area is left
+  of the artist panel on desktop, and between the search bar and the artist sheet on
+  phones. The camera never zooms out to fit far-away similar artists; their lines run
+  off-screen instead, so the selected artist is never lost.
 - **Zoom scaling:** dots grow much more slowly than the map (capped at 1.5×), so
   neighbors separate as you zoom. Max zoom is 9. Search and similar-artist clicks fly
   to zoom 6.3, where artists inside a tight cluster are clearly apart. The flight is
@@ -367,6 +369,29 @@ then says "No audio previews available".
 The top bar's **About this map** opens a plain-language explanation of how positions,
 colour, size, lines and the globe work, plus the map's limits
 (`web/src/AboutPanel.tsx`).
+
+### Mobile web (≤767 px)
+
+Phones get their own layout. The desktop layout is untouched and verified identical.
+
+- **iOS viewport:** `viewport-fit=cover` and `maximum-scale=1`. `html`, `body` and the
+  app shell clip overflow and use `100dvh`, so nothing can widen the page and Safari's
+  address bar never hides the controls. Inputs use 16 px text so iOS doesn't auto-zoom.
+  Safe-area insets pad the top bar, the floating buttons and the bottom sheets.
+- **Layout:**
+  - a compact one-line top bar (logo, About and Fame-height icons, 2D/3D);
+  - "Find an artist" pinned full width;
+  - the four filter panels replaced by a floating **Filters** button (with an
+    active-filter badge and Clear all) that opens one bottom sheet with tabs (Genres ·
+    Explore · Fame & Era · Festivals). The tabs reuse the desktop components in
+    `embedded` mode (`web/src/MobileFilterSheet.tsx`).
+- **Artist panel:** a bottom sheet whose *peek* height is measured to end at the genre
+  line, plus the music bar. Popularity, details and the rest appear when you expand it
+  from the handle; swipe down to close. The selected artist is centred in the strip
+  above the sheet.
+- **3D:** the globe fits the screen's shorter side.
+- **Breakpoint:** `web/src/lib/useIsMobile.ts`, shared with the CSS
+  `max-width: 767px` rules.
 
 ### Data caching
 

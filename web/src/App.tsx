@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import DeckGL from '@deck.gl/react'
 import { OrthographicView } from '@deck.gl/core'
 import { supabase } from './lib/supabase'
@@ -23,6 +23,8 @@ import { AboutPanel } from './AboutPanel'
 import { dataUrl } from './dataUrl'
 import { ArtistArtwork, MusicControlBar, TopPreviews } from './MusicPlayer'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
+import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
+import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
 import {
@@ -42,6 +44,7 @@ import { artistTypeOf, countryFlag, countryName, regionOf, UNKNOWN_REGION } from
 import {
   angularDistance,
   centroid,
+  offsetGlobeCenter,
   deckZoom,
   effectiveZoom,
   globeAltitude,
@@ -107,7 +110,7 @@ type Rect = { left: number; top: number; right: number; bottom: number }
 
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
-  '.map-heading, .search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .map-stats, .detail-panel.visible, .map-credit, .map-instructions'
+  '.map-heading, .search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .mobile-filter-bar, .map-stats, .detail-panel.visible, .map-credit, .map-instructions'
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
   controller: true,
@@ -127,8 +130,6 @@ const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
-/** A selection's lines must span at least this many pixels to be readable. */
-const MIN_CONSTELLATION_PIXELS = 120
 /** Bright "stars" on screen at the initial zoom; ×4 per zoom level (constant density). */
 const STARS_AT_INITIAL_ZOOM = 2500
 
@@ -375,6 +376,12 @@ function App() {
   const [festivalError, setFestivalError] = useState('')
   // Collapsed by default so the panel doesn't cover the map until it's wanted.
   const [festivalsOpen, setFestivalsOpen] = useState(false)
+  // Phone layout (≤767 px): one Filters bottom sheet replaces the dock, and the artist
+  // panel opens as a "peek" bottom sheet that can be expanded.
+  const isMobile = useIsMobile()
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const [filterTab, setFilterTab] = useState<FilterTab>('genres')
+  const [detailExpanded, setDetailExpanded] = useState(false)
   const activeFestival =
     genreFilter?.kind === 'festival'
       ? festivals.find((festival) => festival.id === genreFilter.value) ?? null
@@ -406,7 +413,7 @@ function App() {
     }
     setters[panel](opening)
     if (!opening) return
-    const narrow = window.matchMedia('(max-width: 760px)').matches
+    const narrow = isMobileViewport()
     for (const other of ['genres', 'explore', 'stage', 'festivals'] as const) {
       if (other === panel) continue
       // The genre legend has its own column on wide screens.
@@ -480,15 +487,47 @@ function App() {
     setKey(statusFilter),
     setKey(typeFilter),
   ].join('|')
+  const activeFilterTabs = useMemo(() => {
+    const tabs = new Set<FilterTab>()
+    if (genreFilter && genreFilter.kind !== 'festival') tabs.add('genres')
+    if (genreFilter?.kind === 'festival') tabs.add('festivals')
+    if (placeFilter.size || statusFilter.size || typeFilter.size) tabs.add('explore')
+    if (fameFilter.size || eraFilter.size) tabs.add('stage')
+    return tabs
+  }, [eraFilter, fameFilter, genreFilter, placeFilter, statusFilter, typeFilter])
+  const matchCount = useMemo(
+    () => (anyFilterActive ? bands.reduce((n, band) => n + (matchesAll(band) ? 1 : 0), 0) : bands.length),
+    [anyFilterActive, bands, matchesAll],
+  )
+  const clearAllFilters = () => {
+    setGenreFilter(null)
+    setFameFilter(new Set())
+    setEraFilter(new Set())
+    setPlaceFilter(new Set())
+    setStatusFilter(new Set())
+    setTypeFilter(new Set())
+  }
+  const detailDragRef = useRef<number | null>(null)
   const [expandedFamily, setExpandedFamily] = useState<string | null>(null)
   // Open on wide screens; collapsed on phones, where the dock stacks vertically.
   const [legendOpen, setLegendOpen] = useState(
-    () => !window.matchMedia('(max-width: 760px)').matches,
+    () => !isMobileViewport(),
   )
   const searchInputRef = useRef<HTMLInputElement>(null)
   const mapStageRef = useRef<HTMLElement>(null)
   const detailRequestRef = useRef(0)
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
+  /** Map area left visible on phones: below the search bar, above the artist sheet. */
+  const hasSelection = selectedBand !== null
+  // Phone artist sheet "peek": only the header (name + genre) and the music bar show.
+  // Its height is measured from the rendered panel; 240 px until the first measure.
+  const detailPanelRef = useRef<HTMLElement>(null)
+  const [peekHeight, setPeekHeight] = useState(0)
+  const peekReserve = hasSelection ? peekHeight || 240 : 72
+  const mobilePad = useCallback(
+    () => ({ left: 16, right: 16, top: 76, bottom: peekReserve }),
+    [peekReserve],
+  )
   const [overlayRects, setOverlayRects] = useState<Rect[]>([])
   // 2D map (default) or 3D globe. Each keeps its own camera.
   const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
@@ -807,6 +846,8 @@ function App() {
     genreFilter,
     stageOpen,
     exploreOpen,
+    isMobile,
+    detailExpanded,
     fameFilter,
     eraFilter,
     placeFilter,
@@ -974,131 +1015,86 @@ function App() {
     [cancelFlight],
   )
 
-  // How to frame the selection once its similar artists load: "focus" after a
-  // search or panel click (frame artist + connections), "reveal" after clicking a dot
-  // (only zoom out, and only if some connections are off-screen).
-  const fitModeRef = useRef<'focus' | 'reveal'>('reveal')
-  const fittedSelectionRef = useRef<string | null>(null)
-
+  /**
+   * Selecting an artist always centres it in the visible part of the map at a fixed
+   * zoom (FOCUS_ZOOM / GLOBE_FOCUS_ZOOM), however far its similar artists are: their
+   * lines simply run off-screen. "Visible part" = left of the artist panel on desktop,
+   * between the search bar and the artist sheet on phones.
+   */
+  const [focusNonce, setFocusNonce] = useState(0)
   const flyToBand = useCallback(
     (band: MapPoint) => {
-      fitModeRef.current = 'focus'
-      fittedSelectionRef.current = null
       void selectBand(band)
-      if (viewMode === '3d') {
-        const position = globePositions?.get(band.id)
-        if (position && globeViewState) {
-          flyToGlobe(position[0], position[1], Math.max(GLOBE_FOCUS_ZOOM, effectiveZoom(globeViewState)))
-        }
-        return
-      }
-      const zoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
-      flyTo(band.x, band.y, Math.max(FOCUS_ZOOM, zoom))
+      setFocusNonce((nonce) => nonce + 1)
     },
-    [flyTo, flyToGlobe, globePositions, globeViewState, selectBand, viewMode, viewState.zoom],
+    [selectBand],
   )
 
-  // Frame the selected artist together with the similar artists its lines point to.
+  // Measure the peek: down to the genre line, plus the music bar when it is shown.
+  const hasMusicBar = player.previews.length > 0
+  useLayoutEffect(() => {
+    const panel = detailPanelRef.current
+    if (!isMobile || !panel || !selectedBand) return
+    const identity = panel.querySelector<HTMLElement>('.artist-identity')
+    if (!identity) return
+    const bar = panel.querySelector<HTMLElement>('.music-bar')
+    const height = identity.offsetTop + identity.offsetHeight + 12 + (bar ? bar.offsetHeight : 0)
+    panel.style.setProperty('--peek-height', `${height}px`)
+    setPeekHeight(height)
+  }, [hasMusicBar, isMobile, selectedBand])
+
+  /** Pixel offset from the stage centre to the centre of the unobstructed map area. */
+  const focusOffset = useCallback((): [number, number] => {
+    if (!stageSize.width || !stageSize.height) return [0, 0]
+    if (isMobile) {
+      const top = mobilePad().top
+      const bottom = stageSize.height - peekReserve
+      return [0, (top + bottom) / 2 - stageSize.height / 2]
+    }
+    // Desktop: the artist panel covers the right ~400 px.
+    const visibleRight = stageSize.width - (stageSize.width >= 900 ? 400 : 0)
+    return [visibleRight / 2 - stageSize.width / 2, 0]
+  }, [isMobile, mobilePad, peekReserve, stageSize])
+
+  const focusedKeyRef = useRef<string | null>(null)
   useEffect(() => {
-    if (viewMode !== '2d') return
-    if (!selectedBand || !similarFromTags.length || !stageSize.width || !stageSize.height) return
-    if (fittedSelectionRef.current === selectedBand.id) return
-    fittedSelectionRef.current = selectedBand.id
-
-    const points = [selectedBand, ...similarFromTags]
-    const wide = stageSize.width >= 900
-    const pad = wide
-      ? { left: 370, right: 420, top: 110, bottom: 80 }
-      : { left: 24, right: 24, top: 90, bottom: 24 }
-    const safeWidth = Math.max(120, stageSize.width - pad.left - pad.right)
-    const safeHeight = Math.max(120, stageSize.height - pad.top - pad.bottom)
-    const xs = points.map((band) => band.x)
-    const ys = points.map((band) => band.y)
-    const minX = Math.min(...xs)
-    const maxX = Math.max(...xs)
-    const minY = Math.min(...ys)
-    const maxY = Math.max(...ys)
-    const fitZoom = Math.log2(
-      Math.min(safeWidth / Math.max(maxX - minX, 1e-6), safeHeight / Math.max(maxY - minY, 1e-6)),
+    if (!selectedBand) {
+      focusedKeyRef.current = null
+      return
+    }
+    const key = `${selectedBand.id}|${viewMode}|${focusNonce}`
+    if (focusedKeyRef.current === key || !stageSize.width) return
+    const [dx, dy] = focusOffset()
+    if (viewMode === '2d') {
+      focusedKeyRef.current = key
+      const scale = 2 ** FOCUS_ZOOM
+      flyTo(selectedBand.x - dx / scale, selectedBand.y + dy / scale, FOCUS_ZOOM)
+      return
+    }
+    const position = globePositions?.get(selectedBand.id)
+    if (!position || !globeViewState) return
+    focusedKeyRef.current = key
+    const [lon, lat] = offsetGlobeCenter(
+      position[0],
+      position[1],
+      deckZoom(GLOBE_FOCUS_ZOOM, position[1]),
+      globeViewState.bearing ?? 0,
+      stageSize.width,
+      stageSize.height,
+      dx,
+      dy,
     )
-    const zoomNow = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
-
-    if (fitModeRef.current === 'reveal') {
-      const targetX = viewState.target?.[0] ?? 0
-      const targetY = viewState.target?.[1] ?? 0
-      const scale = 2 ** zoomNow
-      const allVisible = points.every((band) => {
-        const x = stageSize.width / 2 + (band.x - targetX) * scale
-        const y = stageSize.height / 2 - (band.y - targetY) * scale
-        return (
-          x >= pad.left && x <= stageSize.width - pad.right && y >= pad.top && y <= stageSize.height - pad.bottom
-        )
-      })
-      const spanPixels = Math.max(maxX - minX, maxY - minY) * scale
-      if (allVisible && spanPixels >= MIN_CONSTELLATION_PIXELS) return
-    }
-
-    const spanNow = Math.max(maxX - minX, maxY - minY) * 2 ** zoomNow
-    let zoom = Math.min(FOCUS_ZOOM, fitZoom)
-    if (fitModeRef.current === 'reveal') {
-      // Clicking a dot: zoom out only as far as needed, or zoom in (never past the
-      // focus zoom) when the connections are too close together to read.
-      zoom =
-        spanNow < MIN_CONSTELLATION_PIXELS
-          ? Math.max(zoomNow, Math.min(FOCUS_ZOOM, fitZoom))
-          : Math.min(zoomNow, fitZoom)
-    }
-    const scale = 2 ** zoom
-    // Put the bounding-box centre at the centre of the area not covered by panels.
-    const offsetX = pad.left + safeWidth / 2 - stageSize.width / 2
-    const offsetY = pad.top + safeHeight / 2 - stageSize.height / 2
-    flyTo((minX + maxX) / 2 - offsetX / scale, (minY + maxY) / 2 + offsetY / scale, zoom)
-  }, [flyTo, selectedBand, similarFromTags, stageSize, viewMode, viewState.target, viewState.zoom])
-
-  // Globe version: frame the selection and its connections on the visible hemisphere.
-  useEffect(() => {
-    if (viewMode !== '3d' || !globePositions || !globeViewState) return
-    if (!selectedBand || !similarFromTags.length || !stageSize.width || !stageSize.height) return
-    if (fittedSelectionRef.current === selectedBand.id) return
-    fittedSelectionRef.current = selectedBand.id
-
-    const points = [selectedBand, ...similarFromTags]
-      .map((band) => globePositions.get(band.id))
-      .filter((position): position is [number, number] => position !== undefined)
-    if (!points.length) return
-    const center = centroid(points)
-    const spread = Math.max(...points.map((point) => angularDistance(center, point)))
-    const wide = stageSize.width >= 900
-    // A centred box clear of the side panels.
-    const box = wide
-      ? Math.min(stageSize.width - 2 * 420, stageSize.height - 2 * 110)
-      : Math.min(stageSize.width, stageSize.height) - 48
-    const fitZoom = Math.log2(
-      Math.max(box, 160) / 2 / (pixelsPerRadian(0) * Math.max(Math.sin(Math.min(spread, Math.PI / 2)), 1e-6)),
-    )
-    const wholeGlobe = globeFitZoom(stageSize.height)
-
-    if (fitModeRef.current === 'reveal') {
-      const project = makeGlobeProjector(globeViewState, stageSize.width, stageSize.height, 0)
-      const screen = points.map(([lon, lat]) => project(lon, lat))
-      const inBox = screen.every(
-        (point) =>
-          point !== null &&
-          Math.abs(point[0] - stageSize.width / 2) <= box / 2 &&
-          Math.abs(point[1] - stageSize.height / 2) <= box / 2,
-      )
-      const spanNow = spread * 2 * pixelsPerRadian(effectiveZoom(globeViewState))
-      if (inBox && spanNow >= MIN_CONSTELLATION_PIXELS) return
-    }
-    const zoom = Math.max(wholeGlobe, Math.min(GLOBE_FOCUS_ZOOM, fitZoom))
-    flyToGlobe(center[0], center[1], zoom)
+    flyToGlobe(lon, lat, GLOBE_FOCUS_ZOOM)
   }, [
+    flyTo,
     flyToGlobe,
+    focusNonce,
+    focusOffset,
     globePositions,
     globeViewState,
     selectedBand,
-    similarFromTags,
-    stageSize,
+    stageSize.height,
+    stageSize.width,
     viewMode,
   ])
 
@@ -1128,7 +1124,7 @@ function App() {
       const [minY, maxY] = [quantile(ys, 0.05), quantile(ys, 0.95)]
       const pad = wide
         ? { left: 370, right: 120, top: 110, bottom: 80 }
-        : { left: 24, right: 24, top: 90, bottom: 24 }
+        : mobilePad()
       const safeWidth = Math.max(120, stageSize.width - pad.left - pad.right)
       const safeHeight = Math.max(120, stageSize.height - pad.top - pad.bottom)
       const fitZoom = Math.log2(
@@ -1153,20 +1149,20 @@ function App() {
     const spread = distances[Math.floor(0.95 * (distances.length - 1))]
     const box = wide
       ? Math.min(stageSize.width - 2 * 420, stageSize.height - 2 * 110)
-      : Math.min(stageSize.width, stageSize.height) - 48
+      : Math.min(stageSize.width - 32, stageSize.height - mobilePad().top - mobilePad().bottom)
     const fitZoom = Math.log2(
       Math.max(box, 160) /
         2 /
         (pixelsPerRadian(0) * Math.max(Math.sin(Math.min(spread, Math.PI / 2)), 1e-6)),
     )
-    const zoom = Math.max(globeFitZoom(stageSize.height), Math.min(GLOBE_FOCUS_ZOOM, fitZoom))
+    const zoom = Math.max(globeFitZoom(Math.min(stageSize.width, stageSize.height)), Math.min(GLOBE_FOCUS_ZOOM, fitZoom))
     flyToGlobe(center[0], center[1], zoom)
-  }, [bands, flyTo, flyToGlobe, genreFilter, globePositions, globeViewState, stageSize, viewMode])
+  }, [bands, flyTo, flyToGlobe, genreFilter, globePositions, globeViewState, mobilePad, stageSize, viewMode])
 
   const currentZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
   // On the globe, dot sizes and the star/dust cut-off follow an equivalent 2D zoom.
   const globeSizeZoom = globeViewState
-    ? sizeZoomForGlobe(effectiveZoom(globeViewState), stageSize.height, INITIAL_ZOOM)
+    ? sizeZoomForGlobe(effectiveZoom(globeViewState), Math.min(stageSize.width, stageSize.height), INITIAL_ZOOM)
     : INITIAL_ZOOM
   const activeSizeZoom = viewMode === '3d' ? globeSizeZoom : currentZoom
   // Quantized so the 75k-point attribute update only happens every half zoom level.
@@ -1186,7 +1182,7 @@ function App() {
   // Fame height is full over the whole globe and eases to zero as you zoom in.
   const fameScale =
     fameHeight && globeViewState
-      ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(stageSize.height))
+      ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height)))
       : 0
   const liftOf = useCallback(
     (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
@@ -1313,7 +1309,7 @@ function App() {
     cancelFlight()
     setHoveredBand(null)
     if (mode === '3d' && !globeViewState) {
-      const wholeGlobe = globeFitZoom(stageSize.height)
+      const wholeGlobe = globeFitZoom(Math.min(stageSize.width, stageSize.height))
       setGlobeViewState({
         longitude: 0,
         latitude: 0,
@@ -1322,9 +1318,7 @@ function App() {
         maxZoom: GLOBE_MAX_ZOOM,
       })
     }
-    // Re-frame any current selection in the new view, moving only if needed.
-    fitModeRef.current = 'reveal'
-    fittedSelectionRef.current = null
+    // The focus effect re-centres any current selection in the new view.
     setViewMode(mode)
   }
 
@@ -1335,6 +1329,7 @@ function App() {
 
   const closeDetails = () => {
     detailRequestRef.current += 1
+    setDetailExpanded(false)
     // Pause without changing the auto-play preference.
     stopPreviews()
     setSelectedBand(null)
@@ -1342,6 +1337,120 @@ function App() {
     setDetailLoading(false)
     setDetailError('')
   }
+
+  // Filter UIs, rendered in the desktop dock and (embedded) in the mobile sheet.
+  const genreItems = (
+    <>
+    <button
+      className={`legend-item ${genreFilter === null ? 'active' : ''}`}
+      onClick={() => setGenreFilter(null)}
+    >
+      <span className="legend-swatch all-swatch" />
+      <span className="legend-name">All sounds</span>
+      <span className="legend-count">{bands.length.toLocaleString()}</span>
+    </button>
+    {familyStats.map(({ family, count, genres }) => (
+      <LegendFamily
+        key={family.id}
+        family={family}
+        count={count}
+        genres={genres}
+        filter={genreFilter}
+        expanded={expandedFamily === family.id}
+        onToggleExpanded={() =>
+          setExpandedFamily((current) => (current === family.id ? null : family.id))
+        }
+        onSelect={(next) =>
+          setGenreFilter((current) =>
+            filterKey(current) === filterKey(next) ? null : next,
+          )
+        }
+      />
+    ))}
+    </>
+  )
+  const festivalSection = (
+    <FestivalSection
+      festivals={festivals}
+      error={festivalError}
+      filter={genreFilter}
+      bandsById={bandsById}
+      onToggle={(festival) =>
+        setGenreFilter((current) =>
+          current?.kind === 'festival' && current.value === festival.id
+            ? null
+            : { kind: 'festival', value: festival.id, ids: new Set(festival.artists) },
+        )
+      }
+      onFlyTo={flyToBand}
+    />
+  )
+  const renderExplore = (embedded: boolean) => (
+      <ExplorePanel
+        embedded={embedded}
+        open={exploreOpen}
+        onToggleOpen={() => togglePanel('explore')}
+        place={placeFilter}
+        status={statusFilter}
+        types={typeFilter}
+        onTogglePlace={(key) =>
+          setPlaceFilter((current) => {
+            const next = new Set(current)
+            if (!next.delete(key)) next.add(key)
+            return next
+          })}
+        onToggleStatus={(key) =>
+          setStatusFilter((current) => {
+            const next = new Set(current)
+            if (!next.delete(key)) next.add(key)
+            return next
+          })}
+        onToggleType={(key) =>
+          setTypeFilter((current) => {
+            const next = new Set(current)
+            if (!next.delete(key)) next.add(key)
+            return next
+          })}
+        onClear={() => {
+          setPlaceFilter(new Set())
+          setStatusFilter(new Set())
+          setTypeFilter(new Set())
+        }}
+        regionCounts={facetCounts.regions}
+        countryCounts={facetCounts.countries}
+        statusCounts={facetCounts.status}
+        typeCounts={facetCounts.types}
+      />
+  )
+  const renderStage = (embedded: boolean) => (
+      <StagePanel
+        embedded={embedded}
+        open={stageOpen}
+        onToggleOpen={() => togglePanel('stage')}
+        fame={fameFilter}
+        era={eraFilter}
+        onToggleFame={(index) =>
+          setFameFilter((current) => {
+            const next = new Set(current)
+            if (!next.delete(index)) next.add(index)
+            return next
+          })
+        }
+        onToggleEra={(index) =>
+          setEraFilter((current) => {
+            const next = new Set(current)
+            if (!next.delete(index)) next.add(index)
+            return next
+          })
+        }
+        onClear={() => {
+          setFameFilter(new Set())
+          setEraFilter(new Set())
+        }}
+        fameCounts={facetCounts.fame}
+        eraCounts={facetCounts.era}
+      />
+  )
 
   return (
     <main className="app-shell">
@@ -1367,9 +1476,13 @@ function App() {
           <span className="meta-number">{bands.length ? bands.length.toLocaleString() : '—'}</span>
           <span className="meta-label">artists mapped</span>
           <span className="topbar-meta-divider" />
-          <button className="about-button" onClick={() => setAboutOpen(true)}>
+          <button
+            className="about-button"
+            onClick={() => setAboutOpen(true)}
+            aria-label="About this map"
+          >
             <Info size={13} />
-            About this map
+            <span className="topbar-label">About this map</span>
           </button>
           {viewMode === '3d' && (
             <button
@@ -1379,7 +1492,7 @@ function App() {
               title="Lift artists above the globe by fame: legends float, underground artists stay on the surface"
             >
               <span className="fame-toggle-dot" />
-              Fame height
+              <span className="topbar-label">Fame height</span>
             </button>
           )}
           <div className="view-toggle" role="group" aria-label="Map view">
@@ -1464,9 +1577,7 @@ function App() {
             }}
             onClick={(info) => {
               if (!info.object) return
-              fitModeRef.current = 'reveal'
-              fittedSelectionRef.current = null
-              void selectBand(info.object as MapPoint)
+              flyToBand(info.object as MapPoint)
             }}
             onViewStateChange={({ viewState: nextViewState, interactionState }) => {
               const userInput =
@@ -1603,6 +1714,7 @@ function App() {
           </div>
         </div>
 
+        {!isMobile && (
         <div className="bottom-left-dock">
         <div className={`genre-legend ${legendOpen ? 'is-open' : 'is-closed'}`}>
           <button
@@ -1618,32 +1730,7 @@ function App() {
           </button>
           {legendOpen && (
             <div className="legend-list">
-              <button
-                className={`legend-item ${genreFilter === null ? 'active' : ''}`}
-                onClick={() => setGenreFilter(null)}
-              >
-                <span className="legend-swatch all-swatch" />
-                <span className="legend-name">All sounds</span>
-                <span className="legend-count">{bands.length.toLocaleString()}</span>
-              </button>
-              {familyStats.map(({ family, count, genres }) => (
-                <LegendFamily
-                  key={family.id}
-                  family={family}
-                  count={count}
-                  genres={genres}
-                  filter={genreFilter}
-                  expanded={expandedFamily === family.id}
-                  onToggleExpanded={() =>
-                    setExpandedFamily((current) => (current === family.id ? null : family.id))
-                  }
-                  onSelect={(next) =>
-                    setGenreFilter((current) =>
-                      filterKey(current) === filterKey(next) ? null : next,
-                    )
-                  }
-                />
-              ))}
+              {genreItems}
             </div>
           )}
           <div className="size-key" aria-label="Dot size shows popularity within the genre">
@@ -1663,66 +1750,8 @@ function App() {
         </div>
 
         <div className="dock-column">
-        <ExplorePanel
-          open={exploreOpen}
-          onToggleOpen={() => togglePanel('explore')}
-          place={placeFilter}
-          status={statusFilter}
-          types={typeFilter}
-          onTogglePlace={(key) =>
-            setPlaceFilter((current) => {
-              const next = new Set(current)
-              if (!next.delete(key)) next.add(key)
-              return next
-            })}
-          onToggleStatus={(key) =>
-            setStatusFilter((current) => {
-              const next = new Set(current)
-              if (!next.delete(key)) next.add(key)
-              return next
-            })}
-          onToggleType={(key) =>
-            setTypeFilter((current) => {
-              const next = new Set(current)
-              if (!next.delete(key)) next.add(key)
-              return next
-            })}
-          onClear={() => {
-            setPlaceFilter(new Set())
-            setStatusFilter(new Set())
-            setTypeFilter(new Set())
-          }}
-          regionCounts={facetCounts.regions}
-          countryCounts={facetCounts.countries}
-          statusCounts={facetCounts.status}
-          typeCounts={facetCounts.types}
-        />
-        <StagePanel
-          open={stageOpen}
-          onToggleOpen={() => togglePanel('stage')}
-          fame={fameFilter}
-          era={eraFilter}
-          onToggleFame={(index) =>
-            setFameFilter((current) => {
-              const next = new Set(current)
-              if (!next.delete(index)) next.add(index)
-              return next
-            })
-          }
-          onToggleEra={(index) =>
-            setEraFilter((current) => {
-              const next = new Set(current)
-              if (!next.delete(index)) next.add(index)
-              return next
-            })
-          }
-          onClear={() => {
-            setFameFilter(new Set())
-            setEraFilter(new Set())
-          }}
-          fameCounts={facetCounts.fame}
-          eraCounts={facetCounts.era}
-        />
+        {renderExplore(false)}
+        {renderStage(false)}
         <div className={`festival-panel ${festivalsOpen ? 'is-open' : 'is-closed'}`}>
           <button
             className="legend-heading"
@@ -1744,20 +1773,7 @@ function App() {
           </button>
           {festivalsOpen && (
             <div className="legend-list festival-list">
-              <FestivalSection
-                festivals={festivals}
-                error={festivalError}
-                filter={genreFilter}
-                bandsById={bandsById}
-                onToggle={(festival) =>
-                  setGenreFilter((current) =>
-                    current?.kind === 'festival' && current.value === festival.id
-                      ? null
-                      : { kind: 'festival', value: festival.id, ids: new Set(festival.artists) },
-                  )
-                }
-                onFlyTo={flyToBand}
-              />
+              {festivalSection}
             </div>
           )}
           {festivalsOpen && (
@@ -1769,8 +1785,54 @@ function App() {
         </div>
         </div>
         </div>
+        )}
 
-        {hoveredBand && !selectedBand && (
+        {isMobile && (
+          <>
+            <div className={`mobile-filter-bar ${selectedBand ? 'is-hidden' : ''}`}>
+              <button
+                className={`mobile-filter-button ${anyFilterActive ? 'is-active' : ''}`}
+                onClick={() => setFilterSheetOpen(true)}
+              >
+                <SlidersHorizontal size={16} />
+                <span>Filters</span>
+                {activeFilterTabs.size > 0 && (
+                  <span className="mobile-filter-badge">{activeFilterTabs.size}</span>
+                )}
+              </button>
+              {anyFilterActive && (
+                <button className="mobile-filter-clear" onClick={clearAllFilters}>
+                  Clear all
+                </button>
+              )}
+            </div>
+            <MobileFilterSheet
+              open={filterSheetOpen}
+              onClose={() => setFilterSheetOpen(false)}
+              tab={filterTab}
+              onTab={setFilterTab}
+              activeTabs={activeFilterTabs}
+              matchCount={matchCount}
+              onClearAll={clearAllFilters}
+              content={{
+                genres: (
+                  <div className="genre-legend is-open is-embedded">
+                    <div className="legend-list">{genreItems}</div>
+                  </div>
+                ),
+                explore: renderExplore(true),
+                stage: renderStage(true),
+                festivals: (
+                  <div className="festival-panel is-open is-embedded">
+                    <div className="legend-list festival-list">{festivalSection}</div>
+                  </div>
+                ),
+              }}
+            />
+          </>
+        )}
+
+        {hoveredBand && !selectedBand && !isMobile && (
           <div
             className="map-tooltip"
             style={{
@@ -1790,7 +1852,38 @@ function App() {
           </div>
         )}
 
-        <aside className={`detail-panel ${selectedBand ? 'visible' : ''}`}>
+        <aside
+          ref={detailPanelRef}
+          className={`detail-panel ${selectedBand ? 'visible' : ''} ${
+            isMobile && !detailExpanded ? 'is-peek' : ''
+          }`}
+        >
+          {isMobile && selectedBand && (
+            <button
+              className="sheet-handle-zone detail-handle"
+              onClick={() => setDetailExpanded((expanded) => !expanded)}
+              onPointerDown={(event) => {
+                detailDragRef.current = event.clientY
+              }}
+              onPointerUp={(event) => {
+                const start = detailDragRef.current
+                detailDragRef.current = null
+                if (start === null) return
+                const dy = event.clientY - start
+                if (dy > 60) {
+                  event.preventDefault()
+                  if (detailExpanded) setDetailExpanded(false)
+                  else closeDetails()
+                } else if (dy < -40) {
+                  event.preventDefault()
+                  setDetailExpanded(true)
+                }
+              }}
+              aria-label={detailExpanded ? 'Collapse artist panel' : 'Expand artist panel'}
+            >
+              <span className="sheet-handle" />
+            </button>
+          )}
           {selectedBand && (
             <>
               <div className="panel-topline">

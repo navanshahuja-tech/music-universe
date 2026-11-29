@@ -349,3 +349,26 @@ export function placeGlobeLabels({
   }
   return labels
 }
+
+/**
+ * Globe centre that puts (lon, lat) at `dx, dy` pixels from the screen centre, so a
+ * focused artist can sit in the middle of the *visible* area (beside a side panel or
+ * above a bottom sheet). `zoom` is deck.gl's zoom at the target latitude.
+ */
+export function offsetGlobeCenter(
+  lon: number,
+  lat: number,
+  zoom: number,
+  bearing: number,
+  width: number,
+  height: number,
+  dx: number,
+  dy: number,
+): [number, number] {
+  if (!dx && !dy) return [lon, lat]
+  const viewport = new GlobeViewport({ width, height, longitude: lon, latitude: lat, zoom, bearing })
+  const point = viewport.unproject([width / 2 - dx, height / 2 - dy])
+  return Number.isFinite(point[0]) && Number.isFinite(point[1])
+    ? [point[0], point[1]]
+    : [lon, lat]
+}

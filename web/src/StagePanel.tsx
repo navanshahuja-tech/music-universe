@@ -2,6 +2,8 @@ import { ChevronDown, ChevronUp, Gauge } from 'lucide-react'
 import { ERAS, FAME_TIERS } from './popularity'
 
 type StagePanelProps = {
+  /** Mobile filter sheet: no collapsible header, list always shown. */
+  embedded?: boolean
   open: boolean
   onToggleOpen: () => void
   fame: ReadonlySet<number>
@@ -29,7 +31,8 @@ function summarize(
  * the act started (pre-1980 → 2020s). Multi-select; combines with genre/festival.
  */
 export function StagePanel({
-  open,
+  embedded = false,
+  open: openProp,
   onToggleOpen,
   fame,
   era,
@@ -43,22 +46,25 @@ export function StagePanel({
     .filter(Boolean)
     .join(' · ')
 
+  const open = embedded || openProp
   return (
-    <div className={`stage-panel ${open ? 'is-open' : 'is-closed'}`}>
-      <button className="legend-heading" onClick={onToggleOpen} aria-expanded={open}>
-        <span className="legend-heading-left">
-          <Gauge size={14} />
-          <span>FAME &amp; ERA</span>
-        </span>
-        <span className="festival-heading-right">
-          {chip && (
-            <span className="stage-active-chip" title="Fame / era filter is on">
-              {chip}
-            </span>
-          )}
-          {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-        </span>
-      </button>
+    <div className={`stage-panel ${open ? 'is-open' : 'is-closed'} ${embedded ? 'is-embedded' : ''}`}>
+      {!embedded && (
+        <button className="legend-heading" onClick={onToggleOpen} aria-expanded={open}>
+          <span className="legend-heading-left">
+            <Gauge size={14} />
+            <span>FAME &amp; ERA</span>
+          </span>
+          <span className="festival-heading-right">
+            {chip && (
+              <span className="stage-active-chip" title="Fame / era filter is on">
+                {chip}
+              </span>
+            )}
+            {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </span>
+        </button>
+      )}
       {open && (
         <div className="legend-list stage-list">
           <div className="stage-group-title">

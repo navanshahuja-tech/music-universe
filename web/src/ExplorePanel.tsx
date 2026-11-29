@@ -10,6 +10,8 @@ import {
 } from './places'
 
 type ExplorePanelProps = {
+  /** Mobile filter sheet: no collapsible header, list always shown. */
+  embedded?: boolean
   open: boolean
   onToggleOpen: () => void
   place: ReadonlySet<string>
@@ -39,7 +41,8 @@ function placeLabel(key: string): string {
  * active, and what kind of act they are. Multi-select; combines with every other filter.
  */
 export function ExplorePanel({
-  open,
+  embedded = false,
+  open: openProp,
   onToggleOpen,
   place,
   status,
@@ -63,22 +66,25 @@ export function ExplorePanel({
     .join(' · ')
   const active = place.size + status.size + types.size > 0
 
+  const open = embedded || openProp
   return (
-    <div className={`explore-panel ${open ? 'is-open' : 'is-closed'}`}>
-      <button className="legend-heading" onClick={onToggleOpen} aria-expanded={open}>
-        <span className="legend-heading-left">
-          <Compass size={14} />
-          <span>EXPLORE</span>
-        </span>
-        <span className="festival-heading-right">
-          {summary && (
-            <span className="stage-active-chip explore-chip" title="Explore filter is on">
-              {summary}
-            </span>
-          )}
-          {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-        </span>
-      </button>
+    <div className={`explore-panel ${open ? 'is-open' : 'is-closed'} ${embedded ? 'is-embedded' : ''}`}>
+      {!embedded && (
+        <button className="legend-heading" onClick={onToggleOpen} aria-expanded={open}>
+          <span className="legend-heading-left">
+            <Compass size={14} />
+            <span>EXPLORE</span>
+          </span>
+          <span className="festival-heading-right">
+            {summary && (
+              <span className="stage-active-chip explore-chip" title="Explore filter is on">
+                {summary}
+              </span>
+            )}
+            {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </span>
+        </button>
+      )}
       {open && (
         <div className="legend-list explore-list">
           <div className="stage-group-title">
