@@ -89,7 +89,14 @@ How the pipeline works:
    fewer than 3 artists are dropped, and non-musical tags ("british", "female
    vocalist", …) are down-weighted to 0.3×.
 4. Runs UMAP (cosine, `n_neighbors=15`, `min_dist=0.02`, seed 42) directly on the
-   sparse matrix. Coordinates are scaled into [-1000, 1000], then a tiny overlap pass
+   sparse matrix, with two fixes for sparse tag data:
+   - **Identical tag profiles are embedded once.** Large groups of identical vectors
+     otherwise form zero-distance neighbor cliques that UMAP tears into far-apart
+     fragments.
+   - **Exact cosine neighbors** (chunked sparse product, ~15 s) replace UMAP's
+     approximate NN-descent. It missed ~16% of true neighbors overall and ~38% for
+     artists with 1–2 tags, so small scenes such as bhangra were scattered across
+     the map. Coordinates are scaled into [-1000, 1000], then a tiny overlap pass
    (0.2 units) un-stacks artists with identical tags without flattening clusters.
 5. Assigns each artist a genre family (Metal, Rock, Hip Hop, …; rules in
    `_FAMILY_PHRASES`) and computes its 8 most similar artists by full TF-IDF cosine,

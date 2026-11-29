@@ -112,7 +112,7 @@ _FAMILY_PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
               "rockabilly", "surf", "jangle pop", "power pop", "post punk revival",
               "math rock", "noise rock", "stoner", "slowcore", "space rock", "deathrock",
               "acoustic rock",
-              "goth", "gothic")),
+              "goth", "gothic", "visual kei")),
     ("pop", ("pop", "k pop", "j pop", "c pop", "kpop", "jpop", "mandopop", "cantopop",
              "idol", "boy band", "girl group", "schlager", "opm", "city pop",
              "teen pop", "bubblegum", "adult contemporary", "easy listening",
@@ -120,7 +120,9 @@ _FAMILY_PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("world", ("world", "afrobeat", "afrobeats", "afropop", "highlife", "bollywood",
                "filmi", "traditional", "arabic", "turkish", "persian", "indian classical",
                "hindustani", "carnatic", "qawwali", "fado", "klezmer", "balkan",
-               "gamelan", "mbalax", "soukous", "rai", "kpop traditional", "polka")),
+               "gamelan", "mbalax", "soukous", "rai", "kpop traditional", "polka",
+               "bhangra", "punjabi", "punjabi pop", "desi", "haryanvi", "bhojpuri",
+               "ghazal", "sufi")),
 )
 
 # MusicBrainz special-purpose artists (Various Artists, [unknown], [traditional], ...).
@@ -588,6 +590,73 @@ def normalize_coordinates(coordinates: np.ndarray) -> np.ndarray:
     return (coordinates - center) / span * 2000.0
 
 
+def unique_rows(matrix: csr_matrix) -> tuple[np.ndarray, np.ndarray]:
+    """Collapse identical feature rows before UMAP.
+
+    Artists with exactly the same tags have identical vectors. When a group of them
+    is larger than ``UMAP_NEIGHBORS``, every neighbour of every member is a zero-
+    distance tie inside the group, so the k-NN graph isolates the group from the
+    rest of the map and splits it into arbitrary fragments that drift far apart
+    (e.g. 51 bhangra artists spread over a quarter of the map). Embedding each
+    distinct profile once keeps duplicates together and connects them to similar
+    profiles.
+
+    Returns (representative row indices, inverse) so that
+    ``embedding_of_representatives[inverse]`` is the embedding of every row.
+    """
+    matrix = matrix.tocsr()
+    matrix.sort_indices()
+    first_row: dict[tuple[bytes, bytes], int] = {}
+    representatives: list[int] = []
+    inverse = np.empty(matrix.shape[0], dtype=np.int64)
+    for row in range(matrix.shape[0]):
+        start, end = matrix.indptr[row], matrix.indptr[row + 1]
+        key = (
+            matrix.indices[start:end].tobytes(),
+            np.round(matrix.data[start:end], 6).tobytes(),
+        )
+        slot = first_row.get(key)
+        if slot is None:
+            slot = len(representatives)
+            first_row[key] = slot
+            representatives.append(row)
+        inverse[row] = slot
+    return np.array(representatives, dtype=np.int64), inverse
+
+
+def exact_cosine_knn(
+    matrix: csr_matrix,
+    neighbors: int,
+    chunk_size: int = 500,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Exact k nearest neighbours by cosine distance, self first (UMAP's format).
+
+    UMAP's default approximate search (NN-descent) misses many true neighbours on
+    these very sparse tag vectors: recall is ~0.84 overall and ~0.62 for artists
+    with only 1-2 tags, and some small communities get only unrelated neighbours
+    (e.g. Diljit Dosanjh's approximate neighbours all had similarity 0, so the
+    bhangra artists were scattered across the map). A chunked sparse product is
+    exact and takes well under a minute.
+    """
+    normalized = normalize(matrix).tocsr().astype(np.float32)
+    transposed = normalized.T.tocsc()
+    count = normalized.shape[0]
+    indices = np.empty((count, neighbors), dtype=np.int32)
+    distances = np.empty((count, neighbors), dtype=np.float32)
+    for start in tqdm(range(0, count, chunk_size), desc="Exact neighbours", unit="chunk"):
+        stop = min(start + chunk_size, count)
+        sims = np.asarray((normalized[start:stop] @ transposed).todense(), dtype=np.float32)
+        rows = np.arange(stop - start)
+        sims[rows, np.arange(start, stop)] = 2.0  # always rank self first
+        candidates = np.argpartition(-sims, neighbors - 1, axis=1)[:, :neighbors]
+        order = np.argsort(-np.take_along_axis(sims, candidates, axis=1), axis=1)
+        best = np.take_along_axis(candidates, order, axis=1)
+        indices[start:stop] = best
+        distances[start:stop] = np.clip(1.0 - np.take_along_axis(sims, best, axis=1), 0.0, 2.0)
+        distances[start:stop, 0] = 0.0
+    return indices, distances
+
+
 def separate_points(
     coordinates: np.ndarray,
     min_distance: float,
@@ -847,8 +916,19 @@ def main() -> None:
         umap_input = tfidf_matrix
 
     umap_started = time.perf_counter()
-    logger.info("Running UMAP on the %s representation", args.umap_input)
-    embedding = umap.UMAP(
+    representatives, inverse = unique_rows(tfidf_matrix)
+    logger.info(
+        "Running UMAP on the %s representation: %s distinct tag profiles for %s artists",
+        args.umap_input,
+        len(representatives),
+        tfidf_matrix.shape[0],
+    )
+    knn = None
+    if args.umap_input == "tfidf":
+        knn_started = time.perf_counter()
+        knn = exact_cosine_knn(tfidf_matrix[representatives], UMAP_NEIGHBORS)
+        logger.info("Exact neighbours computed (%.1f seconds)", time.perf_counter() - knn_started)
+    unique_embedding = umap.UMAP(
         n_components=2,
         metric="cosine",
         n_neighbors=UMAP_NEIGHBORS,
@@ -856,7 +936,11 @@ def main() -> None:
         spread=UMAP_SPREAD,
         low_memory=True,
         random_state=42,
-    ).fit_transform(umap_input)
+        precomputed_knn=knn if knn is not None else (None, None, None),
+    ).fit_transform(umap_input[representatives])
+    # Artists with identical tag profiles share their representative's position;
+    # separate_points then fans them out into a tight group.
+    embedding = unique_embedding[inverse]
     if not np.isfinite(embedding).all():
         raise ValueError("UMAP produced non-finite coordinates")
     coordinates = np.round(
