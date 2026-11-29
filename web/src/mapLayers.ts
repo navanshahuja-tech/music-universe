@@ -46,6 +46,8 @@ type MapLayerOptions = {
   hoveredBandId: string | null
   /** Selected artist and its most similar artists, joined by connection lines. */
   selectedBand: MapPoint | null
+  /** Artist under the pointer, if any (ringed). */
+  hoveredBand?: MapPoint | null
   connections: MapPoint[]
   zoom: number
   /** Artists at or below this size score render as faint "dust" (level of detail). */
@@ -117,6 +119,7 @@ export function createMapLayers({
   selectedBandId,
   hoveredBandId,
   selectedBand,
+  hoveredBand,
   connections,
   zoom,
   starThreshold,
@@ -130,6 +133,13 @@ export function createMapLayers({
   // Globe only: hide far-side artists in the shader instead of depth-testing them.
   const overlay = globe ? GLOBE_OVERLAY_PROPS : {}
   const connectedIds = new Set(connections.map((band) => band.id))
+  const emphasizedBands = [
+    ...new Map(
+      [selectedBand, hoveredBand, ...connections]
+        .filter((band): band is MapPoint => band !== null && band !== undefined)
+        .map((band) => [band.id, band]),
+    ).values(),
+  ].sort((a, b) => a.s - b.s || a.p - b.p || b.name.localeCompare(a.name))
   const connectionKey = connections.map((band) => band.id).join(',')
   const activeFilter = matchKey
   const radiusScale = zoomScale(zoom)
@@ -266,7 +276,9 @@ export function createMapLayers({
     new ScatterplotLayer<MapPoint>({
       id: `selected-ring${suffix}`,
       ...overlay,
-      data: bands.filter((band) => isEmphasized(band)),
+      // The few highlighted artists, looked up directly instead of scanning all 75k
+      // every frame; sorted into the same order as the draw order (`bands`).
+      data: emphasizedBands,
       pickable: false,
       getPosition: positionOf,
       billboard: Boolean(globe),

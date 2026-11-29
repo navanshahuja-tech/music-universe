@@ -113,8 +113,11 @@ How the pipeline works:
 cp output/map_points_sphere.json web/public/map_points_sphere.json
 ```
 
-This reads the published 2D map and writes only `map_points_sphere.json`
-(`id`, `lat`, `lon`, ~5 s). It never touches the 2D outputs; rebuilding with this
+This reads the published 2D map and writes only `map_points_sphere.json`, a compact
+`{count, first, last, lonLat: [lon, lat, …]}` in `map_points.json` order, rounded to 4
+decimals (≈11 m on the globe). It's 1.25 MB, or 0.55 MB compressed (previously
+5.75 MB / 2.48 MB with per-point ids), and takes about 5 s to build. The frontend checks
+`count`, `first` and `last` against the map data before using it. It never touches the 2D outputs; rebuilding with this
 code was verified to give byte-identical `map_points.json` and
 `bands_metadata.csv`.
 
@@ -392,6 +395,25 @@ Phones get their own layout. The desktop layout is untouched and verified identi
 - **3D:** the globe fits the screen's shorter side.
 - **Breakpoint:** `web/src/lib/useIsMobile.ts`, shared with the CSS
   `max-width: 767px` rules.
+
+### Performance (phones)
+
+Label placement runs every frame while the map moves. To keep the result identical
+but make it cheap:
+
+- `lib/labelGrid.ts` replaces the all-pairs overlap test with a spatial hash.
+- `lib/labelWidth.ts` caches label widths.
+- On the globe, the visibility pre-check uses typed arrays aligned with the popularity
+  order, and `placeGlobeLabels` inlines deck.gl's `GlobeViewport.project` (world
+  direction × radius, then the pixel projection matrix, with no allocations). It was
+  verified to agree with `project()` on every on/off-screen decision across 20,000
+  random views.
+- The highlight-ring layer looks up its few artists directly instead of filtering all
+  75,000 each frame.
+
+With a 4× CPU slowdown in an emulated iPhone, 3D rotation went from about 15 to
+33 fps and 2D panning from about 15 to 40 fps. The globe download went from 2.35 MB to
+0.53 MB.
 
 ### Data caching
 

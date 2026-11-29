@@ -1,3 +1,5 @@
+import { labelTextWidth } from './lib/labelWidth'
+import { LabelGrid } from './lib/labelGrid'
 import {
   _GlobeController as GlobeController,
   _GlobeView as GlobeView,
@@ -267,12 +269,22 @@ export function makeGlobeProjector(
   }
 }
 
-const WIDE_CHARACTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/
+/** deck.gl's globe world radius (GlobeViewport GLOBE_RADIUS). */
+const DECK_GLOBE_RADIUS = 256
+
+/**
+ * deck.gl globe world-space direction of (lon, lat): GlobeViewport.projectPosition
+ * without the radius, so it can be precomputed once per artist.
+ */
+export function deckGlobeDirection(lon: number, lat: number): [number, number, number] {
+  const lambda = (lon * Math.PI) / 180
+  const phi = (lat * Math.PI) / 180
+  const cosPhi = Math.cos(phi)
+  return [Math.sin(lambda) * cosPhi, -Math.cos(lambda) * cosPhi, Math.sin(phi)]
+}
 
 function estimateLabelWidth(name: string): number {
-  let width = 0
-  for (const character of name) width += WIDE_CHARACTER.test(character) ? 12.5 : 6.6
-  return Math.max(26, width)
+  return Math.max(26, labelTextWidth(name))
 }
 
 /**
@@ -281,9 +293,11 @@ function estimateLabelWidth(name: string): number {
  * globe projection and skipping the far side.
  */
 export function placeGlobeLabels({
-  candidates,
+  priority,
+  ordered,
+  orderedUnits,
+  orderedWorld,
   position,
-  unit,
   view,
   project,
   liftOf,
@@ -294,10 +308,19 @@ export function placeGlobeLabels({
   include,
   maxLabels,
 }: {
-  candidates: MapPoint[]
+  /** Labelled first, regardless of the filter (selection and its similar artists). */
+  priority: MapPoint[]
+  /** Everyone else, most prominent first. */
+  ordered: MapPoint[]
+  /**
+   * Unit vectors aligned with `ordered` (x, y, z per artist; NaN when unplaced). A flat
+   * typed array keeps the per-frame visibility pre-check over 75k artists cheap enough
+   * for phones while the globe rotates.
+   */
+  orderedUnits: Float32Array
+  /** deck.gl world directions aligned with `ordered` (see deckGlobeDirection). */
+  orderedWorld: Float64Array
   position: (band: MapPoint) => [number, number] | undefined
-  /** Precomputed unit vector per artist, for a cheap visibility pre-check. */
-  unit: (band: MapPoint) => [number, number, number] | undefined
   view: GlobeState
   project: (lon: number, lat: number, extraAltitude?: number) => [number, number] | null
   /** Fame height of an artist in meters (0 when fame height is off). */
@@ -309,7 +332,7 @@ export function placeGlobeLabels({
   include: (band: MapPoint) => boolean
   maxLabels: number
 }): MapPoint[] {
-  const accepted: Rect[] = [...obstacles]
+  const grid = new LabelGrid(obstacles)
   const labels: MapPoint[] = []
   // Anything further from the view centre than the screen's half-diagonal (plus a
   // margin) cannot be on screen: skip it with one dot product instead of projecting.
@@ -319,32 +342,64 @@ export function placeGlobeLabels({
     (1.2 * Math.hypot(width, height)) / 2 / pixelsPerRadian(effectiveZoom(view)),
   )
   const minDot = Math.cos(reach)
-  for (const band of candidates) {
-    if (labels.length >= maxLabels) break
-    const vector = unit(band)
-    if (!vector || vector[0] * cx + vector[1] * cy + vector[2] * cz < minDot) continue
-    if (!include(band)) continue
+
+  const tryPlace = (band: MapPoint) => {
     const lonLat = position(band)
-    if (!lonLat) continue
+    if (!lonLat) return
     const screen = project(lonLat[0], lonLat[1], liftOf(band))
-    if (!screen) continue
+    if (!screen) return
     const [x, y] = screen
+    if (x < 0 || y < 9 || x > width || y > height - 9) return
+    const left = x + radiusOf(band) + 4
+    const box = { left, top: y - 9, right: left + estimateLabelWidth(band.name), bottom: y + 9 }
+    if (box.right > width || grid.collides(box)) return
+    grid.add(box)
+    labels.push(band)
+  }
+
+  const priorityIds = new Set(priority.map((band) => band.id))
+  for (const band of priority) {
+    if (labels.length >= maxLabels) break
+    tryPlace(band)
+  }
+
+  // Fast path for everyone else: the same maths as GlobeViewport.project (world
+  // position = direction × radius, then the pixel projection matrix), inlined with
+  // no allocations — this runs for tens of thousands of artists per frame.
+  const viewport = new GlobeViewport({
+    width,
+    height,
+    longitude: view.longitude,
+    latitude: view.latitude,
+    zoom: view.zoom,
+    bearing: view.bearing ?? 0,
+  })
+  const m = viewport.pixelProjectionMatrix as unknown as ArrayLike<number>
+  const baseAltitude = globeAltitude(effectiveZoom(view))
+  // Same facing cut-off as makeGlobeProjector (minFacing 0.15) and the reach test.
+  const threshold = Math.max(minDot, 0.15)
+  for (let index = 0; index < ordered.length; index += 1) {
+    if (labels.length >= maxLabels) break
+    const k = index * 3
+    // NaN (unplaced) fails the comparison and is skipped too.
+    if (!(orderedUnits[k] * cx + orderedUnits[k + 1] * cy + orderedUnits[k + 2] * cz >= threshold)) {
+      continue
+    }
+    const band = ordered[index]
+    if (priorityIds.has(band.id) || !include(band)) continue
+    const radius = ((baseAltitude + liftOf(band)) / EARTH_RADIUS_METERS + 1) * DECK_GLOBE_RADIUS
+    const wx = orderedWorld[k] * radius
+    const wy = orderedWorld[k + 1] * radius
+    const wz = orderedWorld[k + 2] * radius
+    const w = m[3] * wx + m[7] * wy + m[11] * wz + m[15]
+    if (!(w > 0)) continue // behind the camera
+    const x = (m[0] * wx + m[4] * wy + m[8] * wz + m[12]) / w
+    const y = (m[1] * wx + m[5] * wy + m[9] * wz + m[13]) / w
     if (x < 0 || y < 9 || x > width || y > height - 9) continue
     const left = x + radiusOf(band) + 4
     const box = { left, top: y - 9, right: left + estimateLabelWidth(band.name), bottom: y + 9 }
-    if (
-      box.right > width ||
-      accepted.some(
-        (other) =>
-          box.left < other.right + 8 &&
-          box.right + 8 > other.left &&
-          box.top < other.bottom + 5 &&
-          box.bottom + 5 > other.top,
-      )
-    ) {
-      continue
-    }
-    accepted.push(box)
+    if (box.right > width || grid.collides(box)) continue
+    grid.add(box)
     labels.push(band)
   }
   return labels

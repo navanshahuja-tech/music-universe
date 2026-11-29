@@ -1,0 +1,67 @@
+export type Rect = { left: number; top: number; right: number; bottom: number }
+
+/** Spacing kept between labels (and around panels), in pixels. */
+const GAP_X = 8
+const GAP_Y = 5
+const CELL = 48
+
+/**
+ * Spatial hash for label collision checks. Gives exactly the same answers as testing
+ * a box against every accepted box (with the GAP_X/GAP_Y spacing), but only looks at
+ * nearby cells — label placement runs every frame while the map moves, and checking
+ * thousands of candidates against hundreds of labels one by one stalled phones.
+ */
+export class LabelGrid {
+  private cells = new Map<number, Rect[]>()
+
+  constructor(obstacles: Rect[] = []) {
+    for (const rect of obstacles) this.add(rect)
+  }
+
+  private key(cx: number, cy: number): number {
+    return (cx + 4096) * 8192 + (cy + 4096)
+  }
+
+  private span(rect: Rect, padX: number, padY: number) {
+    return {
+      x0: Math.floor((rect.left - padX) / CELL),
+      x1: Math.floor((rect.right + padX) / CELL),
+      y0: Math.floor((rect.top - padY) / CELL),
+      y1: Math.floor((rect.bottom + padY) / CELL),
+    }
+  }
+
+  add(rect: Rect) {
+    const { x0, x1, y0, y1 } = this.span(rect, 0, 0)
+    for (let cx = x0; cx <= x1; cx += 1) {
+      for (let cy = y0; cy <= y1; cy += 1) {
+        const key = this.key(cx, cy)
+        const list = this.cells.get(key)
+        if (list) list.push(rect)
+        else this.cells.set(key, [rect])
+      }
+    }
+  }
+
+  /** True when `box` (plus spacing) overlaps any accepted box. */
+  collides(box: Rect): boolean {
+    const { x0, x1, y0, y1 } = this.span(box, GAP_X, GAP_Y)
+    for (let cx = x0; cx <= x1; cx += 1) {
+      for (let cy = y0; cy <= y1; cy += 1) {
+        const list = this.cells.get(this.key(cx, cy))
+        if (!list) continue
+        for (const other of list) {
+          if (
+            box.left < other.right + GAP_X &&
+            box.right + GAP_X > other.left &&
+            box.top < other.bottom + GAP_Y &&
+            box.bottom + GAP_Y > other.top
+          ) {
+            return true
+          }
+        }
+      }
+    }
+    return false
+  }
+}

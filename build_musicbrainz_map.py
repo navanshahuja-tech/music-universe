@@ -825,16 +825,22 @@ def build_sphere_map(plane_points_path: Path, output_dir: Path) -> None:
     lat_lon = unit_vectors_to_lat_lon(vectors)
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "map_points_sphere.json"
+    # Compact format: one flat [lon, lat, lon, lat, ...] list in map_points.json order
+    # (no repeated ids), 4 decimals (~11 m on the globe, far below the 0.034 degree
+    # minimum spacing). "first"/"last"/"count" let the frontend verify the order.
+    flat: list[float] = []
+    for index in range(len(points)):
+        flat.append(round(float(lat_lon[index, 1]), 4))
+        flat.append(round(float(lat_lon[index, 0]), 4))
     path.write_bytes(
         orjson.dumps(
-            [
-                {
-                    "id": point["id"],
-                    "lat": round(float(lat_lon[index, 0]), 5),
-                    "lon": round(float(lat_lon[index, 1]), 5),
-                }
-                for index, point in enumerate(points)
-            ]
+            {
+                "version": 2,
+                "count": len(points),
+                "first": points[0]["id"],
+                "last": points[-1]["id"],
+                "lonLat": flat,
+            }
         )
     )
     logger.info(

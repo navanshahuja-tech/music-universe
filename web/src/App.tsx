@@ -25,6 +25,8 @@ import { ArtistArtwork, MusicControlBar, TopPreviews } from './MusicPlayer'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
+import { LabelGrid } from './lib/labelGrid'
+import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
 import {
@@ -44,6 +46,7 @@ import { artistTypeOf, countryFlag, countryName, regionOf, UNKNOWN_REGION } from
 import {
   angularDistance,
   centroid,
+  deckGlobeDirection,
   offsetGlobeCenter,
   deckZoom,
   effectiveZoom,
@@ -141,14 +144,8 @@ function normalizeName(value: string): string {
     .trim()
 }
 
-const WIDE_CHARACTER = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/
-
-/** Approximate 12px label width; CJK/Hangul glyphs are roughly twice as wide. */
-function estimateLabelWidth(name: string): number {
-  let width = 0
-  for (const character of name) width += WIDE_CHARACTER.test(character) ? 12.5 : 6.6
-  return width
-}
+/** Approximate 12px label width (cached; see lib/labelWidth.ts). */
+const estimateLabelWidth = labelTextWidth
 
 const SUBGENRES_PER_FAMILY = 12
 /** Similar artists listed in the panel and joined to the selection by map lines. */
@@ -602,21 +599,40 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (viewMode !== '3d' || globeRequestedRef.current) return
+    if (viewMode !== '3d' || globeRequestedRef.current || !bands.length) return
     globeRequestedRef.current = true
     fetch(dataUrl('map_points_sphere.json'))
       .then((response) => {
         if (!response.ok) throw new Error(`Could not load the globe (${response.status})`)
-        return response.json() as Promise<Array<{ id: string; lat: number; lon: number }>>
+        return response.json() as Promise<{
+          version: number
+          count: number
+          first: string
+          last: string
+          lonLat: number[]
+        }>
       })
-      .then((points) => {
-        setGlobePositions(new Map(points.map((point) => [point.id, [point.lon, point.lat]])))
+      .then((sphere) => {
+        // Compact format: flat [lon, lat, …] in map_points.json order (same as `bands`).
+        if (
+          sphere.count !== bands.length ||
+          bands[0]?.id !== sphere.first ||
+          bands[bands.length - 1]?.id !== sphere.last ||
+          sphere.lonLat.length !== bands.length * 2
+        ) {
+          throw new Error('The globe data does not match the map data. Please reload.')
+        }
+        const positions = new Map<string, [number, number]>()
+        bands.forEach((band, index) => {
+          positions.set(band.id, [sphere.lonLat[index * 2], sphere.lonLat[index * 2 + 1]])
+        })
+        setGlobePositions(positions)
       })
       .catch((error: unknown) => {
         globeRequestedRef.current = false
         setGlobeError(error instanceof Error ? error.message : 'Could not load the globe.')
       })
-  }, [viewMode])
+  }, [bands, viewMode])
 
   useEffect(() => {
     const query = searchQuery.trim()
@@ -823,6 +839,9 @@ function App() {
       const origin = stage.getBoundingClientRect()
       const rects: Rect[] = []
       stage.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR).forEach((element) => {
+        // Filter components embedded in the mobile filter sheet are not map overlays:
+        // counting them would leave screen-sized "no label" zones after the sheet closes.
+        if (element.closest('.filter-sheet')) return
         const rect = element.getBoundingClientRect()
         if (!rect.width || !rect.height) return
         rects.push({
@@ -848,6 +867,7 @@ function App() {
     exploreOpen,
     isMobile,
     detailExpanded,
+    filterSheetOpen,
     fameFilter,
     eraFilter,
     placeFilter,
@@ -877,7 +897,7 @@ function App() {
     const targetY = viewState.target?.[1] ?? 0
     const zoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
     const scale = 2 ** zoom
-    const accepted: Rect[] = [...overlayRects]
+    const grid = new LabelGrid(overlayRects)
     const labels: MapPoint[] = []
 
     // The selection and its connected similar artists are placed first so they are
@@ -896,19 +916,8 @@ function App() {
       const width = Math.max(26, estimateLabelWidth(band.name))
       const left = x + dotRadiusPixels(band, zoom) + 4
       const box = { left, top: y - 9, right: left + width, bottom: y + 9 }
-      if (
-        box.right > stageSize.width ||
-        accepted.some(
-          (other) =>
-            box.left < other.right + 8 &&
-            box.right + 8 > other.left &&
-            box.top < other.bottom + 5 &&
-            box.bottom + 5 > other.top,
-        )
-      ) {
-        continue
-      }
-      accepted.push(box)
+      if (box.right > stageSize.width || grid.collides(box)) continue
+      grid.add(box)
       labels.push(band)
     }
     return labels
@@ -1173,11 +1182,35 @@ function App() {
   }, [bandsByPopularity, zoomStep])
   const selectedBandId = selectedBand?.id ?? null
   const hoveredBandId = hoveredBand?.band.id ?? null
-  const globeUnits = useMemo(() => {
-    const units = new Map<string, [number, number, number]>()
-    globePositions?.forEach(([lon, lat], id) => units.set(id, unitVector(lon, lat)))
+  const hoveredPoint = hoveredBand?.band ?? null
+  // Unit vectors aligned with bandsByPopularity, for the label pre-check (globe.ts).
+  const globeOrderedUnits = useMemo(() => {
+    const units = new Float32Array(bandsByPopularity.length * 3).fill(Number.NaN)
+    if (!globePositions) return units
+    bandsByPopularity.forEach((band, index) => {
+      const position = globePositions.get(band.id)
+      if (!position) return
+      const [x, y, z] = unitVector(position[0], position[1])
+      units[index * 3] = x
+      units[index * 3 + 1] = y
+      units[index * 3 + 2] = z
+    })
     return units
-  }, [globePositions])
+  }, [bandsByPopularity, globePositions])
+  // deck.gl world directions aligned with bandsByPopularity (fast label projection).
+  const globeOrderedWorld = useMemo(() => {
+    const world = new Float64Array(bandsByPopularity.length * 3).fill(Number.NaN)
+    if (!globePositions) return world
+    bandsByPopularity.forEach((band, index) => {
+      const position = globePositions.get(band.id)
+      if (!position) return
+      const [x, y, z] = deckGlobeDirection(position[0], position[1])
+      world[index * 3] = x
+      world[index * 3 + 1] = y
+      world[index * 3 + 2] = z
+    })
+    return world
+  }, [bandsByPopularity, globePositions])
   const globeLift = globeAltitude(globeViewState ? effectiveZoom(globeViewState) : 0)
   // Fame height is full over the whole globe and eases to zero as you zoom in.
   const fameScale =
@@ -1199,14 +1232,12 @@ function App() {
   const globeLabels = useMemo(() => {
     if (viewMode !== '3d' || !globePositions || !globeViewState) return []
     if (!stageSize.width || !stageSize.height) return []
-    const priority = selectedBand ? [selectedBand, ...nearestNeighbors] : []
-    const priorityIds = new Set(priority.map((band) => band.id))
     return placeGlobeLabels({
-      candidates: priority.length
-        ? [...priority, ...bandsByPopularity.filter((band) => !priorityIds.has(band.id))]
-        : bandsByPopularity,
+      priority: selectedBand ? [selectedBand, ...nearestNeighbors] : [],
+      ordered: bandsByPopularity,
+      orderedUnits: globeOrderedUnits,
+      orderedWorld: globeOrderedWorld,
       position: (band) => globePositions.get(band.id),
-      unit: (band) => globeUnits.get(band.id),
       view: globeViewState,
       project: makeGlobeProjector(globeViewState, stageSize.width, stageSize.height),
       liftOf,
@@ -1214,15 +1245,16 @@ function App() {
       width: stageSize.width,
       height: stageSize.height,
       obstacles: overlayRects,
-      include: (band) => priorityIds.has(band.id) || matchesAll(band),
+      include: matchesAll,
       maxLabels: MAX_LABELS,
     })
   }, [
     bandsByPopularity,
     matchesAll,
     globePositions,
+    globeOrderedUnits,
+    globeOrderedWorld,
     globeSizeZoom,
-    globeUnits,
     globeViewState,
     liftOf,
     nearestNeighbors,
@@ -1243,6 +1275,7 @@ function App() {
             selectedBandId,
             hoveredBandId,
             selectedBand,
+            hoveredBand: hoveredPoint,
             connections: nearestNeighbors,
             zoom: globeSizeZoom,
             starThreshold,
@@ -1261,6 +1294,7 @@ function App() {
       globePositions,
       globeSizeZoom,
       hoveredBandId,
+      hoveredPoint,
       nearestNeighbors,
       selectedBand,
       selectedBandId,
@@ -1284,6 +1318,7 @@ function App() {
         selectedBandId,
         hoveredBandId,
         selectedBand,
+        hoveredBand: hoveredPoint,
         connections: nearestNeighbors,
         zoom: currentZoom,
         starThreshold,
@@ -1296,6 +1331,7 @@ function App() {
       anyFilterActive,
       starThreshold,
       hoveredBandId,
+      hoveredPoint,
       nearestNeighbors,
       selectedBand,
       selectedBandId,
