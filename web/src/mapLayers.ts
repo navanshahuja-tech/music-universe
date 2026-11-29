@@ -50,6 +50,11 @@ type MapLayerOptions = {
   hoveredBand?: MapPoint | null
   connections: MapPoint[]
   zoom: number
+  /**
+   * Characters for the label glyph atlas (lib/useLabelCharacters): warmed in idle time
+   * instead of deck.gl's 'auto', which regrew the atlas mid-gesture.
+   */
+  labelCharacters: string
   /** Artists at or below this size score render as faint "dust" (level of detail). */
   starThreshold: number
   /**
@@ -122,6 +127,7 @@ export function createMapLayers({
   hoveredBand,
   connections,
   zoom,
+  labelCharacters,
   starThreshold,
   globe,
 }: MapLayerOptions) {
@@ -319,12 +325,16 @@ export function createMapLayers({
       getTextAnchor: 'start',
       getAlignmentBaseline: 'center',
       fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-      characterSet: 'auto',
-      fontSettings: { sdf: true },
+      // 32 px SDF glyphs (labels draw at ≤15 px): the full atlas is ~1024×4096 instead
+      // of ~1024×11500 at deck.gl's default 64 px — a quarter of the memory on phones.
+      characterSet: labelCharacters,
+      fontSettings: { sdf: true, fontSize: 32, buffer: 4, radius: 8 },
       outlineWidth: 1,
       outlineColor: [8, 12, 17, 255],
       updateTriggers: {
         getPosition: [positionKey],
+        // deck.gl only re-reads characterSet when the text is updated.
+        getText: [labelCharacters],
         getColor: [activeFilter],
         getPixelOffset: [zoom],
       },

@@ -39,6 +39,22 @@ function cross(a: Vec3, b: Vec3): Vec3 {
  * poles, and keeps spinning freely after a flick.
  */
 export class FreeGlobeController extends GlobeController {
+  /**
+   * Pinch release without zoom inertia (pan/flick inertia is kept). deck.gl derives the
+   * release velocity from the last two pinch events' timestamps; on iPhones the release
+   * often lands in the same millisecond as the last move, giving an infinite velocity
+   * that threw the globe to its zoom limit. The 2D map has no inertia at all.
+   */
+  protected _onPinchEnd(event: Parameters<GlobeController['_onPinchEnd']>[0]) {
+    const inertia = this.inertia
+    this.inertia = 0
+    try {
+      return super._onPinchEnd(event)
+    } finally {
+      this.inertia = inertia
+    }
+  }
+
   constructor(...args: ConstructorParameters<typeof GlobeController>) {
     super(...args)
     const self = this as unknown as { ControllerState: new (...a: never[]) => object }

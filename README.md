@@ -415,6 +415,23 @@ With a 4× CPU slowdown in an emulated iPhone, 3D rotation went from about 15 to
 33 fps and 2D panning from about 15 to 40 fps. The globe download went from 2.35 MB to
 0.53 MB.
 
+### 3D on iPhones
+
+- **Pinch without zoom inertia** (`FreeGlobeController._onPinchEnd` in `globe.ts`).
+  deck.gl computes the release velocity from the last two pinch events' timestamps.
+  On iPhones these can be equal, which gives an infinite velocity and throws the globe
+  to its zoom limit. Flick-spin inertia is kept.
+- **Label glyph atlas** (`lib/useLabelCharacters.ts`). The names use about 2,600
+  distinct characters, about 1,700 of them CJK. With deck.gl's `characterSet: 'auto'`,
+  the atlas was regrown mid-gesture whenever new scripts scrolled into view. Now it
+  starts with the most common characters, the rest are added in idle time, and glyphs
+  are 32 px instead of 64 px, a quarter of the memory.
+- **Self-recovery** (`lib/useDeckRecovery.ts`). The 3D DeckGL is recreated, keeping
+  the camera, if a touch gesture that must move the camera produces no update, the
+  WebGL context is lost, or the map stops redrawing while the camera changes. This is
+  what switching 2D → 3D used to fix by hand. A camera update with a non-finite value
+  is never stored.
+
 ### Data caching
 
 `web/public/_headers` lets browsers cache the data files for a day. To make sure a

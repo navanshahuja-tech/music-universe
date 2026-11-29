@@ -29,6 +29,8 @@ import { LabelGrid } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
+import { useLabelCharacters } from './lib/useLabelCharacters'
+import { useDeckRecovery } from './lib/useDeckRecovery'
 import {
   ERAS,
   eraDescription,
@@ -1264,9 +1266,25 @@ function App() {
     viewMode,
   ])
 
+  const deckRecovery = useDeckRecovery({
+    active: viewMode === '3d',
+    atZoomLimit: () => {
+      if (!globeViewState) return false
+      const zoom = effectiveZoom(globeViewState)
+      return zoom <= globeViewState.minZoom + 0.05 || zoom >= globeViewState.maxZoom - 0.05
+    },
+  })
+
+  const labelCharacters = useLabelCharacters(
+    bands,
+    viewMode === '3d' ? globeLabels : visibleLabels,
+  )
+
+  // A recovery rebuild (deckEpoch) mounts a new DeckGL, so the layers must be new too.
+  const deckEpoch = deckRecovery.epoch
   const globeLayers = useMemo(
     () =>
-      viewMode === '3d' && globePositions
+      deckEpoch >= 0 && viewMode === '3d' && globePositions
         ? createMapLayers({
             bands: bandsDrawOrder,
             visibleLabels: globeLabels,
@@ -1278,6 +1296,7 @@ function App() {
             hoveredBand: hoveredPoint,
             connections: nearestNeighbors,
             zoom: globeSizeZoom,
+            labelCharacters,
             starThreshold,
             globe: { position: globePosition, positionKey: `${globeLift}|${fameScale}` },
           })
@@ -1291,6 +1310,7 @@ function App() {
       globeLabels,
       globeLift,
       globePosition,
+      labelCharacters,
       globePositions,
       globeSizeZoom,
       hoveredBandId,
@@ -1300,6 +1320,7 @@ function App() {
       selectedBandId,
       starThreshold,
       viewMode,
+      deckEpoch,
     ],
   )
 
@@ -1321,11 +1342,13 @@ function App() {
         hoveredBand: hoveredPoint,
         connections: nearestNeighbors,
         zoom: currentZoom,
+        labelCharacters,
         starThreshold,
       }),
     [
       bandsDrawOrder,
       currentZoom,
+      labelCharacters,
       matchesAll,
       matchKey,
       anyFilterActive,
@@ -1600,7 +1623,7 @@ function App() {
         )}
         {!loading && !loadError && (viewMode === '2d' || (globePositions && globeViewState)) && (
           <DeckGL
-            key={viewMode}
+            key={viewMode === '3d' ? `3d-${deckRecovery.epoch}` : '2d'}
             views={viewMode === '3d' ? GLOBE_VIEW : MAP_VIEW}
             layers={viewMode === '3d' ? globeLayers : layers}
             viewState={viewMode === '3d' && globeViewState ? globeViewState : viewState}
@@ -1614,6 +1637,9 @@ function App() {
             onClick={(info) => {
               if (!info.object) return
               flyToBand(info.object as MapPoint)
+            }}
+            onAfterRender={() => {
+              deckRecovery.noteRender()
             }}
             onViewStateChange={({ viewState: nextViewState, interactionState }) => {
               const userInput =
@@ -1629,7 +1655,16 @@ function App() {
                 return
               }
               if (viewMode === '3d') {
-                setGlobeViewState(nextViewState as unknown as GlobeState)
+                const next = nextViewState as unknown as GlobeState
+                // Never store a broken camera (it would freeze the globe for good).
+                if (
+                  ![next.longitude, next.latitude, next.zoom, next.bearing ?? 0].every(Number.isFinite)
+                ) {
+                  deckRecovery.rebuild('invalid camera')
+                  return
+                }
+                deckRecovery.noteViewChange()
+                setGlobeViewState(next)
               } else {
                 setViewState(nextViewState as MapState)
               }
