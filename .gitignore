@@ -12,3 +12,4 @@ output/
 .DS_Store
 .playwright-mcp/
 web/dist/
+.mcp.json
