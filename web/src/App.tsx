@@ -1014,7 +1014,7 @@ function App() {
           </span>
           <span className="brand-copy">
             <span className="brand-name">music universe</span>
-            <span className="brand-caption">a map of music taste</span>
+            <span className="brand-caption">a map of music</span>
           </span>
         </a>
         <div className="topbar-center">
@@ -1161,7 +1161,7 @@ function App() {
         <div className="map-heading">
           <div className="eyebrow">
             <Sparkles size={12} />
-            <span>SONIC LANDSCAPE</span>
+            <span>MUSIC LANDSCAPE</span>
           </div>
           <h1>Find your frequency.</h1>
           <p>Artists drift closer together as their sound and listeners align.</p>
@@ -1444,7 +1444,7 @@ function App() {
 
               <div className="detail-section">
                 <div className="section-title">
-                  <span>SONIC DNA</span>
+                  <span>MUSIC DNA</span>
                   <span>{selectedMetadata.tags.length.toString().padStart(2, '0')} TAGS</span>
                 </div>
                 <div className="tag-list">
