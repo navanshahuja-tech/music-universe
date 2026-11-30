@@ -1681,6 +1681,25 @@
   font-weight: 600;
 }
 
+.about-owner {
+  margin-top: 18px !important;
+  padding-top: 12px;
+  border-top: 1px solid rgba(195, 216, 225, 0.08);
+  color: #9aabb5;
+  font-size: 12px;
+}
+
+.about-owner strong {
+  color: #e6eff4;
+  font-weight: 600;
+}
+
+.about-owner + .about-source {
+  margin-top: 6px !important;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .about-source {
   margin-top: 14px !important;
   padding-top: 12px;

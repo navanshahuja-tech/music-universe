@@ -172,6 +172,10 @@ export function AboutPanel({ onClose }: AboutPanelProps) {
             </ul>
           </section>
 
+          <p className="about-owner">
+            Made by <strong>Navansh Ahuja</strong>
+          </p>
+
           <p className="about-source">
             Data from{' '}
             <a href="https://musicbrainz.org" target="_blank" rel="noreferrer">
