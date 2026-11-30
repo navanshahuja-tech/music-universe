@@ -31,6 +31,7 @@ import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { useDeckRecovery } from './lib/useDeckRecovery'
+import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
 import {
   ERAS,
   eraDescription,
@@ -121,6 +122,7 @@ const MAP_VIEW = new OrthographicView({
   controller: true,
   flipY: false,
 })
+
 
 function formatListeners(listeners: number): string {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(
@@ -1275,6 +1277,78 @@ function App() {
     },
   })
 
+  // Phones: double-tap and drag up/down to zoom in/out (plain double tap: zoom in).
+  // 2D keeps the point under the finger fixed; the globe zooms around its centre.
+  const zoomGestureRef = useRef<{ x: number; y: number; zoom: number; wx: number; wy: number } | null>(
+    null,
+  )
+  const doubleTapZoom = useDoubleTapDragZoom(isMobile, () => mapStageRef.current, {
+    onStart: (x, y) => {
+      cancelFlight()
+      if (viewMode === '3d') {
+        zoomGestureRef.current = globeViewState
+          ? { x, y, zoom: effectiveZoom(globeViewState), wx: 0, wy: 0 }
+          : null
+        return
+      }
+      const [tx, ty] = (viewState.target ?? [0, 0]) as number[]
+      const scale = 2 ** currentZoom
+      zoomGestureRef.current = {
+        x,
+        y,
+        zoom: currentZoom,
+        wx: tx + (x - stageSize.width / 2) / scale,
+        wy: ty - (y - stageSize.height / 2) / scale,
+      }
+    },
+    onZoom: (delta) => {
+      const start = zoomGestureRef.current
+      if (!start) return
+      if (viewMode === '3d') {
+        deckRecovery.noteViewChange()
+        setGlobeViewState((current) => {
+          if (!current) return current
+          const zoom = Math.min(current.maxZoom, Math.max(current.minZoom, start.zoom + delta))
+          return { ...current, zoom: deckZoom(zoom, current.latitude) }
+        })
+        return
+      }
+      setViewState((current) => {
+        const zoom = Math.min(
+          current.maxZoom ?? Infinity,
+          Math.max(current.minZoom ?? -Infinity, start.zoom + delta),
+        )
+        const scale = 2 ** zoom
+        const { zoomX: _zoomX, zoomY: _zoomY, ...rest } = current as MapState & {
+          zoomX?: number
+          zoomY?: number
+        }
+        return {
+          ...rest,
+          zoom,
+          target: [
+            start.wx - (start.x - stageSize.width / 2) / scale,
+            start.wy + (start.y - stageSize.height / 2) / scale,
+            0,
+          ],
+        }
+      })
+    },
+    onDoubleTap: (x, y) => {
+      if (viewMode === '3d') {
+        if (!globeViewState) return
+        const zoom = Math.min(globeViewState.maxZoom, effectiveZoom(globeViewState) + 1)
+        flyToGlobe(globeViewState.longitude, globeViewState.latitude, zoom)
+        return
+      }
+      const [tx, ty] = (viewState.target ?? [0, 0]) as number[]
+      const zoom = Math.min(viewState.maxZoom ?? Infinity, currentZoom + 1)
+      const [ox, oy] = [x - stageSize.width / 2, y - stageSize.height / 2]
+      const [wx, wy] = [tx + ox / 2 ** currentZoom, ty - oy / 2 ** currentZoom]
+      flyTo(wx - ox / 2 ** zoom, wy + oy / 2 ** zoom, zoom)
+    },
+  })
+
   const labelCharacters = useLabelCharacters(
     bands,
     viewMode === '3d' ? globeLabels : visibleLabels,
@@ -1635,7 +1709,8 @@ function App() {
               )
             }}
             onClick={(info) => {
-              if (!info.object) return
+              // deck.gl's delayed click for the first tap of a double tap.
+              if (!info.object || doubleTapZoom.isTapSuppressed()) return
               flyToBand(info.object as MapPoint)
             }}
             onAfterRender={() => {

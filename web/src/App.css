@@ -161,6 +161,17 @@
   position: absolute;
   inset: 67px 0 0;
   overflow: hidden;
+  /* Double taps (zoom) must not start a text selection on iOS. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.map-stage input,
+.map-stage textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .map-grid {

@@ -35,12 +35,22 @@ export function useDeckRecovery({
   const lastViewChange = useRef(0)
   const lastRender = useRef(0)
   const lastRebuild = useRef(0)
+  /** Touches currently on the screen; a rebuild waits until they are all lifted. */
+  const touchesDown = useRef(new Set<number>())
+  const pendingRebuild = useRef<string | null>(null)
   const atZoomLimitRef = useRef(atZoomLimit)
   useEffect(() => {
     atZoomLimitRef.current = atZoomLimit
   }, [atZoomLimit])
 
   const rebuild = useCallback((reason: string) => {
+    // A new map mid-gesture would not know about the fingers already down: the rest of
+    // a pinch would arrive as a one-finger drag and rotate the globe.
+    if (touchesDown.current.size > 0) {
+      pendingRebuild.current = reason
+      return
+    }
+    pendingRebuild.current = null
     const now = performance.now()
     if (now - lastRebuild.current < MIN_INTERVAL_MS) return
     lastRebuild.current = now
@@ -78,6 +88,7 @@ export function useDeckRecovery({
     }
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') return
+      touchesDown.current.add(event.pointerId)
       const target = event.target as Element | null
       if (!gesture && target?.tagName !== 'CANVAS') return
       gesture ??= {
@@ -111,6 +122,12 @@ export function useDeckRecovery({
       }
     }
     const onUp = (event: PointerEvent) => {
+      touchesDown.current.delete(event.pointerId)
+      if (touchesDown.current.size === 0 && pendingRebuild.current) {
+        // Let deck.gl finish handling this pointerup before the map is replaced.
+        const reason = pendingRebuild.current
+        window.setTimeout(() => rebuild(reason), 0)
+      }
       if (!gesture || !gesture.now.has(event.pointerId)) return
       gesture.now.delete(event.pointerId)
       if (gesture.now.size > 0) return

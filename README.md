@@ -430,7 +430,17 @@ With a 4× CPU slowdown in an emulated iPhone, 3D rotation went from about 15 to
   the camera, if a touch gesture that must move the camera produces no update, the
   WebGL context is lost, or the map stops redrawing while the camera changes. This is
   what switching 2D → 3D used to fix by hand. A camera update with a non-finite value
-  is never stored.
+  is never stored. A rebuild waits until every finger is lifted; a new map mid-gesture
+  would turn the rest of a pinch into a one-finger rotation.
+- **Double-tap-and-drag zoom** (`lib/useDoubleTapDragZoom.ts`, phones, 2D and 3D).
+  Double-tap, hold and drag up to zoom in or down to zoom out, one level per 120 px; a
+  plain double tap zooms in one level. deck.gl's own `doubleClickDragZoom` never fired
+  on touch screens, because its pan recognizer claimed the second touch first. The
+  hook therefore stops the second touch's events at the window, so the globe cannot
+  also rotate, and cancels its touchstart, so iOS starts no text selection. Taps are
+  timed with event timestamps, so the 3D redraw after the first tap cannot push the
+  second tap outside the 350 ms window. The map area also has `user-select: none`;
+  inputs keep text selection.
 
 ### Data caching
 
