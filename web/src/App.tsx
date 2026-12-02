@@ -1630,8 +1630,7 @@ function App() {
             <AudioLines size={18} strokeWidth={2.2} />
           </span>
           <span className="brand-copy">
-            <span className="brand-name">music universe</span>
-            <span className="brand-caption">a map of music</span>
+            <span className="brand-name">Music Universe</span>
           </span>
         </a>
         <div className="topbar-center">
