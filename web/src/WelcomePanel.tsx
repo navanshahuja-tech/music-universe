@@ -33,7 +33,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
     {
       icon: <MousePointerClick size={16} />,
       title: isMobile ? 'Tap a dot' : 'Click a dot',
-      text: 'See who the artist is, hear a 30-second preview, and follow lines to their 5 most similar artists.',
+      text: 'See who the artist is, hear a 30-second preview and follow lines to their 5 most similar artists.',
     },
     {
       icon: <Move size={16} />,
@@ -46,8 +46,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       icon: <SlidersHorizontal size={16} />,
       title: 'Filter',
       text: isMobile
-        ? 'Use the Filters button to show only a genre, fame level, era, country or festival.'
-        : 'Use the legend and Explore panels to show only a genre, fame level, era, country or festival.',
+        ? 'Use the Filters button to show only a genre, fame level, era, country or festival lineup for 2027.'
+        : 'Use the legend and Explore panels to show only a genre, fame level, era, country or festival lineup for 2027.',
     },
     {
       icon: <Globe size={16} />,
@@ -69,7 +69,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
         <div className="about-header">
           <div>
             <span className="about-kicker">WELCOME</span>
-            <h2 id="welcome-title">A map of music</h2>
+            <h2 id="welcome-title">Music Universe</h2>
           </div>
           <button className="panel-close" aria-label="Close" onClick={onClose}>
             <X size={17} />
@@ -78,8 +78,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
 
         <div className="about-body">
           <p id="welcome-pitch" className="welcome-pitch">
-            Every dot is an artist. Artists with a similar sound sit close together, so
-            genres and scenes form neighbourhoods you can explore and discover new music in.
+            Every dot is an artist. Artists with similar sound sit close together. Explore
+            and discover new music from neighborhood genres and scenes.
           </p>
 
           <section>
