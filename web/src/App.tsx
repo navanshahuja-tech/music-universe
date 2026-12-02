@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
+import { WelcomePanel } from './WelcomePanel'
 import { dataUrl } from './dataUrl'
 import { ArtistArtwork, MusicControlBar, TopPreviews } from './MusicPlayer'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
@@ -358,6 +359,25 @@ function FestivalSection({
   )
 }
 
+const WELCOME_SEEN_KEY = 'mu-welcome-seen'
+
+/** Storage can be unavailable (private mode, blocked cookies): then the intro just shows. */
+function hasSeenWelcome(): boolean {
+  try {
+    return window.localStorage.getItem(WELCOME_SEEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markWelcomeSeen(): void {
+  try {
+    window.localStorage.setItem(WELCOME_SEEN_KEY, '1')
+  } catch {
+    // Not remembered; the intro will show again next visit.
+  }
+}
+
 function App() {
   const [bands, setBands] = useState<MapPoint[]>([])
   const [loading, setLoading] = useState(true)
@@ -542,6 +562,21 @@ function App() {
   const [fameHeight, setFameHeight] = useState(true)
   const [aboutOpen, setAboutOpen] = useState(false)
   const closeAbout = useCallback(() => setAboutOpen(false), [])
+  // First-visit intro: shown until dismissed once (remembered in localStorage).
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !hasSeenWelcome())
+  const closeWelcome = useCallback(() => {
+    setWelcomeOpen(false)
+    markWelcomeSeen()
+  }, [])
+  const welcomeToAbout = useCallback(() => {
+    setWelcomeOpen(false)
+    markWelcomeSeen()
+    setAboutOpen(true)
+  }, [])
+  const showGuide = useCallback(() => {
+    setAboutOpen(false)
+    setWelcomeOpen(true)
+  }, [])
   const [viewState, setViewState] = useState<MapState>({
     target: [0, 0, 0],
     zoom: INITIAL_ZOOM,
@@ -1595,8 +1630,7 @@ function App() {
             <AudioLines size={18} strokeWidth={2.2} />
           </span>
           <span className="brand-copy">
-            <span className="brand-name">music universe</span>
-            <span className="brand-caption">a map of music</span>
+            <span className="brand-name">Music Universe</span>
           </span>
         </a>
         <div className="topbar-center">
@@ -2224,7 +2258,10 @@ function App() {
           <span>BUILT FROM LISTENING PATTERNS</span>
         </div>
       </section>
-      {aboutOpen && <AboutPanel onClose={closeAbout} />}
+      {aboutOpen && <AboutPanel onClose={closeAbout} onShowGuide={showGuide} />}
+      {welcomeOpen && (
+        <WelcomePanel onClose={closeWelcome} onOpenAbout={welcomeToAbout} isMobile={isMobile} />
+      )}
       {/* Single shared element so only one preview plays at a time. */}
       <audio ref={player.audioRef} preload="none" />
     </main>

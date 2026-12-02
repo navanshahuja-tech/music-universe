@@ -3,10 +3,12 @@ import { X } from 'lucide-react'
 
 type AboutPanelProps = {
   onClose: () => void
+  /** Re-opens the short first-visit intro. */
+  onShowGuide?: () => void
 }
 
 /** Plain-language explanation of how the map is built and how to read it. */
-export function AboutPanel({ onClose }: AboutPanelProps) {
+export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -38,6 +40,14 @@ export function AboutPanel({ onClose }: AboutPanelProps) {
         </div>
 
         <div className="about-body">
+          {onShowGuide && (
+            <p className="about-guide">
+              New here?{' '}
+              <button className="welcome-link" onClick={onShowGuide}>
+                Show the quick guide
+              </button>
+            </p>
+          )}
           <section>
             <h3>Where an artist sits</h3>
             <p>

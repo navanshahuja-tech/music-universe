@@ -88,13 +88,6 @@
   letter-spacing: 0.01em;
 }
 
-.brand-caption {
-  margin-top: 3px;
-  color: #77838e;
-  font-size: 10px;
-  letter-spacing: 0.015em;
-}
-
 .topbar-center,
 .topbar-meta {
   display: flex;
@@ -1722,6 +1715,104 @@
 
 .about-body li::marker {
   color: #6f8a86;
+}
+
+/* First-visit intro (reuses the About dialog shell). */
+.welcome-panel {
+  width: min(500px, 100%);
+}
+
+.about-body .welcome-pitch {
+  margin: 14px 0 4px;
+  color: #d4e0e4;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.about-body .welcome-steps {
+  padding-left: 0;
+  list-style: none;
+}
+
+.about-body .welcome-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.welcome-step-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: 1px solid rgba(164, 245, 217, 0.22);
+  border-radius: 8px;
+  background: rgba(164, 245, 217, 0.07);
+  color: #a4f5d9;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(195, 216, 225, 0.08);
+}
+
+.welcome-cta {
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #a4f5d9;
+  color: #08110f;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.welcome-cta:hover {
+  background: #c2fae6;
+}
+
+.welcome-cta:focus-visible,
+.welcome-link:focus-visible {
+  outline: 2px solid #a4f5d9;
+  outline-offset: 2px;
+}
+
+.welcome-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #a4f5d9;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.welcome-link:hover {
+  text-decoration: underline;
+}
+
+.about-body .about-guide {
+  margin: 14px 0 0;
+  color: #9aabb5;
+  font-size: 12.5px;
+}
+
+@media (max-width: 767px) {
+  .about-body .welcome-steps li {
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .welcome-cta {
+    flex: 1 1 100%;
+  }
 }
 
 /* Festival filter (legend panel). */
