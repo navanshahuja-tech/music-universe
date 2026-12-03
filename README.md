@@ -460,6 +460,23 @@ Build command `npm run build`, root directory `web`, output directory `dist`. Se
   `map_points.json` a one-day cache. The ~8.4 MB file is under the 25 MB per-file limit,
   and both hosts serve it compressed (≈3.4 MB gzip).
 
+### Auto-deploy to Cloudflare Pages
+
+`.github/workflows/deploy-pages.yml` builds `web/` and deploys it to Cloudflare Pages as
+production whenever a change under `web/` lands on `main` (or on demand from the
+Actions tab, "Run workflow"). It needs these settings once, under the GitHub repo's
+Settings → Secrets and variables → Actions:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Cloudflare Pages: Edit** |
+| Secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
+| Secret | `VITE_SUPABASE_URL` | Supabase project URL |
+| Secret | `VITE_SUPABASE_ANON_KEY` | Supabase publishable/anon key |
+| Variable | `CLOUDFLARE_PAGES_PROJECT` | Pages project name |
+
+If any are missing, the run stops at "Check configuration" and names them.
+
 ## What git ignores
 
 `.venv/`, `.env`, `web/.env.local`, `data/`, `output/`, `cache.db*`, `bands.json`. Never
