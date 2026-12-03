@@ -1222,6 +1222,8 @@ function App() {
   const selectedBandId = selectedBand?.id ?? null
   const hoveredBandId = hoveredBand?.band.id ?? null
   const hoveredPoint = hoveredBand?.band ?? null
+  // Desktop only: touch has no real hover, and a tap selects (and labels) the artist.
+  const hoverLabel = isMobile ? null : hoveredPoint
   // Unit vectors aligned with bandsByPopularity, for the label pre-check (globe.ts).
   const globeOrderedUnits = useMemo(() => {
     const units = new Float32Array(bandsByPopularity.length * 3).fill(Number.NaN)
@@ -1384,9 +1386,10 @@ function App() {
     },
   })
 
+  const shownLabels = viewMode === '3d' ? globeLabels : visibleLabels
   const labelCharacters = useLabelCharacters(
     bands,
-    viewMode === '3d' ? globeLabels : visibleLabels,
+    hoverLabel ? [...shownLabels, hoverLabel] : shownLabels,
   )
 
   // A recovery rebuild (deckEpoch) mounts a new DeckGL, so the layers must be new too.
@@ -1403,6 +1406,7 @@ function App() {
             hoveredBandId,
             selectedBand,
             hoveredBand: hoveredPoint,
+            hoverLabel,
             connections: nearestNeighbors,
             zoom: globeSizeZoom,
             labelCharacters,
@@ -1424,6 +1428,7 @@ function App() {
       globeSizeZoom,
       hoveredBandId,
       hoveredPoint,
+      hoverLabel,
       nearestNeighbors,
       selectedBand,
       selectedBandId,
@@ -1449,6 +1454,7 @@ function App() {
         hoveredBandId,
         selectedBand,
         hoveredBand: hoveredPoint,
+        hoverLabel,
         connections: nearestNeighbors,
         zoom: currentZoom,
         labelCharacters,
@@ -1464,6 +1470,7 @@ function App() {
       starThreshold,
       hoveredBandId,
       hoveredPoint,
+      hoverLabel,
       nearestNeighbors,
       selectedBand,
       selectedBandId,

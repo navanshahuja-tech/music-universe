@@ -48,6 +48,11 @@ type MapLayerOptions = {
   selectedBand: MapPoint | null
   /** Artist under the pointer, if any (ringed). */
   hoveredBand?: MapPoint | null
+  /**
+   * Artist whose name is shown while hovered (desktop only). Drawn as its own label on
+   * top of the others when it isn't already one of `visibleLabels`.
+   */
+  hoverLabel?: MapPoint | null
   connections: MapPoint[]
   zoom: number
   /**
@@ -125,6 +130,7 @@ export function createMapLayers({
   hoveredBandId,
   selectedBand,
   hoveredBand,
+  hoverLabel,
   connections,
   zoom,
   labelCharacters,
@@ -339,5 +345,40 @@ export function createMapLayers({
         getPixelOffset: [zoom],
       },
     }),
+    // Name of the hovered artist when it has no label of its own. A separate one-item
+    // layer, so the 320 regular labels aren't rebuilt on every pointer move; drawn last,
+    // with a dark backing, so it stays readable on top of neighbouring names.
+    ...(hoverLabel && !visibleLabels.some((band) => band.id === hoverLabel.id)
+      ? [
+          new TextLayer<MapPoint>({
+            id: `hover-label${suffix}`,
+            ...overlay,
+            data: [hoverLabel],
+            pickable: false,
+            getPosition: positionOf,
+            getText: (band) => band.name,
+            getColor: [244, 250, 252, 255],
+            getSize: 12,
+            sizeUnits: 'pixels',
+            sizeMinPixels: 9,
+            sizeMaxPixels: 15,
+            getPixelOffset: (band) => [dotRadiusPixels(band, zoom) + 7, 0],
+            getTextAnchor: 'start',
+            getAlignmentBaseline: 'center',
+            fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+            characterSet: labelCharacters,
+            fontSettings: { sdf: true, fontSize: 32, buffer: 4, radius: 8 },
+            background: true,
+            getBackgroundColor: [8, 12, 17, 225],
+            backgroundPadding: [5, 2],
+            backgroundBorderRadius: 4,
+            updateTriggers: {
+              getPosition: [positionKey],
+              getText: [labelCharacters],
+              getPixelOffset: [zoom],
+            },
+          }),
+        ]
+      : []),
   ]
 }
