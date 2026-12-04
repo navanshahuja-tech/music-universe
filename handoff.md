@@ -11,7 +11,7 @@ Earlier rounds of work had three goals:
 - **Add hover feedback on desktop.** Hovering an unlabelled dot shows its name and a ring.
 - **Auto-deploy.** Every push to `main` should go live on Cloudflare Pages.
 
-**Current round: Google sign-in and favourites** (branch `claude/eloquent-bell-ug4gzz`, not merged yet).
+**Current round: Google sign-in and favourites** (PR #8, merged and deployed 2026-12-04).
 - Sign in with Google (Supabase Auth). The first sign-in creates the account; there is no separate register form.
 - A star to the right of the artist's name in the artist panel adds or removes a favourite. Signed out, it saves the artist in `localStorage['mu-pending-favourite']` and starts Google sign-in; the favourite is saved on return.
 - Favourites are stored in `public.favourites (user_id, band_id)`, where each user can only read, add and remove their own rows.
@@ -20,7 +20,9 @@ Earlier rounds of work had three goals:
 
 ## 2. Current state
 
-- **Favourites need one-off setup before they work live** (see README "Sign-in and favourites"): a Google OAuth client, the Google provider and redirect URLs in Supabase, and the new migration. Until then, clicking "Sign in" or the star lands on a Supabase error page. **Do the setup before merging.**
+- **Setup done (2026-12-04):** favourites migration applied; Supabase Site URL + 4 redirect URLs set; Google Cloud project `music-universe-516715` with an External consent screen and OAuth client "Music Universe (Supabase)"; Google provider enabled in Supabase. The Google app is still in **Testing** mode (only listed test users can sign in). To publish it, complete Branding (home page `https://music-universe.pages.dev`, privacy policy `https://music-universe.pages.dev/privacy`) and click Audience → Publish app.
+- Privacy policy: `web/public/privacy.html`, linked from the About panel and the account menu.
+- ~~**Favourites need one-off setup before they work live** (see README "Sign-in and favourites"): a Google OAuth client, the Google provider and redirect URLs in Supabase, and the new migration. Until then, clicking "Sign in" or the star lands on a Supabase error page. **Do the setup before merging.**~~
 - The favourites feature was tested with Supabase mocked in Playwright (sign-in redirect, pending star saved after return, filter, unstar, sign-out, mobile). It has not been tested against the real Supabase project or real Google sign-in yet.
 
 - `main` includes PRs #1–#7. PRs #1, #2 and #3 are the work described below; #4 and #6 updated this file; #5 fixed the deploy; #7 fixed the overlapping bottom-right map hints and updated this file.

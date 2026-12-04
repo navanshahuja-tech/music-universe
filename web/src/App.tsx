@@ -1732,6 +1732,9 @@ function App() {
                     <LogOut size={13} />
                     Sign out
                   </button>
+                  <a className="account-privacy" href="/privacy.html">
+                    Privacy policy
+                  </a>
                 </div>
               )}
             </div>
