@@ -14,13 +14,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Compass,
   ExternalLink,
   Info,
   Search,
   SlidersHorizontal,
   Ticket,
-  Sparkles,
   Star,
   Link as LinkIcon,
   LogIn,
@@ -129,7 +127,7 @@ type Rect = { left: number; top: number; right: number; bottom: number }
 
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
-  '.map-heading, .search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .mobile-filter-bar, .map-stats, .detail-panel.visible, .map-credit, .map-instructions'
+  '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .detail-panel.visible, .map-credit, .map-instructions'
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
   controller: true,
@@ -453,9 +451,8 @@ function App() {
   const [typeFilter, setTypeFilter] = useState<ReadonlySet<string>>(() => new Set())
   const [exploreOpen, setExploreOpen] = useState(false)
   /**
-   * Dock panels behave like an accordion so they never overflow the screen: Explore,
-   * Fame & Era and Festivals share a column and close each other; on phones (one
-   * stacked column) opening any panel closes all the others.
+   * Filter panels behave like an accordion: they are stacked in one column, so opening
+   * one closes all the others and the column never overflows the screen.
    */
   const togglePanel = (panel: 'genres' | 'explore' | 'stage' | 'festivals') => {
     const isOpen = { genres: legendOpen, explore: exploreOpen, stage: stageOpen, festivals: festivalsOpen }
@@ -466,15 +463,8 @@ function App() {
       stage: setStageOpen,
       festivals: setFestivalsOpen,
     }
-    setters[panel](opening)
-    if (!opening) return
-    const narrow = isMobileViewport()
     for (const other of ['genres', 'explore', 'stage', 'festivals'] as const) {
-      if (other === panel) continue
-      // The genre legend has its own column on wide screens.
-      if (other === 'genres' && !narrow) continue
-      if (panel === 'genres' && !narrow) continue
-      setters[other](false)
+      setters[other](other === panel ? opening : false)
     }
   }
   const placeMatches = useCallback(
@@ -1792,6 +1782,73 @@ function App() {
       />
   )
 
+  const searchPanel = (
+    <div className="search-panel">
+      <div className="search-box">
+        <Search size={17} className="search-icon" />
+        <input
+          ref={searchInputRef}
+          aria-label="Search artists"
+          placeholder="Find an artist..."
+          value={searchQuery}
+          onChange={(event) => {
+            setSearchQuery(event.target.value)
+            setSearchOpen(true)
+          }}
+          onFocus={() => setSearchOpen(true)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && searchQuery.trim()) {
+              // Supabase results may still be in flight; the offline index answers
+              // instantly, so Enter always goes somewhere.
+              const result =
+                displayedResults[0] ?? searchLocal(searchIndex, searchQuery.trim(), 1)[0]
+              if (result) flyToBand(resultToBand(result))
+            }
+            if (event.key === 'Escape') setSearchOpen(false)
+          }}
+        />
+        {searchQuery ? (
+          <button className="search-clear" onClick={clearSearch} aria-label="Clear search">
+            <X size={15} />
+          </button>
+        ) : (
+          <span className="search-shortcut">⌘ K</span>
+        )}
+      </div>
+      {searchOpen && searchQuery.trim() && (
+        <div className="search-results">
+          {displayedResults.length ? (
+            displayedResults.map((band) => (
+              <button
+                className="search-result"
+                key={band.id}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => flyToBand(resultToBand(band))}
+              >
+                <span
+                  className="result-dot"
+                  style={{
+                    backgroundColor: rgb(familyOf(bandsById.get(band.id)?.f).color),
+                  }}
+                />
+                <span className="result-copy">
+                  <strong>{band.name}</strong>
+                  <span>{band.primary_genre}</span>
+                </span>
+                <span className="result-listeners">{formatListeners(band.popularity)}</span>
+                <ArrowUpRight size={14} className="result-arrow" />
+              </button>
+            ))
+          ) : searchBusy && !useLocalSearch ? (
+            <div className="no-results">Searching Supabase…</div>
+          ) : (
+            <div className="no-results">No artists found. Try another spelling.</div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <main className="app-shell">
       <div className="ambient ambient-one" />
@@ -1805,12 +1862,7 @@ function App() {
             <span className="brand-name">My Music Universe</span>
           </span>
         </a>
-        <div className="topbar-center">
-          <span className="live-dot" />
-          <span>LISTENING UNIVERSE</span>
-          <span className="topbar-divider">/</span>
-          <span className="topbar-soft">MUSICBRAINZ EDITION</span>
-        </div>
+        {!isMobile && <div className="topbar-search">{searchPanel}</div>}
         <div className="topbar-meta">
           <span className="meta-number">{bands.length ? bands.length.toLocaleString() : '—'}</span>
           <span className="meta-label">artists mapped</span>
@@ -2012,15 +2064,6 @@ function App() {
           />
         )}
 
-        <div className="map-heading">
-          <div className="eyebrow">
-            <Sparkles size={12} />
-            <span>MUSIC LANDSCAPE</span>
-          </div>
-          <h1>Find your frequency.</h1>
-          <p>Artists drift closer together as their sound and listeners align.</p>
-        </div>
-
         <div className="map-instructions">
           <span className="pan-icon">
             <ArrowDownRight size={14} />
@@ -2030,95 +2073,10 @@ function App() {
           <span>Scroll to zoom</span>
         </div>
 
-        <div className="search-panel">
-          <div className="search-box">
-            <Search size={17} className="search-icon" />
-            <input
-              ref={searchInputRef}
-              aria-label="Search artists"
-              placeholder="Find an artist..."
-              value={searchQuery}
-              onChange={(event) => {
-                setSearchQuery(event.target.value)
-                setSearchOpen(true)
-              }}
-              onFocus={() => setSearchOpen(true)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && searchQuery.trim()) {
-                  // Supabase results may still be in flight; the offline index answers
-                  // instantly, so Enter always goes somewhere.
-                  const result =
-                    displayedResults[0] ?? searchLocal(searchIndex, searchQuery.trim(), 1)[0]
-                  if (result) flyToBand(resultToBand(result))
-                }
-                if (event.key === 'Escape') setSearchOpen(false)
-              }}
-            />
-            {searchQuery ? (
-              <button className="search-clear" onClick={clearSearch} aria-label="Clear search">
-                <X size={15} />
-              </button>
-            ) : (
-              <span className="search-shortcut">⌘ K</span>
-            )}
-          </div>
-          {searchOpen && searchQuery.trim() && (
-            <div className="search-results">
-              {displayedResults.length ? (
-                displayedResults.map((band) => (
-                  <button
-                    className="search-result"
-                    key={band.id}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => flyToBand(resultToBand(band))}
-                  >
-                    <span
-                      className="result-dot"
-                      style={{
-                        backgroundColor: rgb(familyOf(bandsById.get(band.id)?.f).color),
-                      }}
-                    />
-                    <span className="result-copy">
-                      <strong>{band.name}</strong>
-                      <span>{band.primary_genre}</span>
-                    </span>
-                    <span className="result-listeners">{formatListeners(band.popularity)}</span>
-                    <ArrowUpRight size={14} className="result-arrow" />
-                  </button>
-                ))
-              ) : searchBusy && !useLocalSearch ? (
-                <div className="no-results">Searching Supabase…</div>
-              ) : (
-                <div className="no-results">No artists found. Try another spelling.</div>
-              )}
-            </div>
-          )}
-          <div className="search-footnote">
-            <span className="search-footnote-dot" />
-            <span>
-              Search across {bands.length.toLocaleString()} artists
-              {useLocalSearch ? ' · offline index' : ''}
-            </span>
-          </div>
-        </div>
-
-        <div className="map-stats">
-          <div className="stat-icon">
-            <Compass size={16} />
-          </div>
-          <div>
-            <span className="stat-value">{bands.length.toLocaleString()}</span>
-            <span className="stat-label">artists in orbit</span>
-          </div>
-          <span className="stat-divider" />
-          <div>
-            <span className="stat-value">{familyStats.length}</span>
-            <span className="stat-label">sound families</span>
-          </div>
-        </div>
+        {isMobile && searchPanel}
 
         {!isMobile && (
-        <div className="bottom-left-dock">
+        <div className="filter-dock">
         <div className={`genre-legend ${legendOpen ? 'is-open' : 'is-closed'}`}>
           <button
             className="legend-heading"
@@ -2129,7 +2087,7 @@ function App() {
               <SlidersHorizontal size={14} />
               <span>GENRE CONSTELLATIONS</span>
             </span>
-            {legendOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            {legendOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
           {legendOpen && (
             <div className="legend-list">
@@ -2152,7 +2110,6 @@ function App() {
           </div>
         </div>
 
-        <div className="dock-column">
         {renderExplore(false)}
         {renderStage(false)}
         <div className={`festival-panel ${festivalsOpen ? 'is-open' : 'is-closed'}`}>
@@ -2171,7 +2128,7 @@ function App() {
                   {activeFestival.name}
                 </span>
               )}
-              {festivalsOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+              {festivalsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
             </span>
           </button>
           {festivalsOpen && (
@@ -2186,7 +2143,15 @@ function App() {
             </div>
           )}
         </div>
-        </div>
+        <button
+          className="clear-all-filters"
+          onClick={clearAllFilters}
+          disabled={!anyFilterActive}
+          title={anyFilterActive ? 'Remove every filter' : 'No filters are on'}
+        >
+          <X size={13} />
+          <span>Clear all filters</span>
+        </button>
         </div>
         )}
 

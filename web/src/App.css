@@ -88,22 +88,12 @@
   letter-spacing: 0.01em;
 }
 
-.topbar-center,
 .topbar-meta {
   display: flex;
   align-items: center;
 }
 
-.topbar-center {
-  gap: 9px;
-  color: #9ba8b1;
-  font-size: 9px;
-  font-weight: 650;
-  letter-spacing: 0.17em;
-}
 
-.live-dot,
-.search-footnote-dot,
 .panel-live-dot {
   width: 6px;
   height: 6px;
@@ -112,13 +102,7 @@
   box-shadow: 0 0 10px rgba(140, 235, 200, 0.7);
 }
 
-.topbar-divider {
-  color: #47515a;
-}
 
-.topbar-soft {
-  color: #62717d;
-}
 
 .topbar-meta {
   min-width: 220px;
@@ -236,15 +220,7 @@
   z-index: 3 !important;
 }
 
-.map-heading {
-  position: absolute;
-  z-index: 5;
-  top: 42px;
-  left: 32px;
-  pointer-events: none;
-}
 
-.eyebrow,
 .legend-heading-left {
   display: flex;
   align-items: center;
@@ -255,25 +231,8 @@
   letter-spacing: 0.16em;
 }
 
-.eyebrow svg {
-  color: var(--mint);
-}
 
-.map-heading h1 {
-  margin: 11px 0 5px;
-  color: #eff6f6;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(24px, 2.2vw, 32px);
-  font-weight: 400;
-  letter-spacing: -0.045em;
-}
 
-.map-heading p {
-  margin: 0;
-  color: #82909b;
-  font-size: 11px;
-  letter-spacing: 0.005em;
-}
 
 .search-panel {
   position: absolute;
@@ -439,73 +398,13 @@
   font-size: 11px;
 }
 
-.search-footnote {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 9px 0 0 2px;
-  color: #788792;
-  font-size: 9px;
-  letter-spacing: 0.02em;
-}
 
-.search-footnote-dot {
-  width: 5px;
-  height: 5px;
-}
 
-.map-stats {
-  position: absolute;
-  z-index: 5;
-  top: 41px;
-  right: 31px;
-  display: flex;
-  height: 54px;
-  align-items: center;
-  gap: 11px;
-  padding: 0 13px;
-  border: 1px solid rgba(197, 218, 224, 0.1);
-  border-radius: 7px;
-  background: rgba(15, 22, 29, 0.73);
-  backdrop-filter: blur(14px);
-  pointer-events: none;
-}
 
-.stat-icon {
-  display: grid;
-  width: 29px;
-  height: 29px;
-  place-items: center;
-  border-radius: 6px;
-  color: #9be8d0;
-  background: rgba(164, 245, 217, 0.09);
-}
 
-.map-stats > div:not(.stat-icon) {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 
-.stat-value {
-  color: #e0eaed;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
 
-.stat-label {
-  color: #788691;
-  font-size: 9px;
-  white-space: nowrap;
-}
 
-.stat-divider {
-  width: 1px;
-  height: 24px;
-  margin: 0 3px;
-  background: rgba(196, 218, 226, 0.12);
-}
 
 .genre-legend,
 .festival-panel,
@@ -1247,10 +1146,6 @@
     height: 31px;
   }
 
-  .topbar-center {
-    display: none;
-  }
-
   .topbar-meta {
     min-width: 0;
   }
@@ -1264,19 +1159,8 @@
     inset: 58px 0 0;
   }
 
-  .map-heading {
-    top: 24px;
-    left: 17px;
-  }
 
-  .map-heading h1 {
-    font-size: 25px;
-  }
 
-  .map-heading p {
-    max-width: 245px;
-    font-size: 10px;
-  }
 
   .search-panel {
     top: 123px;
@@ -1284,31 +1168,9 @@
     width: min(224px, calc(100vw - 26px));
   }
 
-  .map-stats {
-    top: 24px;
-    right: 15px;
-    height: 44px;
-    gap: 7px;
-    padding: 0 8px;
-  }
 
-  .map-stats .stat-icon {
-    width: 25px;
-    height: 25px;
-  }
 
-  .map-stats .stat-divider,
-  .map-stats > div:last-of-type {
-    display: none;
-  }
 
-  .bottom-left-dock {
-    bottom: 13px;
-    left: 13px;
-    flex-direction: column-reverse;
-    align-items: flex-start;
-    gap: 8px;
-  }
 
   .genre-legend,
   .genre-legend.is-closed,
@@ -1366,20 +1228,8 @@
     display: none;
   }
 
-  .map-heading h1 {
-    font-size: 23px;
-  }
 
-  .map-heading p {
-    max-width: 205px;
-  }
 
-  .map-stats {
-    top: 20px;
-    right: 10px;
-    transform: scale(0.92);
-    transform-origin: top right;
-  }
 }
 
 /* Genre families: each family row can expand to its biggest subgenres. */
@@ -1923,20 +1773,7 @@
 
 /* Bottom-left dock: genre legend with the collapsible festival panel to its right
    (stacked above it on narrow screens). */
-.bottom-left-dock {
-  position: absolute;
-  z-index: 10;
-  bottom: 26px;
-  left: 30px;
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  pointer-events: none;
-}
 
-.bottom-left-dock > * {
-  pointer-events: auto;
-}
 
 .festival-panel.is-closed .legend-heading {
   border-bottom: 0;
@@ -2236,15 +2073,7 @@
 }
 
 /* Fame & Era panel: stacked above the Festivals panel, right of the genre legend. */
-.dock-column {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 
-.dock-column > * {
-  pointer-events: auto;
-}
 
 .stage-panel.is-closed .legend-heading,
 .explore-panel.is-closed .legend-heading {
@@ -2391,8 +2220,6 @@
   .ambient,
   .globe-atmosphere,
   .map-crosshair,
-  .map-heading,
-  .map-stats,
   .map-instructions,
   .map-credit {
     display: none;
@@ -2461,7 +2288,6 @@
     font-size: 16px;
   }
 
-  .search-footnote,
   .search-shortcut {
     display: none;
   }
@@ -3105,4 +2931,103 @@
 
 .artist-bio-skeleton span:last-child {
   width: 68%;
+}
+
+/* Search in the top bar (desktop). Phones keep it full width under the bar. */
+.topbar-search {
+  flex: 1 1 420px;
+  min-width: 160px;
+  max-width: 420px;
+  margin: 0 24px;
+}
+
+.topbar-meta {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) and (max-width: 1180px) {
+  .brand {
+    min-width: 0;
+  }
+
+  .topbar-search {
+    margin: 0 16px;
+  }
+
+  .meta-number,
+  .meta-label,
+  .topbar-meta-divider {
+    display: none;
+  }
+}
+
+.topbar-search .search-panel {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 100%;
+}
+
+.topbar-search .search-box {
+  height: 38px;
+  box-shadow: none;
+}
+
+.topbar-search .search-results {
+  top: 44px;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+}
+
+/* Filter panels: one column on the left of the map, top to bottom. Only one panel is
+   open at a time, and its list takes the height the closed headers leave. */
+.filter-dock {
+  position: absolute;
+  z-index: 10;
+  top: 18px;
+  left: 30px;
+  display: flex;
+  max-height: calc(100% - 44px);
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.filter-dock > * {
+  flex: none;
+  pointer-events: auto;
+}
+
+.filter-dock .legend-list {
+  max-height: max(140px, calc(100dvh - 420px));
+}
+
+.clear-all-filters {
+  display: flex;
+  width: 252px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid rgba(195, 216, 225, 0.13);
+  border-radius: 8px;
+  color: #dce8ed;
+  background: rgba(14, 20, 27, 0.92);
+  backdrop-filter: blur(16px);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.clear-all-filters:hover:not(:disabled) {
+  border-color: rgba(164, 245, 217, 0.45);
+  color: var(--mint);
+}
+
+.clear-all-filters:disabled {
+  color: #55636c;
+  cursor: default;
 }
