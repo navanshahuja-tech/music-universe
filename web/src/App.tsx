@@ -126,6 +126,12 @@ type HoveredBand = {
 type MapState = OrthographicViewState
 type Rect = { left: number; top: number; right: number; bottom: number }
 
+/**
+ * The 3D "Fame height" switch in the top bar is hidden for now; set to true to bring it
+ * back. Fame height stays on (its default) while the switch is hidden.
+ */
+const SHOW_FAME_HEIGHT_TOGGLE = false
+
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
   '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .detail-panel.visible, .map-credit, .map-instructions'
@@ -1947,7 +1953,7 @@ function App() {
             <Info size={13} />
             <span className="topbar-label">About this map</span>
           </button>
-          {viewMode === '3d' && (
+          {SHOW_FAME_HEIGHT_TOGGLE && viewMode === '3d' && (
             <button
               className={`fame-toggle ${fameHeight ? 'active' : ''}`}
               aria-pressed={fameHeight}
