@@ -2858,8 +2858,6 @@
   flex: none;
   width: 25px;
   height: 25px;
-  margin-left: auto;
-  margin-right: 2px;
   place-items: center;
   border: 0;
   border-radius: 5px;
@@ -2868,8 +2866,16 @@
   cursor: pointer;
 }
 
-.fav-error + .fav-star {
-  margin-left: 0;
+.artist-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 0 8px;
+}
+
+.artist-name-row h2 {
+  min-width: 0;
+  margin: 0;
 }
 
 .fav-star:hover {

@@ -2169,30 +2169,6 @@ function App() {
                     {favourites.error}
                   </span>
                 )}
-                {auth.available && (
-                  <button
-                    className={`fav-star ${favourites.ids.has(selectedBand.id) ? 'active' : ''}`}
-                    aria-pressed={favourites.ids.has(selectedBand.id)}
-                    aria-label={
-                      favourites.ids.has(selectedBand.id)
-                        ? 'Remove from favourites'
-                        : 'Add to favourites'
-                    }
-                    title={
-                      auth.user
-                        ? favourites.ids.has(selectedBand.id)
-                          ? 'Remove from favourites'
-                          : 'Add to favourites'
-                        : 'Sign in to save favourites'
-                    }
-                    onClick={() => toggleFavourite(selectedBand.id)}
-                  >
-                    <Star
-                      size={16}
-                      fill={favourites.ids.has(selectedBand.id) ? 'currentColor' : 'none'}
-                    />
-                  </button>
-                )}
                 <button
                   className="panel-close"
                   aria-label="Close artist details"
@@ -2213,7 +2189,33 @@ function App() {
                 </div>
                 <div className="artist-copy">
                   <span className="artist-kicker">CURRENTLY TUNED TO</span>
-                  <h2>{selectedBand.name}</h2>
+                  <div className="artist-name-row">
+                    <h2>{selectedBand.name}</h2>
+                    {auth.available && (
+                      <button
+                        className={`fav-star ${favourites.ids.has(selectedBand.id) ? 'active' : ''}`}
+                        aria-pressed={favourites.ids.has(selectedBand.id)}
+                        aria-label={
+                          favourites.ids.has(selectedBand.id)
+                            ? 'Remove from favourites'
+                            : 'Add to favourites'
+                        }
+                        title={
+                          auth.user
+                            ? favourites.ids.has(selectedBand.id)
+                              ? 'Remove from favourites'
+                              : 'Add to favourites'
+                            : 'Sign in to save favourites'
+                        }
+                        onClick={() => toggleFavourite(selectedBand.id)}
+                      >
+                        <Star
+                          size={16}
+                          fill={favourites.ids.has(selectedBand.id) ? 'currentColor' : 'none'}
+                        />
+                      </button>
+                    )}
+                  </div>
                   <span className="artist-genre">
                     <span
                       className="genre-dot"

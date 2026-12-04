@@ -13,7 +13,7 @@ Earlier rounds of work had three goals:
 
 **Current round: Google sign-in and favourites** (branch `claude/eloquent-bell-ug4gzz`, not merged yet).
 - Sign in with Google (Supabase Auth). The first sign-in creates the account; there is no separate register form.
-- A star in the artist panel's top line adds or removes a favourite. Signed out, it saves the artist in `localStorage['mu-pending-favourite']` and starts Google sign-in; the favourite is saved on return.
+- A star to the right of the artist's name in the artist panel adds or removes a favourite. Signed out, it saves the artist in `localStorage['mu-pending-favourite']` and starts Google sign-in; the favourite is saved on return.
 - Favourites are stored in `public.favourites (user_id, band_id)`, where each user can only read, add and remove their own rows.
 - Signed in with ≥1 favourite, a "★ Favourites" row appears under "All sounds" in the genre list (and the mobile Genres tab) and filters the map to those artists.
 - The top bar shows "Sign in" when signed out, or the user's avatar with an email / count / "Sign out" menu when signed in.
