@@ -16,6 +16,8 @@ Rounds of work so far:
 5. **Custom domain** `www.mymusicuniverse.com` (set up in the dashboards; documented in PR #10).
 6. **PRD Release 1** (PR #12): Wikipedia bios in the artist panel, shareable `?artist=` links, and anonymous analytics. Built from the PRD "Live Concerts, Taste Centre and Artist Bios" (W1–W7, U1, U11).
 7. **Rename and simpler hover** (PR #13): "My Music Universe" everywhere; hovering shows only the name box.
+8. **Layout clean-up** (PR #15): search moved into the top bar; the map heading and stats box removed; the filter panels stacked on the left as an accordion with a separate "Clear all filters" button.
+9. **Simpler artist panel** (PRs #16 and #17): the name, then the genre, then a line with the flag, the country and the formed/born year, then the Wikipedia bio. The "Artist signal" label, the CC BY-SA line, the Popularity Signal box and the Artist details section were removed.
 
 ## Release 1 (Wikipedia bios, deep links, analytics)
 
@@ -36,7 +38,7 @@ Rounds of work so far:
 
 ## 2. Current state
 
-Everything is merged and live. `main` includes PRs #1–#13. Nothing is waiting for review.
+Everything is merged and live. `main` includes PRs #1–#17. Nothing is waiting for review.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -79,7 +81,7 @@ Everything is merged and live. `main` includes PRs #1–#13. Nothing is waiting 
 | `web/src/lib/useAuth.ts` | Google sign-in and sign-out through Supabase Auth |
 | `web/src/lib/useFavourites.ts` | Loads, toggles and saves favourites; handles starring before sign-in |
 | `web/src/genres.ts` | `GenreFilter` has a `favourites` variant (an id set, like festivals) |
-| `web/src/App.tsx` | Welcome state, hover box (`.map-tooltip`), star button, Favourites row, account control; `genreFilter` is derived from `rawGenreFilter` so the favourites filter always uses the current set |
+| `web/src/App.tsx` | Welcome state, hover box (`.map-tooltip`), star button, Favourites row, account control; `genreFilter` is derived from `rawGenreFilter` so the favourites filter always uses the current set. `searchPanel` is rendered in the top bar on desktop (`.topbar-search`) and under the bar on phones. The desktop filters live in `.filter-dock`; `togglePanel()` keeps only one open. The artist panel's `.artist-origin` line uses the map point's `c`, `t`, `b`, `e` and the loaded `begin_year` for solo artists |
 | `web/src/App.css` | Welcome, hover, `.fav-*`, `.account-*` and `.artist-name-row` styles |
 | `web/src/WelcomePanel.tsx` | First-visit "what this is / how to use it" modal |
 | `web/src/AboutPanel.tsx` | "Show the quick guide" and "Privacy policy" links |
@@ -108,6 +110,16 @@ Everything is merged and live. `main` includes PRs #1–#13. Nothing is waiting 
 - **PR #11: handoff rewrite.**
 - **PR #12: PRD Release 1** (Wikipedia bios, deep links, analytics; see the Release 1 section).
 - **PR #13: rename and hover.** The site is now called "My Music Universe" (top bar, tab title, welcome guide, share title, privacy page). Hover shows only the name box, 10 px right of and 8 px above the pointer; the `hover-label` TextLayer was removed.
+- **PR #14: handoff update.**
+- **PR #15: layout.**
+  - The top bar's "Listening universe / MusicBrainz edition" text was replaced by the artist search (desktop; phones keep it full width under the bar).
+  - Removed: the "Find your frequency" heading, the left search box and its footnote, and the "artists in orbit / sound families" stats box.
+  - Genres, Explore, Fame & Era and Festivals are stacked in one left column (`.filter-dock`). Opening one closes the others, on desktop too. "Clear all filters" sits below them and is disabled when no filter is on.
+  - Between 768 and 1180 px wide, the "artists mapped" count is hidden so the top bar never wraps.
+- **PR #16: artist panel header.**
+  - Removed the "Artist signal" label, the "Text from Wikipedia, CC BY-SA" line (the "Read more on Wikipedia" link stays as attribution) and the Popularity Signal box.
+  - Added the origin line under the genre: `🇬🇧 United Kingdom · Formed 1960`. Groups show `Formed` with the map year if it isn't estimated; solo artists show `Born` with `begin_year` from Supabase, because their map year is an estimate. Unknown parts are omitted.
+- **PR #17:** removed the Artist details section and the now-unused `eraDescription()`; tighter spacing between name, genre and origin line.
 - **Done in the dashboards** (through a Playwright MCP bridge to Chrome on the owner's Mac):
   - Supabase URL settings and the Google provider;
   - the Google Cloud project, consent screen, OAuth client, Branding and publishing;
@@ -156,5 +168,6 @@ git checkout main && git pull
 git config --add remote.origin.fetch '+refs/heads/<b>:refs/remotes/origin/<b>' && git fetch origin <b>
 ```
 
+- **Checking the live site:** the cloud session's proxy blocks `www.mymusicuniverse.com`; run `curl` on the owner's Mac and grep the `/assets/index-*.js` bundle for a new class name.
 - **Testing:** in `web/`, build with the workflow's `VITE_*` values, run `npx vite preview --port 4173`, then use Playwright. Set `localStorage['mu-welcome-seen']='1'` to skip the intro. To simulate sign-in, put a fake session in `localStorage['sb-bgampwegdzazptfejnle-auth-token']` and route `…supabase.co/rest/v1/favourites`.
 - **Owner's Mac:** the project is at `~/Documents/Music Universe`. Its `.env` holds `SUPABASE_DB_URL`, and `.venv` has `psycopg`, which is how SQL can be run against the database.
