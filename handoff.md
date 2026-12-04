@@ -25,6 +25,8 @@ Rounds of work so far:
 
 **Data:** `build_wiki_links.py` reads Wikidata ids from the MusicBrainz dump on the Mac and asks Wikidata for English titles; `--upload` writes `bands.wikidata_id` / `bands.wiki_title`.
 
+**Coverage (run on 2026-12-04, not yet uploaded):** an English Wikipedia article for 98% of the top 100 artists, 93% of the top 1,000, 63% of the top 5,000, **53% of the top 10,000** and 33% of all 75,000. The PRD aimed for ≥90% of the top 10,000, but most of the remaining artists have no Wikidata item or no English article (MusicBrainz linked 58% of the top 10,000 to Wikidata; the query service added 553). They get the MusicBrainz fallback line. Raising coverage would need name-based Wikipedia search with careful matching, which is possible follow-up work. No disambiguation titles were found, and a random sample of 20 looked right.
+
 **Rollout order matters:** the two migrations must be applied **before** the front end deploys, because the panel now selects `wiki_title` and the request fails without the column. Then run `build_wiki_links.py --upload`, merge, and turn on Web Analytics.
 
 **PRD vs site:** the PRD assumed no accounts and local-only favourites (U3); the site already has Google sign-in with favourites in Supabase, so U3 is done. Next PRD releases: 2 (live concerts), 3 (taste centre: should use starred favourites), 4.
