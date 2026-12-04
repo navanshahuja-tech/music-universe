@@ -231,6 +231,7 @@ monthly to pick up new articles and renames:
 ```bash
 .venv/bin/python build_wiki_links.py --upload    # ~3 min dump pass, then ~25 min of Wikidata requests
 .venv/bin/python build_wiki_links.py --skip-dump --no-wdqs --upload   # resume from the ids in output/wiki_links.csv
+.venv/bin/python build_wiki_links.py --from-csv --upload   # upload output/wiki_links.csv as is
 ```
 
 It reads each mapped artist's Wikidata id from the dump's `wikidata` URL relation,

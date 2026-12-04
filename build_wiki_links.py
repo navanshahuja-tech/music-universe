@@ -57,6 +57,11 @@ def parse_args() -> argparse.Namespace:
         help="Don't look up artists the dump has no Wikidata link for",
     )
     parser.add_argument("--upload", action="store_true", help="Write the links into public.bands")
+    parser.add_argument(
+        "--from-csv",
+        action="store_true",
+        help="Skip all lookups and use the finished --output CSV as is (with --upload)",
+    )
     return parser.parse_args()
 
 
@@ -255,6 +260,19 @@ def main() -> None:
     args = parse_args()
     mapped_ids = load_mapped_ids(args.points)
     logger.info("%d mapped artists", len(mapped_ids))
+
+    if args.from_csv:
+        with args.output.open(newline="") as handle:
+            by_id = {row["id"]: row for row in csv.DictReader(handle)}
+        rows = [
+            (artist_id, by_id[artist_id]["wikidata_id"], by_id[artist_id]["wiki_title"])
+            for artist_id in mapped_ids
+            if artist_id in by_id
+        ]
+        logger.info("Read %d rows from %s", len(rows), args.output)
+        if args.upload:
+            upload(rows)
+        return
 
     if args.skip_dump:
         qids = read_qids_from_csv(args.output)
