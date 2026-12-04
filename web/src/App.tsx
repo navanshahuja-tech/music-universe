@@ -1111,7 +1111,9 @@ function App() {
     [selectBand],
   )
 
-  // Measure the peek: down to the genre line, plus the music bar when it is shown.
+  // Measure the peek: the artist header (down to the origin line) plus the music bar,
+  // with their real margins. Re-measured whenever either changes size (fonts, artwork,
+  // a long title), so the bar is never clipped at the bottom of the sheet.
   const hasMusicBar = player.previews.length > 0
   useLayoutEffect(() => {
     const panel = detailPanelRef.current
@@ -1119,9 +1121,31 @@ function App() {
     const identity = panel.querySelector<HTMLElement>('.artist-identity')
     if (!identity) return
     const bar = panel.querySelector<HTMLElement>('.music-bar')
-    const height = identity.offsetTop + identity.offsetHeight + 12 + (bar ? bar.offsetHeight : 0)
-    panel.style.setProperty('--peek-height', `${height}px`)
-    setPeekHeight(height)
+    const px = (value: string) => Number.parseFloat(value) || 0
+    const measure = () => {
+      const panelStyle = getComputedStyle(panel)
+      let height =
+        identity.offsetTop + identity.offsetHeight + px(getComputedStyle(identity).marginBottom)
+      if (bar) {
+        const barStyle = getComputedStyle(bar)
+        // The bar's negative bottom margin cancels the panel's bottom padding.
+        height +=
+          px(barStyle.marginTop) +
+          bar.offsetHeight +
+          px(barStyle.marginBottom) +
+          px(panelStyle.paddingBottom)
+      } else {
+        height += px(panelStyle.paddingBottom)
+      }
+      height = Math.ceil(height) + 1 // +1: sub-pixel layouts must never clip the bar
+      panel.style.setProperty('--peek-height', `${height}px`)
+      setPeekHeight((current) => (current === height ? current : height))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(identity)
+    if (bar) observer.observe(bar)
+    return () => observer.disconnect()
   }, [hasMusicBar, isMobile, selectedBand])
 
   /** Pixel offset from the stage centre to the centre of the unobstructed map area. */
