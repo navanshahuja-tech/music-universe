@@ -197,13 +197,17 @@ Code: `web/src/lib/useAuth.ts`, `web/src/lib/useFavourites.ts`.
 `favourites` is readable and writable only by its owner (`user_id = auth.uid()`);
 `anon` has no access. One-off setup:
 
-1. **Google Cloud Console** → APIs & Services → Credentials → *Create OAuth client ID*
-   (Web application). Authorised redirect URI:
-   `https://bgampwegdzazptfejnle.supabase.co/auth/v1/callback`.
+1. **Google Cloud Console** (project `music-universe-516715`) → Google Auth Platform →
+   Clients → *Music Universe (Supabase)* (Web application). Authorised JavaScript origins
+   `https://www.mymusicuniverse.com`, `https://music-universe.pages.dev`; authorised
+   redirect URI `https://bgampwegdzazptfejnle.supabase.co/auth/v1/callback`. Branding:
+   home page `https://www.mymusicuniverse.com`, privacy policy
+   `https://www.mymusicuniverse.com/privacy`. Audience: External, In production.
 2. **Supabase** → Authentication → Sign In / Providers → **Google**: enable it and paste
    the client ID and secret.
 3. **Supabase** → Authentication → URL Configuration: Site URL
-   `https://music-universe.pages.dev`; redirect URLs
+   `https://www.mymusicuniverse.com`; redirect URLs
+   `https://www.mymusicuniverse.com/**`, `https://mymusicuniverse.com/**`,
    `https://music-universe.pages.dev/**`, `https://*.music-universe.pages.dev/**`,
    `http://localhost:5173/**`, `http://localhost:4173/**`.
 4. Apply `20261204000000_create_favourites.sql`.
@@ -484,6 +488,15 @@ Build command `npm run build`, root directory `web`, output directory `dist`. Se
 - **Cloudflare Pages**: SPA fallback is automatic. `web/public/_headers` gives
   `map_points.json` a one-day cache. The ~8.4 MB file is under the 25 MB per-file limit,
   and both hosts serve it compressed (≈3.4 MB gzip).
+
+### Custom domain
+
+The site is served at **https://www.mymusicuniverse.com** (domain registered with
+Cloudflare Registrar; DNS on Cloudflare). In the Pages project → Custom domains, both
+`www.mymusicuniverse.com` and `mymusicuniverse.com` are attached (Cloudflare created the
+CNAME records and certificates). A zone Redirect Rule, *Redirect root to www*, sends
+`https://mymusicuniverse.com/*` to `https://www.mymusicuniverse.com/${1}` (301, query
+string kept). `music-universe.pages.dev` keeps working too.
 
 ### Auto-deploy to Cloudflare Pages
 

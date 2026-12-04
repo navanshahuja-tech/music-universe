@@ -4,7 +4,7 @@ _Last updated: 2026-12-04_
 
 ## 1. Goal
 
-Music Universe is an interactive map of artists. Every dot is an artist, and artists with a similar sound sit close together. The front end lives in `web/` (React 19, Vite 8, TypeScript, deck.gl 9, Tailwind, lucide-react) and is hosted on **Cloudflare Pages** (project `music-universe`, live at https://music-universe.pages.dev).
+Music Universe is an interactive map of artists. Every dot is an artist, and artists with a similar sound sit close together. The front end lives in `web/` (React 19, Vite 8, TypeScript, deck.gl 9, Tailwind, lucide-react) and is hosted on **Cloudflare Pages** (project `music-universe`, live at **https://www.mymusicuniverse.com**, also https://music-universe.pages.dev).
 
 Earlier rounds of work had three goals:
 - **Help first-time visitors.** Feedback said users didn't understand what the tool is for or how to use it.
@@ -19,6 +19,8 @@ Earlier rounds of work had three goals:
 - The top bar shows "Sign in" when signed out, or the user's avatar with an email / count / "Sign out" menu when signed in.
 
 ## 2. Current state
+
+- **Custom domain (2026-12-04):** `www.mymusicuniverse.com` (and the bare domain, which 301-redirects to `www`) is attached to the Pages project; see README "Custom domain". Supabase Site URL is now `https://www.mymusicuniverse.com`; the new domains were added to Supabase redirect URLs, the Google OAuth client's JavaScript origins and Google Branding (home page and privacy policy). The Google app is **In production**. Google says branding is unverified, so the sign-in screen names the Supabase domain rather than "Music Universe" — sign-in still works.
 
 - **Setup done (2026-12-04):** favourites migration applied; Supabase Site URL + 4 redirect URLs set; Google Cloud project `music-universe-516715` with an External consent screen and OAuth client "Music Universe (Supabase)"; Google provider enabled in Supabase. The Google app is still in **Testing** mode (only listed test users can sign in). To publish it, complete Branding (home page `https://music-universe.pages.dev`, privacy policy `https://music-universe.pages.dev/privacy`) and click Audience → Publish app.
 - Privacy policy: `web/public/privacy.html`, linked from the About panel and the account menu.
