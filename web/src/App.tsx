@@ -1258,8 +1258,6 @@ function App() {
   const selectedBandId = selectedBand?.id ?? null
   const hoveredBandId = hoveredBand?.band.id ?? null
   const hoveredPoint = hoveredBand?.band ?? null
-  // Desktop only: touch has no real hover, and a tap selects (and labels) the artist.
-  const hoverLabel = isMobile ? null : hoveredPoint
   // Unit vectors aligned with bandsByPopularity, for the label pre-check (globe.ts).
   const globeOrderedUnits = useMemo(() => {
     const units = new Float32Array(bandsByPopularity.length * 3).fill(Number.NaN)
@@ -1423,10 +1421,7 @@ function App() {
   })
 
   const shownLabels = viewMode === '3d' ? globeLabels : visibleLabels
-  const labelCharacters = useLabelCharacters(
-    bands,
-    hoverLabel ? [...shownLabels, hoverLabel] : shownLabels,
-  )
+  const labelCharacters = useLabelCharacters(bands, shownLabels)
 
   // A recovery rebuild (deckEpoch) mounts a new DeckGL, so the layers must be new too.
   const deckEpoch = deckRecovery.epoch
@@ -1442,7 +1437,6 @@ function App() {
             hoveredBandId,
             selectedBand,
             hoveredBand: hoveredPoint,
-            hoverLabel,
             connections: nearestNeighbors,
             zoom: globeSizeZoom,
             labelCharacters,
@@ -1464,7 +1458,6 @@ function App() {
       globeSizeZoom,
       hoveredBandId,
       hoveredPoint,
-      hoverLabel,
       nearestNeighbors,
       selectedBand,
       selectedBandId,
@@ -1490,7 +1483,6 @@ function App() {
         hoveredBandId,
         selectedBand,
         hoveredBand: hoveredPoint,
-        hoverLabel,
         connections: nearestNeighbors,
         zoom: currentZoom,
         labelCharacters,
@@ -1506,7 +1498,6 @@ function App() {
       starThreshold,
       hoveredBandId,
       hoveredPoint,
-      hoverLabel,
       nearestNeighbors,
       selectedBand,
       selectedBandId,
@@ -1622,7 +1613,7 @@ function App() {
     // Phones get the share sheet; desktops copy the link.
     if (isMobile && typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: `${band.name} on Music Universe`, url })
+        await navigator.share({ title: `${band.name} on My Music Universe`, url })
       } catch {
         // Closing the share sheet rejects; nothing to report.
       }
@@ -1806,12 +1797,12 @@ function App() {
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
       <header className="topbar">
-        <a className="brand" href="#" aria-label="Music Universe home">
+        <a className="brand" href="#" aria-label="My Music Universe home">
           <span className="brand-mark">
             <AudioLines size={18} strokeWidth={2.2} />
           </span>
           <span className="brand-copy">
-            <span className="brand-name">Music Universe</span>
+            <span className="brand-name">My Music Universe</span>
           </span>
         </a>
         <div className="topbar-center">
@@ -2244,12 +2235,12 @@ function App() {
           </>
         )}
 
-        {hoveredBand && !selectedBand && !isMobile && (
+        {hoveredBand && !isMobile && (
           <div
             className="map-tooltip"
             style={{
-              left: Math.min(hoveredBand.x + 16, window.innerWidth - 250),
-              top: Math.max(hoveredBand.y - 54, 72),
+              left: Math.min(hoveredBand.x + 10, window.innerWidth - 250),
+              top: Math.max(hoveredBand.y - 8, 72),
             }}
           >
             <span className="tooltip-pulse" />
