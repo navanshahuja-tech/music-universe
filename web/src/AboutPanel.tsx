@@ -194,6 +194,11 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             : core artist data CC0; tags and ratings CC BY-NC-SA 3.0. Built with TF-IDF tag
             profiles, exact cosine neighbours and UMAP.
           </p>
+
+          <p className="about-source">
+            <a href="/privacy.html">Privacy policy</a>: what is stored if you sign in to save
+            favourites.
+          </p>
         </div>
       </div>
     </div>

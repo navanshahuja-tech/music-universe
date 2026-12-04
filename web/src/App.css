@@ -2971,3 +2971,15 @@
   color: #ecf4f4;
   border-color: rgba(164, 245, 217, 0.35);
 }
+
+.account-privacy {
+  display: block;
+  margin-top: 8px;
+  color: #788893;
+  font-size: 11px;
+  text-align: center;
+}
+
+.account-privacy:hover {
+  color: #a4f5d9;
+}
