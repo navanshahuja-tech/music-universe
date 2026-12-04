@@ -2376,37 +2376,6 @@ function App() {
                 </div>
               </div>
 
-              {(detailLoading || bioMetadata) && (
-                <div className="artist-bio" aria-busy={!bio}>
-                  {bio ? (
-                    <>
-                      <p className="artist-bio-text">
-                        {bio.thumbnail && (
-                          <img className="artist-bio-thumb" src={bio.thumbnail} alt="" loading="lazy" />
-                        )}
-                        {bio.text}
-                      </p>
-                      {bio.url && (
-                        <div className="artist-bio-source">
-                          <a href={bio.url} target="_blank" rel="noopener noreferrer">
-                            Read more on Wikipedia
-                            <ArrowUpRight size={11} />
-                          </a>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="artist-bio-skeleton" role="status" aria-label="Loading bio">
-                      <span />
-                      <span />
-                    </div>
-                  )}
-                </div>
-              )}
-              {detailError && (
-                <div className="no-results" role="alert">{detailError}</div>
-              )}
-
               <div className="panel-tabs" role="tablist" aria-label="Artist sections">
                 <button
                   role="tab"
@@ -2439,6 +2408,37 @@ function App() {
                 />
               ) : (
               <>
+              {(detailLoading || bioMetadata) && (
+                <div className="artist-bio" aria-busy={!bio}>
+                  {bio ? (
+                    <>
+                      <p className="artist-bio-text">
+                        {bio.thumbnail && (
+                          <img className="artist-bio-thumb" src={bio.thumbnail} alt="" loading="lazy" />
+                        )}
+                        {bio.text}
+                      </p>
+                      {bio.url && (
+                        <div className="artist-bio-source">
+                          <a href={bio.url} target="_blank" rel="noopener noreferrer">
+                            Read more on Wikipedia
+                            <ArrowUpRight size={11} />
+                          </a>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="artist-bio-skeleton" role="status" aria-label="Loading bio">
+                      <span />
+                      <span />
+                    </div>
+                  )}
+                </div>
+              )}
+              {detailError && (
+                <div className="no-results" role="alert">{detailError}</div>
+              )}
+
               {selectedMetadata && (
                 <>
               <div className="detail-section">

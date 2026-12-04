@@ -626,7 +626,8 @@
   display: flex;
   width: min(365px, calc(100vw - 36px));
   flex-direction: column;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 20px 20px 16px;
   border: 1px solid rgba(196, 217, 225, 0.15);
   border-radius: 10px;
@@ -2797,7 +2798,7 @@
 
 /* Short bio (Wikipedia or a MusicBrainz-based line) under the artist's name. */
 .artist-bio {
-  margin: -4px 0 16px;
+  margin: 14px 0 16px;
 }
 
 .artist-bio-text {
@@ -3046,12 +3047,15 @@
 .live-show-list,
 .live-song-list {
   display: grid;
+  /* minmax(0, 1fr): long venue or tour names truncate instead of widening the panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin-top: 10px;
 }
 
 .live-show {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 10px;
   padding: 7px 6px;
