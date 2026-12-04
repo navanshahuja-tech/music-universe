@@ -6,6 +6,7 @@ export type TrackEvent =
   | 'deep_link_opened'
   | 'link_shared'
   | 'favourite_added'
+  | 'live_tab_opened'
 
 /**
  * Anonymous, fire-and-forget usage event (public.events is insert-only; no user id

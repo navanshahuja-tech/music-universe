@@ -108,3 +108,68 @@ export async function fetchBandPreviews(
   cache.set(key, previews)
   return previews
 }
+
+const songCache = new Map<string, TrackPreview | null>()
+
+/** Lowercase letters and digits only, for loose song-title matching. */
+function titleKey(value: string): string {
+  return normalizeArtist(value)
+    .replace(/\s*[([].*?[)\]]\s*/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+/**
+ * A 30-second preview of one song by an artist (for the Live tab's most-played list).
+ * The artist must match as in fetchBandPreviews; the title must match once bracketed
+ * parts such as "(Remastered 2009)" are ignored. Returns null when nothing matches.
+ * Results, including misses, are cached; network failures return null uncached.
+ */
+export async function fetchSongPreview(
+  bandName: string,
+  songName: string,
+  signal?: AbortSignal,
+): Promise<TrackPreview | null> {
+  const key = `${bandName.toLowerCase()}|${titleKey(songName)}`
+  if (songCache.has(key)) return songCache.get(key) ?? null
+  const wantedTitle = titleKey(songName)
+  const term = `${normalizeHyphens(bandName)} ${songName}`.trim()
+  if (!wantedTitle || !term) return null
+
+  let results: ITunesResult[]
+  try {
+    const response = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=15`,
+      { signal },
+    )
+    if (!response.ok) return null
+    const body = (await response.json()) as { results?: ITunesResult[] }
+    results = Array.isArray(body.results) ? body.results : []
+  } catch (error: unknown) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    return null
+  }
+
+  const wanted = normalizeArtist(bandName)
+  const wholeWord = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(wanted)}($|[^\\p{L}\\p{N}])`, 'u')
+  const match = results.find(
+    (result) =>
+      result.previewUrl &&
+      result.trackName &&
+      result.artistName &&
+      wholeWord.test(normalizeArtist(result.artistName)) &&
+      titleKey(result.trackName) === wantedTitle,
+  )
+  const preview: TrackPreview | null = match
+    ? {
+        trackId: match.trackId ?? 0,
+        trackName: match.trackName!,
+        collectionName: match.collectionName ?? '',
+        previewUrl: match.previewUrl!,
+        trackViewUrl: match.trackViewUrl ?? '',
+        artworkUrl: (match.artworkUrl100 ?? '').replace('100x100bb', '300x300bb'),
+      }
+    : null
+  songCache.set(key, preview)
+  return preview
+}

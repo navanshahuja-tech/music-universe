@@ -244,7 +244,9 @@ second, User-Agent `MusicUniverse/1.0 (https://www.mymusicuniverse.com)`), write
 
 `public.events` stores anonymous events: `panel_opened`, `bio_shown`
 (`props.source` = `wiki` or `fallback`), `deep_link_opened`, `link_shared` and
-`favourite_added`, each with the artist id and a timestamp, never a user id
+`favourite_added` and `live_tab_opened` (`props`: `status`, `cached`, load time `ms`;
+migration `20261206000000_events_live.sql`), each with the artist id and a timestamp,
+never a user id
 (`web/src/lib/track.ts`). `anon` and `authenticated` can only insert; read it with the
 service role or the SQL editor, for example:
 
@@ -445,6 +447,34 @@ Selecting an artist sets `?artist=<MusicBrainz id>` (plus `&view=3d` on the glob
 through artists. The link button next to the star copies the link on desktop and opens
 the share sheet on phones. Links skip the first-visit welcome guide; unknown ids are
 ignored.
+
+### Live on stage (setlist.fm)
+
+The artist panel has **Overview | Live** tabs. Live shows the artist's 10 latest
+concerts and the 10 songs played most over the last 40 shows that have songs (counted
+once per show; `tape` intros left out; case and punctuation variants merged; covers
+labelled), with links to setlist.fm. Each song's ▶ looks up an iTunes preview on the
+first tap. Nothing is requested until the tab is opened.
+
+- **Server:** a Cloudflare Pages Function, `web/functions/api/live/[mbid].ts`
+  (`GET /api/live/<MusicBrainz id>`), deployed with the site by `wrangler pages deploy`.
+  The aggregation is in `web/functions/_lib/setlists.ts`. Type-checked by
+  `tsc -p functions` as part of `npm run build`.
+- **Key:** Pages project → Settings → Variables and secrets → secret
+  `SETLISTFM_API_KEY` (Production). Without it the endpoint returns
+  `{"status":"unavailable"}` and the tab shows its error state. setlist.fm's free API is
+  for non-commercial use only: ask setlist.fm before adding ads, donations or a paid tier.
+- **Cache:** each artist's summary is kept in the Cloudflare edge cache. It's fresh for
+  24 hours, then refetched; if setlist.fm fails or rate-limits, the old copy (kept 7 days)
+  is served with `stale: true`. An uncached artist costs 2 setlist.fm calls (pages 1
+  and 2, 600 ms apart), so the ~1,440 calls/day budget covers about 700 new artists a day.
+- **Responses:** `{status:"ok", total, sampleSize, from, to, recent[], topSongs[],
+  artistUrl, statsUrl, cached, stale, fetchedAt}`, `{status:"empty"}` when setlist.fm has
+  no record, 503 `{status:"error"}` otherwise.
+- **Local testing:** after `npm run build`, run
+  `npx wrangler pages dev dist --binding SETLISTFM_API_KEY=<key>`. Add
+  `--binding SETLISTFM_BASE=http://127.0.0.1:<port>` to point it at a stub server instead
+  of setlist.fm.
 
 ### About this map
 
