@@ -646,7 +646,7 @@
   position: absolute;
   z-index: 5;
   right: 30px;
-  bottom: 32px;
+  bottom: 56px; /* sits above .map-credit (bottom: 30px) */
   display: flex;
   align-items: center;
   gap: 8px;
