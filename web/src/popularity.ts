@@ -123,15 +123,6 @@ export function eraIndex(year: number | undefined): number {
   return index < 0 ? UNKNOWN_ERA : index
 }
 
-/** "Formed 1981 · 1980s–90s" or "Started ≈2004 (est. from birth year) · 2000s". */
-export function eraDescription(year: number | undefined, estimated: boolean): string {
-  if (year === undefined) return 'Start year unknown'
-  const era = ERAS[eraIndex(year)].label
-  return estimated
-    ? `Started ≈${year} (est. from birth year) · ${era}`
-    : `Formed ${year} · ${era}`
-}
-
 export type PopularityTier = { label: string; detail: string }
 
 /** Human-readable standing within the genre family, for tooltips and the artist panel. */
