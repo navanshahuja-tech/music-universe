@@ -4,6 +4,9 @@ import { OrthographicView } from '@deck.gl/core'
 import { supabase } from './lib/supabase'
 import { useAuth } from './lib/useAuth'
 import { useFavourites } from './lib/useFavourites'
+import { useWikiBio } from './lib/useWikiBio'
+import { fallbackLine, firstSentences } from './lib/bio'
+import { track } from './lib/track'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -19,6 +22,7 @@ import {
   Ticket,
   Sparkles,
   Star,
+  Link as LinkIcon,
   LogIn,
   LogOut,
   X,
@@ -109,6 +113,9 @@ type BandMetadata = {
   popularity: number
   /** Most similar artists by full tag-vector similarity (computed by the pipeline). */
   similar_ids: string[]
+  wikidata_id: string | null
+  /** English Wikipedia article title (build_wiki_links.py); null when there is none. */
+  wiki_title: string | null
 }
 
 type HoveredBand = {
@@ -367,6 +374,11 @@ function FestivalSection({
 const WELCOME_SEEN_KEY = 'mu-welcome-seen'
 
 /** Storage can be unavailable (private mode, blocked cookies): then the intro just shows. */
+/** The artist id in a shared link (`?artist=<MusicBrainz id>`), if any. */
+function urlArtistId(): string | null {
+  return new URLSearchParams(window.location.search).get('artist')
+}
+
 function hasSeenWelcome(): boolean {
   try {
     return window.localStorage.getItem(WELCOME_SEEN_KEY) === '1'
@@ -412,6 +424,7 @@ function App() {
     if (favourites.ids.size === 1 && favourites.ids.has(bandId)) {
       setGenreFilter((current) => (current?.kind === 'favourites' ? null : current))
     }
+    if (!favourites.ids.has(bandId)) track('favourite_added', bandId)
     favourites.toggle(bandId)
   }
   const [festivals, setFestivals] = useState<Festival[]>([])
@@ -584,7 +597,8 @@ function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const closeAbout = useCallback(() => setAboutOpen(false), [])
   // First-visit intro: shown until dismissed once (remembered in localStorage).
-  const [welcomeOpen, setWelcomeOpen] = useState(() => !hasSeenWelcome())
+  // Shared artist links skip it for that visit, so the artist is visible straight away.
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !hasSeenWelcome() && !urlArtistId())
   const closeWelcome = useCallback(() => {
     setWelcomeOpen(false)
     markWelcomeSeen()
@@ -749,6 +763,7 @@ function App() {
     setSearchQuery(band.name)
     setSearchOpen(false)
     setHoveredBand(null)
+    track('panel_opened', band.id)
 
     const client = supabase
     if (!client) {
@@ -761,7 +776,7 @@ function App() {
       const { data, error } = await client
         .from('bands')
         .select(
-          'id, name, type, country, begin_year, end_year, ended, primary_genre, tags, x, y, popularity, similar_ids',
+          'id, name, type, country, begin_year, end_year, ended, primary_genre, tags, x, y, popularity, similar_ids, wikidata_id, wiki_title',
         )
         .eq('id', band.id)
         .single()
@@ -1534,6 +1549,127 @@ function App() {
     setDetailError('')
   }
 
+  // Deep links: `?artist=<MusicBrainz id>` (plus `&view=3d`) mirrors the selection, so
+  // a link opens the same artist and the back button steps through artists.
+  const urlRestoredRef = useRef(false)
+  /** Artist being opened from the URL; the URL isn't rewritten until it is selected. */
+  const pendingUrlArtistRef = useRef<string | null>(null)
+  const applyUrl = (fromHistory: boolean) => {
+    const params = new URLSearchParams(window.location.search)
+    const view = params.get('view') === '3d' ? '3d' : '2d'
+    if (view !== viewMode) switchView(view)
+    const id = params.get('artist')
+    const band = id ? bandsById.get(id) : undefined
+    if (band) {
+      if (band.id !== selectedBand?.id) {
+        pendingUrlArtistRef.current = band.id
+        flyToBand(band)
+      }
+      if (!fromHistory) track('deep_link_opened', band.id)
+    } else if (selectedBand) {
+      closeDetails()
+    }
+  }
+  const applyUrlRef = useRef(applyUrl)
+  useLayoutEffect(() => {
+    applyUrlRef.current = applyUrl
+  })
+  useEffect(() => {
+    if (urlRestoredRef.current || !bands.length || !stageSize.width) return
+    urlRestoredRef.current = true
+    applyUrlRef.current(false)
+  }, [bands.length, stageSize.width])
+  useEffect(() => {
+    const onPopState = () => applyUrlRef.current(true)
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+  const selectedId = selectedBand?.id ?? null
+  useEffect(() => {
+    if (!urlRestoredRef.current) return
+    const pending = pendingUrlArtistRef.current
+    if (pending) {
+      if (pending !== selectedId) return
+      pendingUrlArtistRef.current = null
+    }
+    const params = new URLSearchParams(window.location.search)
+    const current = params.get('artist')
+    if (selectedId) params.set('artist', selectedId)
+    else params.delete('artist')
+    if (viewMode === '3d') params.set('view', '3d')
+    else params.delete('view')
+    const search = params.toString()
+    const { pathname, hash } = window.location
+    const next = `${pathname}${search ? `?${search}` : ''}${hash}`
+    if (next === `${pathname}${window.location.search}${hash}`) return
+    // A new artist is a history step; view changes and dropped unknown ids are not.
+    const newStep = current !== selectedId && (selectedId !== null || bandsById.has(current ?? ''))
+    if (newStep) window.history.pushState(null, '', next)
+    else window.history.replaceState(null, '', next)
+  }, [bandsById, selectedId, viewMode])
+
+  const [shareNote, setShareNote] = useState<{ id: string; text: string } | null>(null)
+  const shareTimerRef = useRef(0)
+  useEffect(() => () => window.clearTimeout(shareTimerRef.current), [])
+  const showShareNote = (id: string, text: string) => {
+    window.clearTimeout(shareTimerRef.current)
+    setShareNote({ id, text })
+    shareTimerRef.current = window.setTimeout(() => setShareNote(null), 2200)
+  }
+  const shareArtist = async (band: MapPoint) => {
+    const url = `${window.location.origin}/?artist=${encodeURIComponent(band.id)}`
+    track('link_shared', band.id)
+    // Phones get the share sheet; desktops copy the link.
+    if (isMobile && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: `${band.name} on Music Universe`, url })
+      } catch {
+        // Closing the share sheet rejects; nothing to report.
+      }
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      showShareNote(band.id, 'Link copied')
+    } catch {
+      showShareNote(band.id, 'Couldn’t copy the link')
+    }
+  }
+
+  // Short bio: the linked Wikipedia article's first two sentences, or a line built
+  // from MusicBrainz data when there is no article (or it can't be loaded).
+  const bioMetadata =
+    selectedMetadata && selectedMetadata.id === selectedBand?.id ? selectedMetadata : null
+  const wiki = useWikiBio(bioMetadata ? bioMetadata.wiki_title ?? '' : undefined)
+  const bio = useMemo(() => {
+    if (!bioMetadata) return null
+    if (wiki.status === 'wiki') {
+      return {
+        source: 'wiki' as const,
+        text: firstSentences(wiki.bio.extract),
+        thumbnail: wiki.bio.thumbnail,
+        url: wiki.bio.url,
+      }
+    }
+    if (wiki.status !== 'none') return null
+    return {
+      source: 'fallback' as const,
+      text: fallbackLine(
+        bioMetadata,
+        similarFromTags.map((band) => band.name),
+      ),
+      thumbnail: null,
+      url: null,
+    }
+  }, [bioMetadata, similarFromTags, wiki])
+  const bioTrackedRef = useRef('')
+  useEffect(() => {
+    if (!selectedId) bioTrackedRef.current = ''
+    if (!bio || !selectedId || bioTrackedRef.current === selectedId) return
+    bioTrackedRef.current = selectedId
+    track('bio_shown', selectedId, { source: bio.source })
+  }, [bio, selectedId])
+
   // Filter UIs, rendered in the desktop dock and (embedded) in the mobile sheet.
   const genreItems = (
     <>
@@ -2218,6 +2354,19 @@ function App() {
                         />
                       </button>
                     )}
+                    <button
+                      className="share-link"
+                      aria-label={`Copy a link to ${selectedBand.name}`}
+                      title="Copy link to this artist"
+                      onClick={() => void shareArtist(selectedBand)}
+                    >
+                      <LinkIcon size={15} />
+                    </button>
+                    {shareNote?.id === selectedBand.id && (
+                      <span className="share-note" role="status">
+                        {shareNote.text}
+                      </span>
+                    )}
                   </div>
                   <span className="artist-genre">
                     <span
@@ -2231,8 +2380,42 @@ function App() {
                 </div>
               </div>
 
-              {detailLoading && (
-                <div className="no-results" role="status">Loading full metadata from Supabase…</div>
+              {(detailLoading || bioMetadata) && (
+                <div className="artist-bio" aria-busy={!bio}>
+                  {bio ? (
+                    <>
+                      <p className="artist-bio-text">
+                        {bio.thumbnail && (
+                          <img className="artist-bio-thumb" src={bio.thumbnail} alt="" loading="lazy" />
+                        )}
+                        {bio.text}
+                      </p>
+                      {bio.url && (
+                        <div className="artist-bio-source">
+                          <a href={bio.url} target="_blank" rel="noopener noreferrer">
+                            Read more on Wikipedia
+                            <ArrowUpRight size={11} />
+                          </a>
+                          <span>
+                            Text from Wikipedia,{' '}
+                            <a
+                              href="https://creativecommons.org/licenses/by-sa/4.0/"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              CC BY-SA
+                            </a>
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="artist-bio-skeleton" role="status" aria-label="Loading bio">
+                      <span />
+                      <span />
+                    </div>
+                  )}
+                </div>
               )}
               {detailError && (
                 <div className="no-results" role="alert">{detailError}</div>

@@ -2983,3 +2983,126 @@
 .account-privacy:hover {
   color: #a4f5d9;
 }
+
+/* Copy-link button and its note, beside the favourite star. */
+.artist-name-row {
+  position: relative;
+}
+
+.share-link {
+  display: grid;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  color: #9baab0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.share-link:hover,
+.share-link:focus-visible {
+  color: #a4f5d9;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.share-note {
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid rgba(164, 245, 217, 0.25);
+  border-radius: 999px;
+  color: #a4f5d9;
+  background: rgba(164, 245, 217, 0.08);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: share-note-in 160ms ease-out;
+}
+
+@keyframes share-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+/* Short bio (Wikipedia or a MusicBrainz-based line) under the artist's name. */
+.artist-bio {
+  margin: -4px 0 16px;
+}
+
+.artist-bio-text {
+  margin: 0;
+  color: #c3d0d6;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.artist-bio-text::after {
+  content: '';
+  display: block;
+  clear: both;
+}
+
+.artist-bio-thumb {
+  float: right;
+  width: 52px;
+  height: 52px;
+  margin: 3px 0 4px 12px;
+  border: 1px solid rgba(192, 215, 221, 0.12);
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.artist-bio-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 7px;
+  color: #74858b;
+  font-size: 10px;
+}
+
+.artist-bio-source a {
+  color: #8fa0a6;
+  text-decoration: none;
+}
+
+.artist-bio-source > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #a4f5d9;
+  font-weight: 600;
+}
+
+.artist-bio-source a:hover {
+  text-decoration: underline;
+}
+
+.artist-bio-skeleton {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.artist-bio-skeleton span {
+  height: 10px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04),
+    rgba(255, 255, 255, 0.1),
+    rgba(255, 255, 255, 0.04)
+  );
+  background-size: 200% 100%;
+  animation: preview-shimmer 1.4s linear infinite;
+}
+
+.artist-bio-skeleton span:last-child {
+  width: 68%;
+}

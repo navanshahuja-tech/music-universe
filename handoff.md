@@ -14,6 +14,20 @@ Rounds of work so far:
 3. **Auto-deploy** (PRs #2 and #5): every push to `main` that touches `web/` deploys to Cloudflare Pages.
 4. **Google sign-in and favourites** (PR #8), with a **privacy policy** page (PR #9).
 5. **Custom domain** `www.mymusicuniverse.com` (set up in the dashboards; documented in PR #10).
+6. **PRD Release 1** (this branch): Wikipedia bios in the artist panel, shareable `?artist=` links, and anonymous analytics. Built from the PRD "Live Concerts, Taste Centre and Artist Bios" (W1–W7, U1, U11).
+
+## Release 1 (Wikipedia bios, deep links, analytics)
+
+**What it adds:**
+- **Bio:** under the artist's name, the first two sentences of their English Wikipedia article, a thumbnail, "Read more on Wikipedia" and "Text from Wikipedia, CC BY-SA". A shimmer shows while it loads. Artists with no article, a disambiguation page or a failed fetch get a line built from MusicBrainz data ("Group from United Kingdom, active 1960–1970. Plays rock, alongside …"). Summaries are cached for the session.
+- **Links:** `?artist=<MusicBrainz id>` (and `&view=3d`) follows the selection; back/forward step through artists; links skip the welcome guide. A link button next to the star copies the link (desktop) or opens the share sheet (phones).
+- **Analytics:** anonymous rows in `public.events` (`panel_opened`, `bio_shown`, `deep_link_opened`, `link_shared`, `favourite_added`; insert-only, no user id). Page views from Cloudflare Web Analytics. The privacy page describes both and Wikipedia.
+
+**Data:** `build_wiki_links.py` reads Wikidata ids from the MusicBrainz dump on the Mac and asks Wikidata for English titles; `--upload` writes `bands.wikidata_id` / `bands.wiki_title`.
+
+**Rollout order matters:** the two migrations must be applied **before** the front end deploys, because the panel now selects `wiki_title` and the request fails without the column. Then run `build_wiki_links.py --upload`, merge, and turn on Web Analytics.
+
+**PRD vs site:** the PRD assumed no accounts and local-only favourites (U3); the site already has Google sign-in with favourites in Supabase, so U3 is done. Next PRD releases: 2 (live concerts), 3 (taste centre: should use starred favourites), 4.
 
 ## 2. Current state
 
@@ -66,7 +80,13 @@ Everything is merged and live. `main` includes PRs #1–#10. Nothing is waiting 
 | `web/src/mapLayers.ts` | `hoverLabel` option and the `hover-label` TextLayer |
 | `web/public/privacy.html` | Static privacy policy page |
 | `.github/workflows/deploy-pages.yml` | Builds and deploys to Cloudflare Pages on pushes to `main` that touch `web/**`. Public settings are in the top-level `env:`; the only secret is `CLOUDFLARE_API_TOKEN`. |
-| `README.md` | Setup for "Sign-in and favourites", "Custom domain" and "Auto-deploy to Cloudflare Pages" |
+| `README.md` | Setup for "Sign-in and favourites", "Wikipedia links", "Usage events", "Shareable artist links", "Custom domain" and "Auto-deploy to Cloudflare Pages" |
+| `build_wiki_links.py` | Dump → Wikidata → English Wikipedia titles; `--upload` writes them to `bands` |
+| `supabase/migrations/20261205000000_add_band_wiki.sql` | `wikidata_id`, `wiki_title` on `bands` |
+| `supabase/migrations/20261205010000_create_events.sql` | Insert-only `events` table |
+| `web/src/lib/bio.ts` | `firstSentences()` (two sentences, abbreviation-aware, 320-char cap) and `fallbackLine()` |
+| `web/src/lib/useWikiBio.ts` | Fetches and caches the Wikipedia REST summary |
+| `web/src/lib/track.ts` | Fire-and-forget event insert |
 
 ## 4. Changes made
 
