@@ -10,7 +10,7 @@ Music Universe is an interactive map of artists. Every dot is an artist, and art
 
 Rounds of work so far:
 1. **First-time visitors** (PR #1): a welcome guide and a cleaner brand.
-2. **Desktop hover feedback** (PR #3): hovering a dot shows its name and a ring.
+2. **Desktop hover feedback** (PR #3, simplified in PR #13): hovering a dot shows a ring and a small box with the artist's name, just above and right of the pointer.
 3. **Auto-deploy** (PRs #2 and #5): every push to `main` that touches `web/` deploys to Cloudflare Pages.
 4. **Google sign-in and favourites** (PR #8), with a **privacy policy** page (PR #9).
 5. **Custom domain** `www.mymusicuniverse.com` (set up in the dashboards; documented in PR #10).
@@ -75,11 +75,11 @@ Everything is merged and live. `main` includes PRs #1–#10. Nothing is waiting 
 | `web/src/lib/useAuth.ts` | Google sign-in and sign-out through Supabase Auth |
 | `web/src/lib/useFavourites.ts` | Loads, toggles and saves favourites; handles starring before sign-in |
 | `web/src/genres.ts` | `GenreFilter` has a `favourites` variant (an id set, like festivals) |
-| `web/src/App.tsx` | Welcome state, hover labels, star button, Favourites row, account control; `genreFilter` is derived from `rawGenreFilter` so the favourites filter always uses the current set |
+| `web/src/App.tsx` | Welcome state, hover box (`.map-tooltip`), star button, Favourites row, account control; `genreFilter` is derived from `rawGenreFilter` so the favourites filter always uses the current set |
 | `web/src/App.css` | Welcome, hover, `.fav-*`, `.account-*` and `.artist-name-row` styles |
 | `web/src/WelcomePanel.tsx` | First-visit "what this is / how to use it" modal |
 | `web/src/AboutPanel.tsx` | "Show the quick guide" and "Privacy policy" links |
-| `web/src/mapLayers.ts` | `hoverLabel` option and the `hover-label` TextLayer |
+| `web/src/mapLayers.ts` | deck.gl layers (dots, labels, hover ring, connections) |
 | `web/public/privacy.html` | Static privacy policy page |
 | `.github/workflows/deploy-pages.yml` | Builds and deploys to Cloudflare Pages on pushes to `main` that touch `web/**`. Public settings are in the top-level `env:`; the only secret is `CLOUDFLARE_API_TOKEN`. |
 | `README.md` | Setup for "Sign-in and favourites", "Wikipedia links", "Usage events", "Shareable artist links", "Custom domain" and "Auto-deploy to Cloudflare Pages" |
@@ -96,7 +96,8 @@ Everything is merged and live. `main` includes PRs #1–#10. Nothing is waiting 
 - **PR #2 and PR #5: auto-deploy.**
   - PR #2 added the workflow: Node 22, `npm ci`, `npm run build`, `wrangler pages deploy dist --branch=main`.
   - PR #5 hard-coded the public values in its `env:` block.
-- **PR #3: hover labels** (desktop, 2D and 3D). A ring and a name label appear on hover and disappear when the mouse leaves. Only a click selects the artist.
+- **PR #3: hover feedback** (desktop, 2D and 3D). A ring and a name appear on hover and disappear when the mouse leaves. Only a click selects the artist. PR #13 dropped the on-map name label in favour of the hover box alone, moved closer to the pointer and shown even while an artist is selected.
+- **PR #13: brand.** The site is now called "My Music Universe" (top bar, tab title, welcome guide, privacy page).
 - **PR #7: corner hints.** "Drag to explore · Scroll to zoom" no longer overlaps "BUILT FROM LISTENING PATTERNS".
 - **PR #8: Google sign-in and favourites.** Everything described in section 2; the star sits to the right of the artist's name.
 - **PR #9: privacy policy page**, plus the links to it.

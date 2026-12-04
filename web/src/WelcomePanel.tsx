@@ -69,7 +69,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
         <div className="about-header">
           <div>
             <span className="about-kicker">WELCOME</span>
-            <h2 id="welcome-title">Music Universe</h2>
+            <h2 id="welcome-title">My Music Universe</h2>
           </div>
           <button className="panel-close" aria-label="Close" onClick={onClose}>
             <X size={17} />
