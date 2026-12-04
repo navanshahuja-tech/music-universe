@@ -221,6 +221,8 @@ def main() -> None:
         qids = read_qids_from_csv(args.output)
     else:
         qids = read_qids_from_dump(args.dump, set(mapped_ids))
+        # Save the ids now, so an interrupted title lookup can resume with --skip-dump.
+        write_csv(args.output, [(artist_id, qids.get(artist_id, ""), "") for artist_id in mapped_ids])
 
     titles = fetch_titles(list(qids.values()))
     rows = [
