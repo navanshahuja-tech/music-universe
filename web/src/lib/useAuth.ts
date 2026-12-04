@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
+import { supabase } from './supabase'
+
+export type Auth = {
+  /** False when Supabase isn't configured: sign-in and favourites are hidden. */
+  available: boolean
+  user: User | null
+  /** True until the stored session (or the OAuth redirect) has been read. */
+  loading: boolean
+  signIn: () => Promise<void>
+  signOut: () => Promise<void>
+}
+
+/** Google sign-in through Supabase Auth. The first sign-in creates the account. */
+export function useAuth(): Auth {
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(Boolean(supabase))
+
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (active) setUser(data.session?.user ?? null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+      setLoading(false)
+    })
+    return () => {
+      active = false
+      data.subscription.unsubscribe()
+    }
+  }, [])
+
+  const signIn = useCallback(async () => {
+    if (!supabase) return
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + window.location.pathname },
+    })
+  }, [])
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return
+    await supabase.auth.signOut()
+  }, [])
+
+  return { available: Boolean(supabase), user, loading, signIn, signOut }
+}

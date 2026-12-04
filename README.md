@@ -24,6 +24,7 @@ data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_point
 | `upload_to_supabase.py` | Bulk `COPY` + upsert of `output/bands_metadata.csv` |
 | `supabase/migrations/20261129000000_create_bands.sql` | Table, trigram indexes, RLS read policy, `search_bands` RPC |
 | `supabase/migrations/20261129010000_add_band_similar.sql` | `similar_ids` column (similar artists) |
+| `supabase/migrations/20261204000000_create_favourites.sql` | `favourites` table: each signed-in user's starred artists (RLS: own rows only) |
 | `data/artist.tar.xz` | MusicBrainz JSON artist dump (ignored by git) |
 | `output/` | Generated files (ignored by git) |
 | `web/` | Vite + React + TypeScript + deck.gl frontend |
@@ -169,7 +170,7 @@ Queen, Björk, Radiohead, …, and SB19 ranks #317 instead of #1.
 
 ## 2. Load Supabase
 
-Apply both migrations in order (Supabase SQL editor, or `supabase db push`), then:
+Apply the migrations in order (Supabase SQL editor, or `supabase db push`), then:
 
 ```bash
 .venv/bin/python upload_to_supabase.py            # reads output/bands_metadata.csv
@@ -184,6 +185,30 @@ sync an empty CSV.
 Security: `anon` and `authenticated` get `SELECT` on `bands` plus `EXECUTE` on
 `search_bands` and nothing else. RLS is enabled. Only the publishable/anon key ever
 reaches the browser.
+
+### Sign-in and favourites
+
+Visitors can sign in with Google (Supabase Auth) and star artists in the artist panel.
+Starring while signed out starts sign-in; the star is saved when they come back
+(`localStorage['mu-pending-favourite']`). Signed-in users with favourites get a
+**Favourites** row under "All sounds" in the genre list that filters the map to them.
+Code: `web/src/lib/useAuth.ts`, `web/src/lib/useFavourites.ts`.
+
+`favourites` is readable and writable only by its owner (`user_id = auth.uid()`);
+`anon` has no access. One-off setup:
+
+1. **Google Cloud Console** → APIs & Services → Credentials → *Create OAuth client ID*
+   (Web application). Authorised redirect URI:
+   `https://bgampwegdzazptfejnle.supabase.co/auth/v1/callback`.
+2. **Supabase** → Authentication → Sign In / Providers → **Google**: enable it and paste
+   the client ID and secret.
+3. **Supabase** → Authentication → URL Configuration: Site URL
+   `https://music-universe.pages.dev`; redirect URLs
+   `https://music-universe.pages.dev/**`, `https://*.music-universe.pages.dev/**`,
+   `http://localhost:5173/**`, `http://localhost:4173/**`.
+4. Apply `20261204000000_create_favourites.sql`.
+
+No GitHub secrets are needed: the Google secret lives in Supabase.
 
 ## 3. Frontend
 

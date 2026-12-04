@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import DeckGL from '@deck.gl/react'
 import { OrthographicView } from '@deck.gl/core'
 import { supabase } from './lib/supabase'
+import { useAuth } from './lib/useAuth'
+import { useFavourites } from './lib/useFavourites'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -16,6 +18,9 @@ import {
   SlidersHorizontal,
   Ticket,
   Sparkles,
+  Star,
+  LogIn,
+  LogOut,
   X,
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
@@ -392,7 +397,23 @@ function App() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
   const [hoveredBand, setHoveredBand] = useState<HoveredBand | null>(null)
-  const [genreFilter, setGenreFilter] = useState<GenreFilter>(null)
+  const [rawGenreFilter, setGenreFilter] = useState<GenreFilter>(null)
+  const auth = useAuth()
+  const favourites = useFavourites(auth.user, auth.loading, auth.signIn)
+  const [accountOpen, setAccountOpen] = useState(false)
+  // The Favourites filter always uses the current set, so unstarring updates the map.
+  // With no favourites (signed out, or none left) it falls back to all sounds.
+  const genreFilter = useMemo<GenreFilter>(() => {
+    if (rawGenreFilter?.kind !== 'favourites') return rawGenreFilter
+    return favourites.ids.size ? { ...rawGenreFilter, ids: favourites.ids } : null
+  }, [favourites.ids, rawGenreFilter])
+  const toggleFavourite = (bandId: string) => {
+    // Removing the last favourite also leaves the Favourites filter.
+    if (favourites.ids.size === 1 && favourites.ids.has(bandId)) {
+      setGenreFilter((current) => (current?.kind === 'favourites' ? null : current))
+    }
+    favourites.toggle(bandId)
+  }
   const [festivals, setFestivals] = useState<Festival[]>([])
   const [festivalError, setFestivalError] = useState('')
   // Collapsed by default so the panel doesn't cover the map until it's wanted.
@@ -1524,6 +1545,23 @@ function App() {
       <span className="legend-name">All sounds</span>
       <span className="legend-count">{bands.length.toLocaleString()}</span>
     </button>
+    {auth.user && favourites.ids.size > 0 && (
+      <button
+        className={`legend-item favourites-item ${genreFilter?.kind === 'favourites' ? 'active' : ''}`}
+        aria-pressed={genreFilter?.kind === 'favourites'}
+        onClick={() =>
+          setGenreFilter((current) =>
+            current?.kind === 'favourites'
+              ? null
+              : { kind: 'favourites', value: 'favourites', ids: favourites.ids },
+          )
+        }
+      >
+        <Star size={10} className="legend-swatch favourites-swatch" fill="currentColor" />
+        <span className="legend-name">Favourites</span>
+        <span className="legend-count">{favourites.ids.size.toLocaleString()}</span>
+      </button>
+    )}
     {familyStats.map(({ family, count, genres }) => (
       <LegendFamily
         key={family.id}
@@ -1650,6 +1688,54 @@ function App() {
           <span className="meta-number">{bands.length ? bands.length.toLocaleString() : '—'}</span>
           <span className="meta-label">artists mapped</span>
           <span className="topbar-meta-divider" />
+          {auth.available && !auth.loading && !auth.user && (
+            <button
+              className="about-button account-button"
+              onClick={() => void auth.signIn()}
+              aria-label="Sign in with Google"
+              title="Sign in with Google to save favourite artists"
+            >
+              <LogIn size={13} />
+              <span className="topbar-label">Sign in</span>
+            </button>
+          )}
+          {auth.user && (
+            <div className="account-menu-wrap">
+              <button
+                className="account-avatar"
+                onClick={() => setAccountOpen((open) => !open)}
+                aria-label="Account"
+                aria-expanded={accountOpen}
+                title={auth.user.email ?? 'Account'}
+              >
+                {typeof auth.user.user_metadata?.avatar_url === 'string' ? (
+                  <img src={auth.user.user_metadata.avatar_url} alt="" referrerPolicy="no-referrer" />
+                ) : (
+                  <span>{(auth.user.email ?? '?').charAt(0).toUpperCase()}</span>
+                )}
+              </button>
+              {accountOpen && (
+                <div className="account-menu" role="menu">
+                  <div className="account-email">{auth.user.email}</div>
+                  <div className="account-count">
+                    {favourites.ids.size} favourite{favourites.ids.size === 1 ? '' : 's'}
+                  </div>
+                  <button
+                    role="menuitem"
+                    className="account-signout"
+                    onClick={() => {
+                      setAccountOpen(false)
+                      setGenreFilter((current) => (current?.kind === 'favourites' ? null : current))
+                      void auth.signOut()
+                    }}
+                  >
+                    <LogOut size={13} />
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <button
             className="about-button"
             onClick={() => setAboutOpen(true)}
@@ -2078,6 +2164,11 @@ function App() {
                   <span className="panel-live-dot" />
                   ARTIST SIGNAL
                 </span>
+                {favourites.error && (
+                  <span className="fav-error" role="status">
+                    {favourites.error}
+                  </span>
+                )}
                 <button
                   className="panel-close"
                   aria-label="Close artist details"
@@ -2098,7 +2189,33 @@ function App() {
                 </div>
                 <div className="artist-copy">
                   <span className="artist-kicker">CURRENTLY TUNED TO</span>
-                  <h2>{selectedBand.name}</h2>
+                  <div className="artist-name-row">
+                    <h2>{selectedBand.name}</h2>
+                    {auth.available && (
+                      <button
+                        className={`fav-star ${favourites.ids.has(selectedBand.id) ? 'active' : ''}`}
+                        aria-pressed={favourites.ids.has(selectedBand.id)}
+                        aria-label={
+                          favourites.ids.has(selectedBand.id)
+                            ? 'Remove from favourites'
+                            : 'Add to favourites'
+                        }
+                        title={
+                          auth.user
+                            ? favourites.ids.has(selectedBand.id)
+                              ? 'Remove from favourites'
+                              : 'Add to favourites'
+                            : 'Sign in to save favourites'
+                        }
+                        onClick={() => toggleFavourite(selectedBand.id)}
+                      >
+                        <Star
+                          size={16}
+                          fill={favourites.ids.has(selectedBand.id) ? 'currentColor' : 'none'}
+                        />
+                      </button>
+                    )}
+                  </div>
                   <span className="artist-genre">
                     <span
                       className="genre-dot"
