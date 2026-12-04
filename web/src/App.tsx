@@ -42,7 +42,6 @@ import { useDeckRecovery } from './lib/useDeckRecovery'
 import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
 import {
   ERAS,
-  eraDescription,
   eraIndex,
   FAME_TIERS,
   fameTierIndex,
@@ -2393,29 +2392,6 @@ function App() {
 
               {selectedMetadata && (
                 <>
-              <div className="detail-section">
-                <div className="section-title">
-                  <span>ARTIST DETAILS</span>
-                  <span>{selectedMetadata.type || 'UNKNOWN TYPE'}</span>
-                </div>
-                <div className="listener-caption">
-                  <span>
-                    {selectedMetadata.country
-                      ? `${countryFlag(selectedMetadata.country)} ${countryName(selectedMetadata.country)}`.trim()
-                      : 'Country unknown'}
-                    {selectedBand.d ? ' · ended' : ' · active'}
-                  </span>
-                  <span>
-                    {[selectedMetadata.begin_year, selectedMetadata.end_year]
-                      .filter((year): year is number => year !== null)
-                      .join(' – ') || 'Years unknown'}
-                  </span>
-                </div>
-                <div className="stage-era-line">
-                  {eraDescription(selectedBand.b, Boolean(selectedBand.e))}
-                </div>
-              </div>
-
               <div className="detail-section">
                 <div className="section-title">
                   <span>MUSIC DNA</span>

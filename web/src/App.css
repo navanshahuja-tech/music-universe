@@ -764,7 +764,7 @@
 }
 
 .artist-genre {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 7px;
   color: #a8b7b9;
@@ -783,7 +783,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
+  margin-top: 3px;
   color: #8d9ca2;
   font-size: 10px;
 }
@@ -797,20 +797,11 @@
 }
 
 
-.listener-caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 
 
 
 
 
-.listener-caption {
-  color: #7f8e93;
-  font-size: 9px;
-}
 
 
 
@@ -2120,11 +2111,6 @@
   background: rgba(164, 245, 217, 0.1);
 }
 
-.stage-era-line {
-  margin-top: 6px;
-  color: #8fa0a8;
-  font-size: 11px;
-}
 
 .stage-panel .stage-active-chip {
   max-width: 92px;
@@ -2651,7 +2637,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 5px 0 8px;
+  margin: 2px 0 1px;
 }
 
 .artist-name-row h2 {
