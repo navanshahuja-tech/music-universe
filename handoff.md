@@ -19,6 +19,8 @@ Rounds of work so far:
 8. **Layout clean-up** (PR #15): search moved into the top bar; the map heading and stats box removed; the filter panels stacked on the left as an accordion with a separate "Clear all filters" button.
 9. **Simpler artist panel** (PRs #16 and #17): the name, then the genre, then a line with the flag, the country and the formed/born year, then the Wikipedia bio. The "Artist signal" label, the CC BY-SA line, the Popularity Signal box and the Artist details section were removed.
 10. **PRD Release 2: Live on stage** (PR #19): an Overview | Live tab in the artist panel with recent concerts and most-played songs from setlist.fm.
+11. **Artist panel polish** (PRs #21–#23): the tabs sit above the Wikipedia text, Live song names link to Apple Music, and the panel header is frozen with only the tab content scrolling. This also fixed a sideways-scroll bug (Opeth).
+12. **Fame height switch hidden** (PR #24): the 3D globe's "Fame height" button is hidden but kept in code.
 
 ## Release 1 (Wikipedia bios, deep links, analytics)
 
@@ -56,7 +58,7 @@ Rounds of work so far:
 
 ## 2. Current state
 
-Everything is merged and live. `main` includes PRs #1–#19 (PR #18 was a handoff update). Nothing is waiting for review.
+Everything is merged and live. `main` includes PRs #1–#24 (PRs #18 and #20 were handoff updates). Nothing is waiting for review.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -101,7 +103,14 @@ Everything is merged and live. `main` includes PRs #1–#19 (PR #18 was a handof
 | `web/src/lib/useAuth.ts` | Google sign-in and sign-out through Supabase Auth |
 | `web/src/lib/useFavourites.ts` | Loads, toggles and saves favourites; handles starring before sign-in |
 | `web/src/genres.ts` | `GenreFilter` has a `favourites` variant (an id set, like festivals) |
-| `web/src/App.tsx` | Welcome state, hover box (`.map-tooltip`), star button, Favourites row, account control; `genreFilter` is derived from `rawGenreFilter` so the favourites filter always uses the current set. `searchPanel` is rendered in the top bar on desktop (`.topbar-search`) and under the bar on phones. The desktop filters live in `.filter-dock`; `togglePanel()` keeps only one open. The artist panel's `.artist-origin` line uses the map point's `c`, `t`, `b`, `e` and the loaded `begin_year` for solo artists |
+| `web/src/App.tsx` | Welcome state, hover box (`.map-tooltip`), star button, Favourites row, account control; `genreFilter` is derived from `rawGenreFilter` so the favourites filter always uses the current set. `searchPanel` is rendered in the top bar on desktop (`.topbar-search`) and under the bar on phones. The desktop filters live in `.filter-dock`; `togglePanel()` keeps only one open. The artist panel's `.artist-origin` line uses the map point's `c`, `t`, `b`, `e` and the loaded `begin_year` for solo artists.
+- Artist panel layout, top to bottom:
+  - `.panel-topline`: the close button, positioned absolutely in the top-right corner;
+  - `.detail-header`: artist, genre, origin line and the Overview \| Live tabs, which don't scroll;
+  - `.detail-scroll`: the tab content, the only part that scrolls (reset to the top on a new artist or tab);
+  - the music bar, pinned at the bottom.
+- Overview contains the Wikipedia bio, Music DNA, previews and similar artists.
+- `SHOW_FAME_HEIGHT_TOGGLE` (false) hides the 3D Fame height switch. |
 | `web/src/App.css` | Welcome, hover, `.fav-*`, `.account-*` and `.artist-name-row` styles |
 | `web/src/WelcomePanel.tsx` | First-visit "what this is / how to use it" modal |
 | `web/src/AboutPanel.tsx` | "Show the quick guide" and "Privacy policy" links |
@@ -141,6 +150,18 @@ Everything is merged and live. `main` includes PRs #1–#19 (PR #18 was a handof
   - Added the origin line under the genre: `🇬🇧 United Kingdom · Formed 1960`. Groups show `Formed` with the map year if it isn't estimated; solo artists show `Born` with `begin_year` from Supabase, because their map year is an estimate. Unknown parts are omitted.
 - **PR #18:** handoff update.
 - **PR #19: PRD Release 2, Live on stage** (see the Release 2 section). `npm run build` now also type-checks `web/functions/` (`tsc -p functions`).
+- **PR #20:** handoff update.
+- **PR #21: tabs above the bio, and a sideways-scroll fix.**
+  - Overview \| Live moved directly under the artist header. The Wikipedia bio is now part of Overview, and Live replaces everything under the tabs.
+  - Bug: on Opeth's Live tab, long tour names stretched the concert rows about 200 px past the panel (grid items default to `min-width: auto`). The lists now use `grid-template-columns: minmax(0, 1fr)`, and the panel has `overflow-x: hidden`.
+- **PR #22: Apple Music links.** Each most-played song name in Live links to Apple Music in a new tab (pointer cursor only, no icon).
+  - It opens an Apple Music search for "artist + song" until the song's ▶ preview has been matched; after that it opens the exact track page.
+  - Searching up front would cost 10 iTunes calls per tab.
+- **PR #23: panel layout.**
+  - The close button moved into the corner, so the header starts at the top (about 40 px gained).
+  - The header and tabs are frozen; only `.detail-scroll` scrolls, and the music bar is pinned.
+  - Phone peek still shows the artist and music bar; the tabs and content are hidden until the sheet is expanded.
+- **PR #24:** the 3D "Fame height" top-bar switch is hidden behind `SHOW_FAME_HEIGHT_TOGGLE = false` in `App.tsx`. Fame height stays on (its default); set the flag to true to bring the switch back.
 - **PR #17:** removed the Artist details section and the now-unused `eraDescription()`; tighter spacing between name, genre and origin line.
 - **Done in the dashboards** (through a Playwright MCP bridge to Chrome on the owner's Mac):
   - Supabase URL settings and the Google provider;
