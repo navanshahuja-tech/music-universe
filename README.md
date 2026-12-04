@@ -229,12 +229,13 @@ Fill or refresh the titles after applying `20261205000000_add_band_wiki.sql`; re
 monthly to pick up new articles and renames:
 
 ```bash
-.venv/bin/python build_wiki_links.py --upload    # dump pass + ~1,000 Wikidata requests
-.venv/bin/python build_wiki_links.py --skip-dump --upload   # reuse output/wiki_links.csv Q-ids
+.venv/bin/python build_wiki_links.py --upload    # ~3 min dump pass, then ~25 min of Wikidata requests
+.venv/bin/python build_wiki_links.py --skip-dump --no-wdqs --upload   # resume from the ids in output/wiki_links.csv
 ```
 
 It reads each mapped artist's Wikidata id from the dump's `wikidata` URL relation,
-looks up English titles with `wbgetentities` (50 ids per request, about one request a
+fills gaps from the Wikidata Query Service by MusicBrainz artist id (P434, 200 per
+query; skip with `--no-wdqs`), looks up English titles with `wbgetentities` (50 ids per request, about one request a
 second, User-Agent `MusicUniverse/1.0 (https://www.mymusicuniverse.com)`), writes
 `output/wiki_links.csv` and prints coverage for all artists and the top 10,000.
 

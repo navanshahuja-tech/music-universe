@@ -2,7 +2,9 @@
 
 1. Reads the ids of the mapped artists from web/public/map_points.json.
 2. Streams the MusicBrainz artist dump once and keeps each mapped artist's
-   Wikidata Q-id (the dump's ``wikidata`` URL relation).
+   Wikidata Q-id (the dump's ``wikidata`` URL relation). Among the 20,000 most
+   popular, artists the dump has no link for are looked up on the Wikidata Query
+   Service by their MusicBrainz artist id (property P434), 200 per query.
 3. Looks up the English Wikipedia title for those Q-ids with Wikidata's
    ``wbgetentities`` API, 50 ids per request, about one request a second.
 4. Writes output/wiki_links.csv (id, wikidata_id, wiki_title).
@@ -31,6 +33,9 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = "MusicUniverse/1.0 (https://www.mymusicuniverse.com)"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
+WDQS_API = "https://query.wikidata.org/sparql"
+WDQS_BATCH_SIZE = 200
+WDQS_TOP_N = 20_000
 BATCH_SIZE = 50
 REQUEST_INTERVAL = 1.0
 TOP_N = 10_000
@@ -45,6 +50,11 @@ def parse_args() -> argparse.Namespace:
         "--skip-dump",
         action="store_true",
         help="Reuse the Q-ids already in --output instead of reading the dump again",
+    )
+    parser.add_argument(
+        "--no-wdqs",
+        action="store_true",
+        help="Don't look up artists the dump has no Wikidata link for",
     )
     parser.add_argument("--upload", action="store_true", help="Write the links into public.bands")
     return parser.parse_args()
@@ -109,9 +119,14 @@ def read_qids_from_csv(output_path: Path) -> dict[str, str]:
         return {row["id"]: row["wikidata_id"] for row in csv.DictReader(handle) if row["wikidata_id"]}
 
 
-def fetch_json(params: dict[str, str]) -> dict:
-    url = f"{WIKIDATA_API}?{urllib.parse.urlencode(params)}"
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+def fetch_json(params: dict[str, str], endpoint: str = WIKIDATA_API, post: bool = False) -> dict:
+    encoded = urllib.parse.urlencode(params)
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    if post:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        request = urllib.request.Request(endpoint, data=encoded.encode(), headers=headers)
+    else:
+        request = urllib.request.Request(f"{endpoint}?{encoded}", headers=headers)
     delay = 5.0
     for attempt in range(6):
         try:
@@ -130,6 +145,30 @@ def fetch_json(params: dict[str, str]) -> dict:
         time.sleep(wait)
         delay *= 2
     raise RuntimeError("unreachable")
+
+
+def fetch_qids_by_mbid(artist_ids: list[str]) -> dict[str, str]:
+    """Map MusicBrainz artist id -> Q-id via Wikidata's P434 (MusicBrainz artist ID)."""
+    qids: dict[str, str] = {}
+    batches = range(0, len(artist_ids), WDQS_BATCH_SIZE)
+    for number, start in enumerate(batches, 1):
+        batch = artist_ids[start : start + WDQS_BATCH_SIZE]
+        started = time.monotonic()
+        values = " ".join(f'"{artist_id}"' for artist_id in batch if artist_id.replace("-", "").isalnum())
+        query = f"SELECT ?mbid ?item WHERE {{ VALUES ?mbid {{ {values} }} ?item wdt:P434 ?mbid . }}"
+        data = fetch_json({"query": query, "format": "json"}, endpoint=WDQS_API, post=True)
+        for binding in data.get("results", {}).get("bindings", []):
+            qid = binding["item"]["value"].rsplit("/", 1)[-1]
+            # One artist can (rarely) be on several items; keep the oldest (lowest) Q-id.
+            current = qids.get(binding["mbid"]["value"])
+            if current is None or int(qid[1:]) < int(current[1:]):
+                qids[binding["mbid"]["value"]] = qid
+        if number % 25 == 0 or number == len(batches):
+            logger.info("Query service: %d/%d batches, %d more Wikidata ids", number, len(batches), len(qids))
+        elapsed = time.monotonic() - started
+        if elapsed < REQUEST_INTERVAL:
+            time.sleep(REQUEST_INTERVAL - elapsed)
+    return qids
 
 
 def fetch_titles(qids: list[str]) -> dict[str, str]:
@@ -221,8 +260,13 @@ def main() -> None:
         qids = read_qids_from_csv(args.output)
     else:
         qids = read_qids_from_dump(args.dump, set(mapped_ids))
-        # Save the ids now, so an interrupted title lookup can resume with --skip-dump.
-        write_csv(args.output, [(artist_id, qids.get(artist_id, ""), "") for artist_id in mapped_ids])
+    if not args.no_wdqs:
+        # The query service is slow (~5 s a query) and finds few links further down.
+        missing = [artist_id for artist_id in mapped_ids[:WDQS_TOP_N] if artist_id not in qids]
+        logger.info("Looking up %d artists without a dump link on the query service", len(missing))
+        qids.update(fetch_qids_by_mbid(missing))
+    # Save the ids now, so an interrupted title lookup can resume with --skip-dump --no-wdqs.
+    write_csv(args.output, [(artist_id, qids.get(artist_id, ""), "") for artist_id in mapped_ids])
 
     titles = fetch_titles(list(qids.values()))
     rows = [
