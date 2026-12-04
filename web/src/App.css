@@ -626,8 +626,7 @@
   display: flex;
   width: min(365px, calc(100vw - 36px));
   flex-direction: column;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 20px 20px 16px;
   border: 1px solid rgba(196, 217, 225, 0.15);
   border-radius: 10px;
@@ -653,7 +652,12 @@
 }
 
 .panel-topline {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  right: 12px;
   display: flex;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
   color: #91a1a7;
@@ -677,7 +681,9 @@
   display: flex;
   align-items: center;
   gap: 15px;
-  margin: 18px 0 19px;
+  /* Clear of the close button, which sits in the top-right corner. */
+  margin: 0 0 16px;
+  padding-right: 28px;
 }
 
 .artist-art {
@@ -3280,4 +3286,45 @@ a.live-show:hover {
 
 .live-song-link:hover {
   color: #ffffff;
+}
+
+/* Artist panel: the header (artist + Overview | Live) stays put; only the tab content
+   scrolls, with the music bar pinned under it. */
+.detail-header {
+  flex: none;
+}
+
+.detail-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overscroll-behavior: contain;
+  scrollbar-color: #34424b transparent;
+  scrollbar-width: thin;
+}
+
+.detail-panel .music-bar {
+  position: relative;
+  bottom: auto;
+  flex: none;
+}
+
+@media (max-width: 767px) {
+  .detail-scroll {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+
+  .detail-panel .panel-topline {
+    top: 28px;
+  }
+
+  /* Peek shows only the artist and the music bar; tabs and content appear when expanded. */
+  .detail-panel.is-peek .panel-tabs,
+  .detail-panel.is-peek .detail-scroll {
+    display: none;
+  }
 }

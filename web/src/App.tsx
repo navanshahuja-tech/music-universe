@@ -1574,6 +1574,11 @@ function App() {
   })
   const panelTab = panelTabState.id === selectedId ? panelTabState.tab : 'overview'
   const live = useLiveData(selectedId, panelTab === 'live')
+  // Only the part under the tabs scrolls; start it at the top for each artist and tab.
+  const detailScrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    detailScrollRef.current?.scrollTo({ top: 0 })
+  }, [selectedId, panelTab])
   const liveTotal =
     live.state.status === 'loaded'
       ? live.state.data.status === 'ok'
@@ -2284,6 +2289,7 @@ function App() {
                   <X size={17} />
                 </button>
               </div>
+              <div className="detail-header">
               <div className="artist-identity">
                 <div className="artist-art">
                   <span className="art-ring art-ring-one" />
@@ -2398,6 +2404,9 @@ function App() {
                 </button>
               </div>
 
+              </div>
+
+              <div className="detail-scroll" ref={detailScrollRef}>
               {panelTab === 'live' ? (
                 <LivePanel
                   key={selectedBand.id}
@@ -2518,6 +2527,7 @@ function App() {
                 <span>
                   {selectedBand.x.toFixed(1)} <i>/</i> {selectedBand.y.toFixed(1)}
                 </span>
+              </div>
               </div>
               <MusicControlBar player={player} bandName={selectedBand.name} />
             </>
