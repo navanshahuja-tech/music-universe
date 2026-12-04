@@ -54,6 +54,7 @@ export function rgb(color: RGB): string {
 export type GenreFilter =
   | { kind: 'family' | 'genre'; value: string }
   | { kind: 'festival'; value: string; ids: ReadonlySet<string> }
+  | { kind: 'favourites'; value: 'favourites'; ids: ReadonlySet<string> }
   | null
 
 export function matchesFilter(
@@ -61,7 +62,7 @@ export function matchesFilter(
   filter: GenreFilter,
 ): boolean {
   if (!filter) return true
-  if (filter.kind === 'festival') return filter.ids.has(band.id)
+  if (filter.kind === 'festival' || filter.kind === 'favourites') return filter.ids.has(band.id)
   return filter.kind === 'family' ? (band.f ?? 'other') === filter.value : band.g === filter.value
 }
 

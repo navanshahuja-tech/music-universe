@@ -6,12 +6,22 @@ _Last updated: 2026-12-04_
 
 Music Universe is an interactive map of artists. Every dot is an artist, and artists with a similar sound sit close together. The front end lives in `web/` (React 19, Vite 8, TypeScript, deck.gl 9, Tailwind, lucide-react) and is hosted on **Cloudflare Pages** (project `music-universe`, live at https://music-universe.pages.dev).
 
-This round of work had three goals:
+Earlier rounds of work had three goals:
 - **Help first-time visitors.** Feedback said users didn't understand what the tool is for or how to use it.
 - **Add hover feedback on desktop.** Hovering an unlabelled dot shows its name and a ring.
 - **Auto-deploy.** Every push to `main` should go live on Cloudflare Pages.
 
+**Current round: Google sign-in and favourites** (branch `claude/eloquent-bell-ug4gzz`, not merged yet).
+- Sign in with Google (Supabase Auth). The first sign-in creates the account; there is no separate register form.
+- A star in the artist panel's top line adds or removes a favourite. Signed out, it saves the artist in `localStorage['mu-pending-favourite']` and starts Google sign-in; the favourite is saved on return.
+- Favourites are stored in `public.favourites (user_id, band_id)`, where each user can only read, add and remove their own rows.
+- Signed in with ≥1 favourite, a "★ Favourites" row appears under "All sounds" in the genre list (and the mobile Genres tab) and filters the map to those artists.
+- The top bar shows "Sign in" when signed out, or the user's avatar with an email / count / "Sign out" menu when signed in.
+
 ## 2. Current state
+
+- **Favourites need one-off setup before they work live** (see README "Sign-in and favourites"): a Google OAuth client, the Google provider and redirect URLs in Supabase, and the new migration. Until then, clicking "Sign in" or the star lands on a Supabase error page. **Do the setup before merging.**
+- The favourites feature was tested with Supabase mocked in Playwright (sign-in redirect, pending star saved after return, filter, unstar, sign-out, mobile). It has not been tested against the real Supabase project or real Google sign-in yet.
 
 - `main` includes PRs #1–#7. PRs #1, #2 and #3 are the work described below; #4 and #6 updated this file; #5 fixed the deploy; #7 fixed the overlapping bottom-right map hints and updated this file.
 - **Auto-deploy works.** PR #5 hard-coded the public values (Cloudflare account ID, Pages project `music-universe`, Supabase URL, Supabase publishable key) in the workflow's top-level `env:` block, and the `CLOUDFLARE_API_TOKEN` secret is set in GitHub. Run 47334230263 on `706def8` (2026-12-04) passed every step and deployed to production (preview `https://7f15face.music-universe.pages.dev`).
@@ -22,8 +32,12 @@ This round of work had three goals:
 
 | File | Role |
 |---|---|
+| `supabase/migrations/20261204000000_create_favourites.sql` | `favourites` table, RLS: own rows only (new) |
+| `web/src/lib/useAuth.ts` | Google sign-in / sign-out via Supabase Auth (new) |
+| `web/src/lib/useFavourites.ts` | Loads, toggles and saves favourites; handles the star-before-sign-in case (new) |
+| `web/src/genres.ts` | `GenreFilter` has a `favourites` variant |
 | `web/src/WelcomePanel.tsx` | First-visit "what this is / how to use it" modal (new) |
-| `web/src/App.tsx` | Welcome state (`mu-welcome-seen` in localStorage), top-bar brand, hover-label wiring |
+| `web/src/App.tsx` | Welcome state (`mu-welcome-seen` in localStorage), top-bar brand, hover-label wiring; star button, Favourites row, account control |
 | `web/src/mapLayers.ts` | `hoverLabel` option and the `hover-label` TextLayer |
 | `web/src/AboutPanel.tsx` | "Show the quick guide" link (`onShowGuide`) |
 | `web/src/App.css` | `.welcome-*` and `.about-guide` styles; `.brand-caption` removed; `.map-instructions` moved to `bottom: 56px` |
@@ -62,6 +76,13 @@ This round of work had three goals:
 | Checking the live site from the cloud session | The proxy blocks `*.pages.dev` | Checked a local build of the same code instead |
 
 ## 6. Next steps
+
+**Favourites (current round):**
+- a. Do the one-off setup in README "Sign-in and favourites" (Google OAuth client, Supabase Google provider and redirect URLs, apply the migration).
+- b. Merge the favourites PR.
+- c. On the live site: sign in, star a few artists, sign out, sign back in, and check the Favourites row and filter come back.
+
+**Earlier rounds:**
 
 1. ~~Make the deploy work.~~ Done (PR #5 and the secret).
 2. ~~Re-run the workflow.~~ Done: it ran automatically on merge.
