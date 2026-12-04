@@ -94,13 +94,6 @@
 }
 
 
-.panel-live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 99px;
-  background: #8cebc8;
-  box-shadow: 0 0 10px rgba(140, 235, 200, 0.7);
-}
 
 
 
@@ -668,16 +661,16 @@
   letter-spacing: 0.15em;
 }
 
+.panel-topline .panel-close {
+  margin-left: auto;
+}
+
 .panel-topline > span {
   display: flex;
   align-items: center;
   gap: 7px;
 }
 
-.panel-live-dot {
-  width: 5px;
-  height: 5px;
-}
 
 .artist-identity {
   display: flex;
@@ -784,84 +777,46 @@
   height: 6px;
 }
 
-.listener-card {
-  padding: 13px 14px 12px;
-  border: 1px solid rgba(192, 215, 221, 0.1);
-  border-radius: 7px;
-  background: linear-gradient(120deg, rgba(150, 216, 194, 0.055), rgba(170, 186, 239, 0.025));
+/* Under the genre: "🇬🇧 United Kingdom · Formed 1962". */
+.artist-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: #8d9ca2;
+  font-size: 10px;
 }
 
-.listener-card-top,
+.artist-origin-flag {
+  margin-right: 5px;
+}
+
+.artist-origin-dot {
+  color: #55636c;
+}
+
+
 .listener-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.listener-card-top {
-  color: #829199;
-  font-size: 8px;
-  font-weight: 600;
-  letter-spacing: 0.13em;
-}
 
-.signal-live {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: #98e3c5;
-  font-size: 7px;
-}
 
-.signal-live > span {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #8cebc8;
-}
 
-.listener-total {
-  margin: 7px 0 4px;
-  color: #eef5f2;
-  font-size: 25px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 550;
-  letter-spacing: -0.045em;
-}
 
 .listener-caption {
   color: #7f8e93;
   font-size: 9px;
 }
 
-.signal-bars {
-  display: flex;
-  height: 14px;
-  align-items: center;
-  gap: 2px;
-}
 
-.signal-bars i {
-  width: 2px;
-  border-radius: 2px;
-  background: rgba(145, 227, 192, 0.58);
-}
 
-.signal-bars i:nth-child(4n + 1) {
-  height: 5px;
-}
 
-.signal-bars i:nth-child(4n + 2) {
-  height: 10px;
-}
 
-.signal-bars i:nth-child(4n + 3) {
-  height: 7px;
-}
 
-.signal-bars i:nth-child(4n) {
-  height: 13px;
-}
 
 .detail-section {
   padding: 18px 0 15px;
