@@ -70,13 +70,21 @@ function ShowRow({ show }: { show: LiveShow }) {
   )
 }
 
+/** Apple Music link for a song: the matched track once a preview was found, else a search. */
+function appleMusicLink(bandName: string, songName: string, track: TrackPreview | null): string {
+  if (track?.trackViewUrl) return track.trackViewUrl
+  return `https://music.apple.com/search?term=${encodeURIComponent(`${bandName} ${songName}`)}`
+}
+
 function SongRow({
+  bandName,
   song,
   sampleSize,
   preview,
   player,
   onPlay,
 }: {
+  bandName: string
   song: LiveSong
   sampleSize: number
   preview: SongPreviewState | undefined
@@ -85,6 +93,7 @@ function SongRow({
 }) {
   const share = sampleSize ? Math.round((song.count / sampleSize) * 100) : 0
   const track = preview && typeof preview === 'object' ? preview : null
+  const appleMusicUrl = appleMusicLink(bandName, song.name, track)
   const playing = Boolean(track && player.isPlaying && player.currentTrack?.previewUrl === track.previewUrl)
   return (
     <div className="live-song">
@@ -104,7 +113,15 @@ function SongRow({
       )}
       <span className="live-song-copy">
         <strong>
-          {song.name}
+          <a
+            className="live-song-link"
+            href={appleMusicUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Open ${song.name} in Apple Music`}
+          >
+            {song.name}
+          </a>
           {song.cover && (
             <span className="live-cover" title={song.coverOf ? `Cover of ${song.coverOf}` : 'Cover'}>
               cover
@@ -230,6 +247,7 @@ export function LivePanel({
             {data.topSongs.map((song) => (
               <SongRow
                 key={song.name}
+                bandName={bandName}
                 song={song}
                 sampleSize={data.sampleSize}
                 preview={previews[song.name]}

@@ -3270,3 +3270,14 @@ a.live-show:hover {
   background-size: 200% 100%;
   animation: preview-shimmer 1.4s linear infinite;
 }
+
+/* Song names in the Live tab link to Apple Music; only the pointer shows it. */
+.live-song-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.live-song-link:hover {
+  color: #ffffff;
+}
