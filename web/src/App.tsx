@@ -2255,10 +2255,6 @@ function App() {
           {selectedBand && (
             <>
               <div className="panel-topline">
-                <span>
-                  <span className="panel-live-dot" />
-                  ARTIST SIGNAL
-                </span>
                 {favourites.error && (
                   <span className="fav-error" role="status">
                     {favourites.error}
@@ -2333,6 +2329,34 @@ function App() {
                     />
                     {selectedBand.g}
                   </span>
+                  {(() => {
+                    const country = selectedBand.c
+                    const year =
+                      selectedBand.t === 'p'
+                        ? selectedMetadata?.begin_year
+                          ? `Born ${selectedMetadata.begin_year}`
+                          : null
+                        : selectedBand.b && !selectedBand.e
+                          ? `Formed ${selectedBand.b}`
+                          : null
+                    if (!country && !year) return null
+                    return (
+                      <span className="artist-origin">
+                        {country && (
+                          <span>
+                            {countryFlag(country) && (
+                              <span className="artist-origin-flag" aria-hidden="true">
+                                {countryFlag(country)}
+                              </span>
+                            )}
+                            {countryName(country)}
+                          </span>
+                        )}
+                        {country && year && <span className="artist-origin-dot">·</span>}
+                        {year && <span>{year}</span>}
+                      </span>
+                    )
+                  })()}
                 </div>
               </div>
 
@@ -2352,16 +2376,6 @@ function App() {
                             Read more on Wikipedia
                             <ArrowUpRight size={11} />
                           </a>
-                          <span>
-                            Text from Wikipedia,{' '}
-                            <a
-                              href="https://creativecommons.org/licenses/by-sa/4.0/"
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              CC BY-SA
-                            </a>
-                          </span>
                         </div>
                       )}
                     </>
@@ -2379,42 +2393,6 @@ function App() {
 
               {selectedMetadata && (
                 <>
-              <div className="listener-card">
-                <div className="listener-card-top">
-                  <span>POPULARITY SIGNAL</span>
-                  <span className="signal-live">
-                    <span />
-                    MUSICBRAINZ
-                  </span>
-                </div>
-                <div className="listener-total">{formatListeners(selectedMetadata.popularity)}</div>
-                <div className="listener-caption">
-                  <span>
-                    {(() => {
-                      const tier = popularityTier(
-                        selectedBand.fp,
-                        familyOf(selectedBand.f).label,
-                      )
-                      return `${tier.label} · ${tier.detail}`
-                    })()}
-                  </span>
-                  <span className="signal-bars" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                </div>
-              </div>
-
               <div className="detail-section">
                 <div className="section-title">
                   <span>ARTIST DETAILS</span>
