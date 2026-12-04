@@ -1,10 +1,10 @@
-# Handoff — Music Universe
+# Handoff — My Music Universe
 
 _Last updated: 2026-12-04_
 
 ## 1. Goal
 
-Music Universe is an interactive map of artists. Every dot is an artist, and artists with a similar sound sit close together. The front end lives in `web/` (React 19, Vite 8, TypeScript, deck.gl 9, Tailwind, lucide-react). Data and sign-in run on **Supabase** (project `bgampwegdzazptfejnle`). The site is hosted on **Cloudflare Pages** (project `music-universe`).
+My Music Universe (renamed from "Music Universe" in PR #13) is an interactive map of artists. Every dot is an artist, and artists with a similar sound sit close together. The front end lives in `web/` (React 19, Vite 8, TypeScript, deck.gl 9, Tailwind, lucide-react). Data and sign-in run on **Supabase** (project `bgampwegdzazptfejnle`). The site is hosted on **Cloudflare Pages** (project `music-universe`).
 
 - **Live at https://www.mymusicuniverse.com.** The bare `mymusicuniverse.com` 301-redirects to `www`. https://music-universe.pages.dev still works.
 
@@ -14,7 +14,8 @@ Rounds of work so far:
 3. **Auto-deploy** (PRs #2 and #5): every push to `main` that touches `web/` deploys to Cloudflare Pages.
 4. **Google sign-in and favourites** (PR #8), with a **privacy policy** page (PR #9).
 5. **Custom domain** `www.mymusicuniverse.com` (set up in the dashboards; documented in PR #10).
-6. **PRD Release 1** (this branch): Wikipedia bios in the artist panel, shareable `?artist=` links, and anonymous analytics. Built from the PRD "Live Concerts, Taste Centre and Artist Bios" (W1–W7, U1, U11).
+6. **PRD Release 1** (PR #12): Wikipedia bios in the artist panel, shareable `?artist=` links, and anonymous analytics. Built from the PRD "Live Concerts, Taste Centre and Artist Bios" (W1–W7, U1, U11).
+7. **Rename and simpler hover** (PR #13): "My Music Universe" everywhere; hovering shows only the name box.
 
 ## Release 1 (Wikipedia bios, deep links, analytics)
 
@@ -25,15 +26,17 @@ Rounds of work so far:
 
 **Data:** `build_wiki_links.py` reads Wikidata ids from the MusicBrainz dump on the Mac and asks Wikidata for English titles; `--upload` writes `bands.wikidata_id` / `bands.wiki_title`.
 
-**Coverage (run on 2026-12-04, not yet uploaded):** an English Wikipedia article for 98% of the top 100 artists, 93% of the top 1,000, 63% of the top 5,000, **53% of the top 10,000** and 33% of all 75,000. The PRD aimed for ≥90% of the top 10,000, but most of the remaining artists have no Wikidata item or no English article (MusicBrainz linked 58% of the top 10,000 to Wikidata; the query service added 553). They get the MusicBrainz fallback line. Raising coverage would need name-based Wikipedia search with careful matching, which is possible follow-up work. No disambiguation titles were found, and a random sample of 20 looked right.
+**Coverage (uploaded 2026-12-04; 30,387 `bands` rows updated):** an English Wikipedia article for 98% of the top 100 artists, 93% of the top 1,000, 63% of the top 5,000, **53% of the top 10,000** and 33% of all 75,000. The PRD aimed for ≥90% of the top 10,000, but most of the remaining artists have no Wikidata item or no English article (MusicBrainz linked 58% of the top 10,000 to Wikidata; the query service added 553). They get the MusicBrainz fallback line. Raising coverage would need name-based Wikipedia search with careful matching, which is possible follow-up work. No disambiguation titles were found, and a random sample of 20 looked right.
 
-**Rollout order matters:** the two migrations must be applied **before** the front end deploys, because the panel now selects `wiki_title` and the request fails without the column. Then run `build_wiki_links.py --upload`, merge, and turn on Web Analytics.
+**Rollout (done 2026-12-04):** migrations applied from the Mac, links uploaded with `build_wiki_links.py --from-csv --upload`, PR #12 merged and deployed, then Cloudflare Web Analytics enabled and live after the PR #13 deploy (the page now loads `cloudflareinsights.com/beacon.min.js`). Verified with the public key: inserting an event returns 201, reading events is denied, an unknown event name returns 400, and `bands` returns `wiki_title`. **For any future column the front end selects, apply the migration before merging**, or artist panels fail to load.
+
+**Reading the data:** events in the Supabase SQL editor (`SELECT name, count(*) FROM public.events GROUP BY 1 ORDER BY 2 DESC;`), page views in Cloudflare → Workers & Pages → `music-universe` → Metrics.
 
 **PRD vs site:** the PRD assumed no accounts and local-only favourites (U3); the site already has Google sign-in with favourites in Supabase, so U3 is done. Next PRD releases: 2 (live concerts), 3 (taste centre: should use starred favourites), 4.
 
 ## 2. Current state
 
-Everything is merged and live. `main` includes PRs #1–#10. Nothing is waiting for review.
+Everything is merged and live. `main` includes PRs #1–#13. Nothing is waiting for review.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -58,10 +61,11 @@ Everything is merged and live. `main` includes PRs #1–#10. Nothing is waiting 
 | Cloudflare zone `mymusicuniverse.com` | Redirect Rule "Redirect root to www": `https://mymusicuniverse.com/*` → `https://www.mymusicuniverse.com/${1}`, 301, query string kept |
 | Supabase → Auth → URL Configuration | Site URL `https://www.mymusicuniverse.com`. Redirect URLs: `www.` and bare `mymusicuniverse.com/**`, `music-universe.pages.dev/**`, `*.music-universe.pages.dev/**`, `localhost:5173/**`, `localhost:4173/**` |
 | Supabase → Auth → Providers → Google | Enabled, using the client below. The secret lives only in Supabase. |
-| Supabase database | Migration `20261204000000_create_favourites.sql` applied (from the Mac via `SUPABASE_DB_URL` in `.env`) |
+| Supabase database | Migrations `20261204000000_create_favourites.sql`, `20261205000000_add_band_wiki.sql` and `20261205010000_create_events.sql` applied (from the Mac via `SUPABASE_DB_URL` in `.env`); Wikipedia links uploaded |
+| Cloudflare Pages `music-universe` → Metrics | Web Analytics **enabled** (Cloudflare injects the beacon on deploy; no code in the repo) |
 | Google Cloud project `music-universe-516715` | Google Auth Platform: External, **In production**. OAuth client "Music Universe (Supabase)": origins `https://www.mymusicuniverse.com` and `https://music-universe.pages.dev`; redirect URI `https://bgampwegdzazptfejnle.supabase.co/auth/v1/callback`. Branding: home page `https://www.mymusicuniverse.com`, privacy `https://www.mymusicuniverse.com/privacy`, no logo |
 
-**Known limitation (decided, not a bug):** Google's sign-in screen says "continue to bgampwegdzazptfejnle.supabase.co" rather than "Music Universe", and Google lists the branding as unverified. We chose to leave it. Fixing it would need:
+**Known limitation (decided, not a bug):** Google's sign-in screen says "continue to bgampwegdzazptfejnle.supabase.co" rather than the site's name, and Google lists the branding as unverified. We chose to leave it. Fixing it would need:
 - Supabase Pro ($25/month) plus the custom domain add-on ($10/month), to put sign-in on `auth.mymusicuniverse.com`;
 - verifying `mymusicuniverse.com` in Google Search Console;
 - a visible Privacy link on the home page;
@@ -97,16 +101,19 @@ Everything is merged and live. `main` includes PRs #1–#10. Nothing is waiting 
   - PR #2 added the workflow: Node 22, `npm ci`, `npm run build`, `wrangler pages deploy dist --branch=main`.
   - PR #5 hard-coded the public values in its `env:` block.
 - **PR #3: hover feedback** (desktop, 2D and 3D). A ring and a name appear on hover and disappear when the mouse leaves. Only a click selects the artist. PR #13 dropped the on-map name label in favour of the hover box alone, moved closer to the pointer and shown even while an artist is selected.
-- **PR #13: brand.** The site is now called "My Music Universe" (top bar, tab title, welcome guide, privacy page).
 - **PR #7: corner hints.** "Drag to explore · Scroll to zoom" no longer overlaps "BUILT FROM LISTENING PATTERNS".
 - **PR #8: Google sign-in and favourites.** Everything described in section 2; the star sits to the right of the artist's name.
 - **PR #9: privacy policy page**, plus the links to it.
 - **PR #10: docs** for the custom domain.
+- **PR #11: handoff rewrite.**
+- **PR #12: PRD Release 1** (Wikipedia bios, deep links, analytics; see the Release 1 section).
+- **PR #13: rename and hover.** The site is now called "My Music Universe" (top bar, tab title, welcome guide, share title, privacy page). Hover shows only the name box, 10 px right of and 8 px above the pointer; the `hover-label` TextLayer was removed.
 - **Done in the dashboards** (through a Playwright MCP bridge to Chrome on the owner's Mac):
   - Supabase URL settings and the Google provider;
   - the Google Cloud project, consent screen, OAuth client, Branding and publishing;
-  - the Cloudflare custom domains and redirect rule.
-  - The migration was run from the Mac's shell.
+  - the Cloudflare custom domains and redirect rule;
+  - Cloudflare Web Analytics for the Pages project.
+  - Migrations and the Wikipedia upload were run from the Mac's shell.
 
 ## 5. What failed and why
 
@@ -121,18 +128,24 @@ Everything is merged and live. `main` includes PRs #1–#10. Nothing is waiting 
 | `gh pr create` | GitHub GraphQL is blocked | Use the REST API (`gh api repos/…/pulls`) |
 | Push or stop hook says "no remote branch" | The shallow clone's fetch refspec only covers `main` | Add a refspec per branch (see below) |
 | Welcome panel opened scrolled to the bottom on phones | Focusing the button scrolled the panel | Fixed with `focus({ preventScroll: true })` |
+| Running the Release 1 migration from the Mac | Claude Code's auto-mode check blocked it as a production change | Ran after the owner explicitly approved migrations, upload and merge |
+| Scripts copied to `/tmp` on the Mac couldn't find `SUPABASE_DB_URL` | `load_dotenv()` searches from the script's folder, not the working directory | Use `load_dotenv(Path.cwd() / ".env")` for scripts run from `/tmp` (the repo copy is fine when run from the repo root) |
+| Wikipedia coverage below the PRD's 90% (top 10,000) | Only 58% of them have a Wikidata link in the dump; the Wikidata Query Service fill is slow (~6 s/query, 429 rate limits) and found only 553 more | Accepted at 53%; fallback line covers the rest; name-based matching is possible follow-up |
+| Browser bridge: `Cannot read properties of undefined (reading 'content')` | `/tmp/mu-pw/session` held the old server's session id | `rm /tmp/mu-pw/session` after restarting the server |
 
 ## 6. Next steps
 
-1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat.
-2. **Locally:** switch to the latest `main`:
+1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because the current one was pasted into a chat.
+2. **Watch the first data:** check `public.events` and Cloudflare Web Analytics after a few days of traffic.
+3. **Next PRD work:** Release 2 (live concerts), then Release 3 (taste centre, using starred favourites), then Release 4.
+4. **Optional:** raise Wikipedia coverage for the top 10,000 with name-based Wikipedia matching (must avoid wrong-article matches).
+5. **Optional, paid:** Google brand verification (see "Known limitation" above).
+6. **Optional:** let users delete their account themselves. Today the privacy policy asks them to contact the support email on Google's sign-in screen.
+7. **Locally:** switch to the latest `main`:
 
 ```bash
 git checkout main && git pull
 ```
-
-3. **Optional, paid:** Google brand verification (see "Known limitation" above).
-4. **Optional:** let users delete their account themselves. Today the privacy policy asks them to contact the support email on Google's sign-in screen.
 
 ### Working notes for the next session
 
