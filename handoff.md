@@ -4,7 +4,7 @@ _Last updated: 2026-12-04_
 
 ## 1. Goal
 
-Music Universe is an interactive map of artists. Every dot is an artist, and artists with a similar sound sit close together. The front end lives in `web/` (React 19, Vite 8, TypeScript, deck.gl 9, Tailwind, lucide-react) and is hosted on **Cloudflare Pages**.
+Music Universe is an interactive map of artists. Every dot is an artist, and artists with a similar sound sit close together. The front end lives in `web/` (React 19, Vite 8, TypeScript, deck.gl 9, Tailwind, lucide-react) and is hosted on **Cloudflare Pages** (project `music-universe`, live at https://music-universe.pages.dev).
 
 This round of work had three goals:
 - **Help first-time visitors.** Feedback said users didn't understand what the tool is for or how to use it.
@@ -13,8 +13,9 @@ This round of work had three goals:
 
 ## 2. Current state
 
-- `main` is at `222b744`, and PRs #1, #2 and #3 are all merged into it.
-- **The live site has NOT been updated.** The auto-deploy run on `222b744` (workflow "Deploy to Cloudflare Pages") failed at its **Check configuration** step because the required GitHub secrets and variable aren't set. Nothing from PRs #1 or #3 is live yet.
+- `main` includes PRs #1–#4. PRs #1, #2 and #3 are the work described below; #4 added this file.
+- **The live site has NOT been updated yet.** The auto-deploy run on `222b744` failed at **Check configuration** because no secrets were set.
+- **Fix in progress (branch `claude/eloquent-bell-ug4gzz`):** the deploy workflow now hard-codes the public values (Cloudflare account ID, Pages project `music-universe`, Supabase URL, Supabase publishable key) in its top-level `env:` block. Only one secret is still needed: `CLOUDFLARE_API_TOKEN`.
 - The local checkout is on the old branch `hover-labels`, behind `main`.
 - A leftover read-only clone also exists at `/home/user/navanshahuja-tech/music-universe`. It is unused.
 
@@ -50,7 +51,7 @@ This round of work had three goals:
 
 | What | Why | Status |
 |---|---|---|
-| Auto-deploy run on `222b744` | Secrets and variable not set in GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and the variable `CLOUDFLARE_PAGES_PROJECT` | **Open** |
+| Auto-deploy run on `222b744` | Secrets and variable not set in GitHub | Public values now hard-coded (Option B); **still open** until `CLOUDFLARE_API_TOKEN` is added and the fix is merged |
 | Setting secrets from the cloud session | The proxy blocks GitHub's Actions secrets, variables and hooks APIs; `request_credential` isn't available | Must be done by hand in GitHub |
 | `gh pr create` | GitHub GraphQL is blocked by the proxy | Worked around with the REST API (`gh api repos/…/pulls`) |
 | Push or stop hook says "no remote branch" | The shallow clone's fetch refspec only covers `main` | Fix for each new branch (see below) |
@@ -60,9 +61,9 @@ This round of work had three goals:
 
 ## 6. Next steps
 
-1. **Make the deploy work.** Pick one:
-   - **Option A:** In GitHub, go to Settings → Secrets and variables → Actions. Add the four secrets and the variable listed above.
-   - **Option B (smaller):** Hard-code the public values (account ID, project name, Supabase URL and anon key) in `deploy-pages.yml`, so only `CLOUDFLARE_API_TOKEN` needs to be a secret. This needs the Pages project name, the Cloudflare account ID and the live site URL.
+1. **Make the deploy work.**
+   - Merge the PR from `claude/eloquent-bell-ug4gzz` (public values hard-coded in `deploy-pages.yml`).
+   - In GitHub, go to Settings → Secrets and variables → Actions and add the one secret `CLOUDFLARE_API_TOKEN` (a token with "Cloudflare Pages: Edit"). This must be done by hand.
 2. Re-run the workflow (Actions → Deploy to Cloudflare Pages → Run workflow), or push to `main`.
 3. Check the live site: the welcome guide shows on first visit, the brand reads "Music Universe" with no caption, and hover labels work on desktop.
 4. If you need it live before then, deploy from VS Code:
@@ -76,7 +77,7 @@ cd web && npm install && npm run build
 ```
 
 ```bash
-npx wrangler pages deploy dist --project-name <project>
+npx wrangler pages deploy dist --project-name music-universe
 ```
 
 5. Locally, switch to the latest `main`:
