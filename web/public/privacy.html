@@ -83,7 +83,7 @@
       <a class="back" href="/">← Back to Music Universe</a>
       <div class="kicker">PRIVACY POLICY</div>
       <h1>Your data on Music Universe</h1>
-      <div class="updated">Last updated 4 December 2026</div>
+      <div class="updated">Last updated 5 December 2026</div>
 
       <p>
         Music Universe is a free, interactive map of artists. You can explore it without an
@@ -125,7 +125,23 @@
         <li><code>mu-pending-favourite</code>: briefly remembers the artist you starred while signing in, then is cleared.</li>
         <li>A Supabase sign-in session, only while you're signed in. Signing out removes it.</li>
       </ul>
-      <p>We don't use advertising, analytics or tracking cookies.</p>
+      <p>We don't use advertising or tracking cookies.</p>
+
+      <h2>Usage statistics</h2>
+      <p>To see which parts of the map people use, we collect two kinds of anonymous statistics:</p>
+      <ul>
+        <li>
+          <strong>Page views</strong>, through
+          <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a>. It
+          uses no cookies and doesn't track you across sites.
+        </li>
+        <li>
+          <strong>Feature events</strong>, stored with Supabase: when an artist panel opens, a
+          bio is shown, a shared link is opened or copied, or an artist is starred. Each event
+          records only its name, the artist's MusicBrainz ID and the time. It never includes
+          your account, email or IP address, so it can't be linked to you.
+        </li>
+      </ul>
 
       <h2>Other services the map talks to</h2>
       <ul>
@@ -133,6 +149,12 @@
           <strong>Apple iTunes:</strong> to play 30-second previews, your browser asks Apple's
           public search for the selected artist's name. Apple's
           <a href="https://www.apple.com/legal/privacy/">privacy policy</a> applies to that request.
+        </li>
+        <li>
+          <strong>Wikipedia:</strong> to show an artist's short bio, your browser asks
+          Wikipedia for the summary of the artist's article. The Wikimedia Foundation's
+          <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">privacy policy</a>
+          applies to that request.
         </li>
         <li>
           <strong>MusicBrainz:</strong> artist data comes from MusicBrainz, and "Explore on

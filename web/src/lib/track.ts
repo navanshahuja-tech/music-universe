@@ -1,0 +1,32 @@
+import { supabase } from './supabase'
+
+export type TrackEvent =
+  | 'panel_opened'
+  | 'bio_shown'
+  | 'deep_link_opened'
+  | 'link_shared'
+  | 'favourite_added'
+
+/**
+ * Anonymous, fire-and-forget usage event (public.events is insert-only; no user id
+ * is sent). Never throws and never blocks the UI.
+ */
+export function track(
+  name: TrackEvent,
+  artistId?: string,
+  props?: Record<string, string | number | boolean>,
+): void {
+  const client = supabase
+  if (!client) return
+  try {
+    void client
+      .from('events')
+      .insert({ name, artist_id: artistId ?? null, props: props ?? {} })
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+  } catch {
+    // Analytics must never break the site.
+  }
+}

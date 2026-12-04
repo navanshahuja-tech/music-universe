@@ -25,6 +25,9 @@ data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_point
 | `supabase/migrations/20261129000000_create_bands.sql` | Table, trigram indexes, RLS read policy, `search_bands` RPC |
 | `supabase/migrations/20261129010000_add_band_similar.sql` | `similar_ids` column (similar artists) |
 | `supabase/migrations/20261204000000_create_favourites.sql` | `favourites` table: each signed-in user's starred artists (RLS: own rows only) |
+| `supabase/migrations/20261205000000_add_band_wiki.sql` | `wikidata_id` and `wiki_title` columns (artist bios) |
+| `supabase/migrations/20261205010000_create_events.sql` | `events` table: anonymous usage events (insert-only) |
+| `build_wiki_links.py` | Links mapped artists to English Wikipedia through the dump's Wikidata ids |
 | `data/artist.tar.xz` | MusicBrainz JSON artist dump (ignored by git) |
 | `output/` | Generated files (ignored by git) |
 | `web/` | Vite + React + TypeScript + deck.gl frontend |
@@ -214,6 +217,45 @@ Code: `web/src/lib/useAuth.ts`, `web/src/lib/useFavourites.ts`.
 
 No GitHub secrets are needed: the Google secret lives in Supabase.
 
+### Wikipedia links (artist bios)
+
+The artist panel shows the first two sentences of the artist's English Wikipedia
+article, fetched by the browser from the Wikipedia REST summary API
+(`web/src/lib/useWikiBio.ts`, `web/src/lib/bio.ts`). The article title is stored in
+`bands.wiki_title`. Artists without an article (or with a disambiguation page) get a
+one-line description built from MusicBrainz data instead.
+
+Fill or refresh the titles after applying `20261205000000_add_band_wiki.sql`; re-run
+monthly to pick up new articles and renames:
+
+```bash
+.venv/bin/python build_wiki_links.py --upload    # ~3 min dump pass, then ~25 min of Wikidata requests
+.venv/bin/python build_wiki_links.py --skip-dump --no-wdqs --upload   # resume from the ids in output/wiki_links.csv
+.venv/bin/python build_wiki_links.py --from-csv --upload   # upload output/wiki_links.csv as is
+```
+
+It reads each mapped artist's Wikidata id from the dump's `wikidata` URL relation,
+fills gaps from the Wikidata Query Service by MusicBrainz artist id (P434, 200 per
+query; skip with `--no-wdqs`), looks up English titles with `wbgetentities` (50 ids per request, about one request a
+second, User-Agent `MusicUniverse/1.0 (https://www.mymusicuniverse.com)`), writes
+`output/wiki_links.csv` and prints coverage for all artists and the top 10,000.
+
+### Usage events
+
+`public.events` stores anonymous events: `panel_opened`, `bio_shown`
+(`props.source` = `wiki` or `fallback`), `deep_link_opened`, `link_shared` and
+`favourite_added`, each with the artist id and a timestamp, never a user id
+(`web/src/lib/track.ts`). `anon` and `authenticated` can only insert; read it with the
+service role or the SQL editor, for example:
+
+```sql
+SELECT name, count(*) FROM public.events
+WHERE created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC;
+```
+
+Page views come from Cloudflare Web Analytics (Pages project → Metrics), which needs
+no code.
+
 ## 3. Frontend
 
 ```bash
@@ -395,6 +437,14 @@ Supabase metadata request.
 The search uses `attribute=artistTerm&limit=10`. For very generic names the top 10
 results can all be other artists' songs that merely contain the word, and the panel
 then says "No audio previews available".
+
+### Shareable artist links
+
+Selecting an artist sets `?artist=<MusicBrainz id>` (plus `&view=3d` on the globe) with
+`history.pushState`, so a copied URL opens the same artist and the back button steps
+through artists. The link button next to the star copies the link on desktop and opens
+the share sheet on phones. Links skip the first-visit welcome guide; unknown ids are
+ignored.
 
 ### About this map
 
