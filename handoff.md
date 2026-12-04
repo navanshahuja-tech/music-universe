@@ -13,11 +13,10 @@ This round of work had three goals:
 
 ## 2. Current state
 
-- `main` includes PRs #1–#4. PRs #1, #2 and #3 are the work described below; #4 added this file.
+- `main` includes PRs #1–#7. PRs #1, #2 and #3 are the work described below; #4 and #6 updated this file; #5 fixed the deploy; #7 fixed the overlapping bottom-right map hints and updated this file.
 - **Auto-deploy works.** PR #5 hard-coded the public values (Cloudflare account ID, Pages project `music-universe`, Supabase URL, Supabase publishable key) in the workflow's top-level `env:` block, and the `CLOUDFLARE_API_TOKEN` secret is set in GitHub. Run 47334230263 on `706def8` (2026-12-04) passed every step and deployed to production (preview `https://7f15face.music-universe.pages.dev`).
-- The live site has not been checked in a browser yet: the cloud session's proxy blocks `*.pages.dev`.
-- The local checkout is on the old branch `hover-labels`, behind `main`.
-- A leftover read-only clone also exists at `/home/user/navanshahuja-tech/music-universe`. It is unused.
+- **Verified (2026-12-04).** The proxy still blocks `*.pages.dev`, so `main` (same `web/` code as the deployed `706def8`) was built with the workflow's env values and checked in headless Chromium: the welcome guide shows on first visit and stays closed after a reload, the mobile guide opens at the top with tap/pinch wording, the brand reads "Music Universe" with no caption, desktop hover shows ring + label + tooltip and clears on leave, and there were no console errors.
+- If your own computer still has the old `hover-labels` branch checked out, switch to `main` (step 5).
 
 ## 3. Active files
 
@@ -27,7 +26,7 @@ This round of work had three goals:
 | `web/src/App.tsx` | Welcome state (`mu-welcome-seen` in localStorage), top-bar brand, hover-label wiring |
 | `web/src/mapLayers.ts` | `hoverLabel` option and the `hover-label` TextLayer |
 | `web/src/AboutPanel.tsx` | "Show the quick guide" link (`onShowGuide`) |
-| `web/src/App.css` | `.welcome-*` and `.about-guide` styles; `.brand-caption` removed |
+| `web/src/App.css` | `.welcome-*` and `.about-guide` styles; `.brand-caption` removed; `.map-instructions` moved to `bottom: 56px` |
 | `.github/workflows/deploy-pages.yml` | Build and deploy to Cloudflare Pages on push to `main` (`web/**`); public settings in top-level `env:`, only `CLOUDFLARE_API_TOKEN` is a secret |
 | `README.md` | Has an "Auto-deploy to Cloudflare Pages" section |
 
@@ -46,24 +45,27 @@ This round of work had three goals:
   - Hovering a dot shows a ring and a name label with a dark background beside it.
   - Both disappear when the mouse leaves. Only a click selects the artist.
   - The glyph atlas includes the hovered name's characters, so the label renders correctly.
+- **PR #7: corner hints fix.**
+  - On desktop, "Drag to explore · Scroll to zoom" was drawn on top of "BUILT FROM LISTENING PATTERNS" (both pinned to the bottom-right corner since the first commit). The instructions now sit 10px above the credit.
 
 ## 5. What failed and why
 
 | What | Why | Status |
 |---|---|---|
-| Auto-deploy run on `222b744` | Secrets and variable not set in GitHub Fixed by PR #5 plus the `CLOUDFLARE_API_TOKEN` secret |
+| Auto-deploy run on `222b744` | Secrets and variable not set in GitHub | Fixed by PR #5 plus the `CLOUDFLARE_API_TOKEN` secret |
 | Setting secrets from the cloud session | The proxy blocks GitHub's Actions secrets, variables and hooks APIs; `request_credential` isn't available | Must be done by hand in GitHub |
 | `gh pr create` | GitHub GraphQL is blocked by the proxy | Worked around with the REST API (`gh api repos/…/pulls`) |
 | Push or stop hook says "no remote branch" | The shallow clone's fetch refspec only covers `main` | Fix for each new branch (see below) |
 | `add_repo` with push access | Denied at first by the auto-permission classifier | Fixed after switching permission mode |
 | Welcome panel opened scrolled to the bottom on phones | Focusing the button scrolled the panel | Fixed with `focus({ preventScroll: true })` |
 | Top-bar caption | I misread the request and kept the caption | Fixed: "Music Universe" only |
+| Checking the live site from the cloud session | The proxy blocks `*.pages.dev` | Checked a local build of the same code instead |
 
 ## 6. Next steps
 
 1. ~~Make the deploy work.~~ Done (PR #5 and the secret).
 2. ~~Re-run the workflow.~~ Done: it ran automatically on merge.
-3. Check the live site: the welcome guide shows on first visit, the brand reads "Music Universe" with no caption, and hover labels work on desktop.
+3. ~~Check the live site.~~ Done against a local build of the deployed code (see section 2). A quick look at https://music-universe.pages.dev in your own browser after PR #7 deploys is still worthwhile.
 4. If you need it live before then, deploy from VS Code:
 
 ```bash
@@ -84,7 +86,6 @@ npx wrangler pages deploy dist --project-name music-universe
 git checkout main && git pull
 ```
 
-6. Optionally, delete the leftover clone at `/home/user/navanshahuja-tech/music-universe`.
 
 ### Working notes for the next session
 
