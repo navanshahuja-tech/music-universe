@@ -14,8 +14,8 @@ This round of work had three goals:
 ## 2. Current state
 
 - `main` includes PRs #1–#4. PRs #1, #2 and #3 are the work described below; #4 added this file.
-- **The live site has NOT been updated yet.** The auto-deploy run on `222b744` failed at **Check configuration** because no secrets were set.
-- **Fix in progress (branch `claude/eloquent-bell-ug4gzz`):** the deploy workflow now hard-codes the public values (Cloudflare account ID, Pages project `music-universe`, Supabase URL, Supabase publishable key) in its top-level `env:` block. Only one secret is still needed: `CLOUDFLARE_API_TOKEN`.
+- **Auto-deploy works.** PR #5 hard-coded the public values (Cloudflare account ID, Pages project `music-universe`, Supabase URL, Supabase publishable key) in the workflow's top-level `env:` block, and the `CLOUDFLARE_API_TOKEN` secret is set in GitHub. Run 47334230263 on `706def8` (2026-12-04) passed every step and deployed to production (preview `https://7f15face.music-universe.pages.dev`).
+- The live site has not been checked in a browser yet: the cloud session's proxy blocks `*.pages.dev`.
 - The local checkout is on the old branch `hover-labels`, behind `main`.
 - A leftover read-only clone also exists at `/home/user/navanshahuja-tech/music-universe`. It is unused.
 
@@ -28,7 +28,7 @@ This round of work had three goals:
 | `web/src/mapLayers.ts` | `hoverLabel` option and the `hover-label` TextLayer |
 | `web/src/AboutPanel.tsx` | "Show the quick guide" link (`onShowGuide`) |
 | `web/src/App.css` | `.welcome-*` and `.about-guide` styles; `.brand-caption` removed |
-| `.github/workflows/deploy-pages.yml` | Build and deploy to Cloudflare Pages on push to `main` (`web/**`) |
+| `.github/workflows/deploy-pages.yml` | Build and deploy to Cloudflare Pages on push to `main` (`web/**`); public settings in top-level `env:`, only `CLOUDFLARE_API_TOKEN` is a secret |
 | `README.md` | Has an "Auto-deploy to Cloudflare Pages" section |
 
 ## 4. Changes made
@@ -51,7 +51,7 @@ This round of work had three goals:
 
 | What | Why | Status |
 |---|---|---|
-| Auto-deploy run on `222b744` | Secrets and variable not set in GitHub | Public values now hard-coded (Option B); **still open** until `CLOUDFLARE_API_TOKEN` is added and the fix is merged |
+| Auto-deploy run on `222b744` | Secrets and variable not set in GitHub Fixed by PR #5 plus the `CLOUDFLARE_API_TOKEN` secret |
 | Setting secrets from the cloud session | The proxy blocks GitHub's Actions secrets, variables and hooks APIs; `request_credential` isn't available | Must be done by hand in GitHub |
 | `gh pr create` | GitHub GraphQL is blocked by the proxy | Worked around with the REST API (`gh api repos/…/pulls`) |
 | Push or stop hook says "no remote branch" | The shallow clone's fetch refspec only covers `main` | Fix for each new branch (see below) |
@@ -61,10 +61,8 @@ This round of work had three goals:
 
 ## 6. Next steps
 
-1. **Make the deploy work.**
-   - Merge the PR from `claude/eloquent-bell-ug4gzz` (public values hard-coded in `deploy-pages.yml`).
-   - In GitHub, go to Settings → Secrets and variables → Actions and add the one secret `CLOUDFLARE_API_TOKEN` (a token with "Cloudflare Pages: Edit"). This must be done by hand.
-2. Re-run the workflow (Actions → Deploy to Cloudflare Pages → Run workflow), or push to `main`.
+1. ~~Make the deploy work.~~ Done (PR #5 and the secret).
+2. ~~Re-run the workflow.~~ Done: it ran automatically on merge.
 3. Check the live site: the welcome guide shows on first visit, the brand reads "Music Universe" with no caption, and hover labels work on desktop.
 4. If you need it live before then, deploy from VS Code:
 
