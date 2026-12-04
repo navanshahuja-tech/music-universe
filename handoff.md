@@ -21,6 +21,7 @@ Rounds of work so far:
 10. **PRD Release 2: Live on stage** (PR #19): an Overview | Live tab in the artist panel with recent concerts and most-played songs from setlist.fm.
 11. **Artist panel polish** (PRs #21–#23): the tabs sit above the Wikipedia text, Live song names link to Apple Music, and the panel header is frozen with only the tab content scrolling. This also fixed a sideways-scroll bug (Opeth).
 12. **Fame height switch hidden** (PR #24): the 3D globe's "Fame height" button is hidden but kept in code.
+13. **Phone music bar fix** (PR #26): on phones the play/pause button was cut off at the bottom of the bottom sheet and jumped up and down when paused or played. Fixed.
 
 ## Release 1 (Wikipedia bios, deep links, analytics)
 
@@ -58,7 +59,7 @@ Rounds of work so far:
 
 ## 2. Current state
 
-Everything is merged and live. `main` includes PRs #1–#24 (PRs #18 and #20 were handoff updates). Nothing is waiting for review.
+Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #25 were handoff updates). Nothing is waiting for review.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -162,6 +163,11 @@ Everything is merged and live. `main` includes PRs #1–#24 (PRs #18 and #20 wer
   - The header and tabs are frozen; only `.detail-scroll` scrolls, and the music bar is pinned.
   - Phone peek still shows the artist and music bar; the tabs and content are hidden until the sheet is expanded.
 - **PR #24:** the 3D "Fame height" top-bar switch is hidden behind `SHOW_FAME_HEIGHT_TOGGLE = false` in `App.tsx`. Fame height stays on (its default); set the flag to true to bring the switch back.
+- **PR #25:** handoff update.
+- **PR #26: phone music bar fix** (reported on mobile Safari).
+  - Clipped button: the peek height was "artist block + 12 px + bar height", about 16 px short, because it left out the bar's margins and the sheet's bottom padding. Since PR #23 the bar is no longer sticky, so it was cut off. `App.tsx` now measures the artist block and its margin, the bar's margins and height, and the sheet padding, plus 1 px for rounding. A `ResizeObserver` measures again when either changes size.
+  - Jumping button: pausing turns auto-play off, which added an "Auto-play paused" line and made the bar taller. The note now replaces the band name on the title line (`MusicPlayer.tsx`, `.music-bar-title .music-bar-note`), so the height stays fixed.
+  - Tested in Playwright's Chromium iPhone 13 emulation (WebKit isn't installed in the cloud session); still to be confirmed on a real iPhone.
 - **PR #17:** removed the Artist details section and the now-unused `eraDescription()`; tighter spacing between name, genre and origin line.
 - **Done in the dashboards** (through a Playwright MCP bridge to Chrome on the owner's Mac):
   - Supabase URL settings and the Google provider;
@@ -188,6 +194,7 @@ Everything is merged and live. `main` includes PRs #1–#24 (PRs #18 and #20 wer
 | Wikipedia coverage below the PRD's 90% (top 10,000) | Only 58% of them have a Wikidata link in the dump; the Wikidata Query Service fill is slow (~6 s/query, 429 rate limits) and found only 553 more | Accepted at 53%; fallback line covers the rest; name-based matching is possible follow-up |
 | Testing the setlist.fm key with `curl` on the Mac | Claude Code's auto-mode check blocked a command that read the key file into a request | Verified through the deployed `/api/live` endpoint instead |
 | Second `/api/live` call came back `cached:false` | It went to a different Cloudflare data centre (MRS, then DEL); the Cache API is per colo | Expected; repeats in the same colo are cached |
+| Testing Safari-only layout bugs in the cloud session | Playwright's WebKit isn't installed; only Chromium | Emulate the iPhone in Chromium and confirm on a real phone |
 | Browser bridge: `Cannot read properties of undefined (reading 'content')` | `/tmp/mu-pw/session` held the old server's session id | `rm /tmp/mu-pw/session` after restarting the server |
 
 ## 6. Next steps
