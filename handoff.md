@@ -18,6 +18,7 @@ Rounds of work so far:
 7. **Rename and simpler hover** (PR #13): "My Music Universe" everywhere; hovering shows only the name box.
 8. **Layout clean-up** (PR #15): search moved into the top bar; the map heading and stats box removed; the filter panels stacked on the left as an accordion with a separate "Clear all filters" button.
 9. **Simpler artist panel** (PRs #16 and #17): the name, then the genre, then a line with the flag, the country and the formed/born year, then the Wikipedia bio. The "Artist signal" label, the CC BY-SA line, the Popularity Signal box and the Artist details section were removed.
+10. **PRD Release 2: Live on stage** (PR #19): an Overview | Live tab in the artist panel with recent concerts and most-played songs from setlist.fm.
 
 ## Release 1 (Wikipedia bios, deep links, analytics)
 
@@ -40,13 +41,22 @@ Rounds of work so far:
 
 - **What:** an **Overview | Live** tab bar in the artist panel. Live shows the 10 latest concerts (greyed out when the setlist isn't added yet) and the 10 most-played songs over the last 40 shows with songs, each with a ▶ that looks up an iTunes preview on first tap. Footer: sample size and date range, a "Full statistics" link and "Concert data from setlist.fm". Empty and error (with Retry) states. Nothing is fetched until the tab opens. L7 ("on tour" badge) was left out because it would need a call on every panel open.
 - **How:** `web/functions/api/live/[mbid].ts` is a Cloudflare Pages Function. It keeps `SETLISTFM_API_KEY` secret and edge-caches each artist (fresh 24 h; the stale copy, kept up to 7 days, is served when setlist.fm fails). The aggregation is in `web/functions/_lib/setlists.ts`. The front end is `web/src/lib/useLiveData.ts` and `web/src/LivePanel.tsx`, plus `fetchSongPreview()` in `web/src/lib/itunes.ts`.
-- **Analytics:** `live_tab_opened` (`status`, `cached`, `ms`), allowed by migration `20261206000000_events_live.sql`. Apply it before merging.
-- **Needs from the owner:** a free setlist.fm API key (https://www.setlist.fm/settings/api, non-commercial), stored as the Pages secret `SETLISTFM_API_KEY` (Production).
-- **Status:** see "Current state".
+- **Analytics:** `live_tab_opened` (`status`, `cached`, `ms`), allowed by migration `20261206000000_events_live.sql` (applied).
+- **setlist.fm app:** "My Music Universe", registered on the owner's setlist.fm account (`navanshahuja`) as non-commercial, at https://www.setlist.fm/settings/apps. Limits: 2 requests/s and 1,440/day. The terms are non-commercial only: ask setlist.fm before adding ads, donations or a paid tier.
+- **Key:** stored only as the encrypted Pages secret `SETLISTFM_API_KEY` (Production). It was moved by the browser bridge through a private temp file on the Mac, then deleted; it never went into chat or the repo. To rotate it: generate a new key at the setlist.fm apps page, replace the secret, and redeploy (the secret takes effect on the next deployment).
+- **Rollout (done 2026-12-04):**
+  - migration applied from the Mac;
+  - key added;
+  - PR #19 merged and deployed.
+- **Verified live:**
+  - `/api/live/<Beatles id>` returned `ok`, 1,496 shows, a 40-show sample, with the Rooftop concert first.
+  - The Live tab on www.mymusicuniverse.com showed the 1,496 badge and the lists.
+  - A `live_tab_opened` row was recorded (one test row from that check is in `events`).
+- **Caching is per Cloudflare data centre:** the first request in each colo (e.g. MRS, DEL) fetches from setlist.fm; repeats there are `cached:true`.
 
 ## 2. Current state
 
-Everything is merged and live. `main` includes PRs #1–#17. Nothing is waiting for review.
+Everything is merged and live. `main` includes PRs #1–#19 (PR #18 was a handoff update). Nothing is waiting for review.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -71,7 +81,9 @@ Everything is merged and live. `main` includes PRs #1–#17. Nothing is waiting 
 | Cloudflare zone `mymusicuniverse.com` | Redirect Rule "Redirect root to www": `https://mymusicuniverse.com/*` → `https://www.mymusicuniverse.com/${1}`, 301, query string kept |
 | Supabase → Auth → URL Configuration | Site URL `https://www.mymusicuniverse.com`. Redirect URLs: `www.` and bare `mymusicuniverse.com/**`, `music-universe.pages.dev/**`, `*.music-universe.pages.dev/**`, `localhost:5173/**`, `localhost:4173/**` |
 | Supabase → Auth → Providers → Google | Enabled, using the client below. The secret lives only in Supabase. |
-| Supabase database | Migrations `20261204000000_create_favourites.sql`, `20261205000000_add_band_wiki.sql` and `20261205010000_create_events.sql` applied (from the Mac via `SUPABASE_DB_URL` in `.env`); Wikipedia links uploaded |
+| Supabase database | Migrations `20261204000000_create_favourites.sql`, `20261205000000_add_band_wiki.sql` and `20261205010000_create_events.sql`, `20261206000000_events_live.sql` applied (from the Mac via `SUPABASE_DB_URL` in `.env`); Wikipedia links uploaded |
+| Cloudflare Pages `music-universe` → Settings → Variables and secrets | Secret `SETLISTFM_API_KEY` (Production) for the Live tab's Pages Function |
+| setlist.fm → Settings → Apps | API app "My Music Universe" (non-commercial) on the owner's account |
 | Cloudflare Pages `music-universe` → Metrics | Web Analytics **enabled** (Cloudflare injects the beacon on deploy; no code in the repo) |
 | Google Cloud project `music-universe-516715` | Google Auth Platform: External, **In production**. OAuth client "Music Universe (Supabase)": origins `https://www.mymusicuniverse.com` and `https://music-universe.pages.dev`; redirect URI `https://bgampwegdzazptfejnle.supabase.co/auth/v1/callback`. Branding: home page `https://www.mymusicuniverse.com`, privacy `https://www.mymusicuniverse.com/privacy`, no logo |
 
@@ -127,6 +139,8 @@ Everything is merged and live. `main` includes PRs #1–#17. Nothing is waiting 
 - **PR #16: artist panel header.**
   - Removed the "Artist signal" label, the "Text from Wikipedia, CC BY-SA" line (the "Read more on Wikipedia" link stays as attribution) and the Popularity Signal box.
   - Added the origin line under the genre: `🇬🇧 United Kingdom · Formed 1960`. Groups show `Formed` with the map year if it isn't estimated; solo artists show `Born` with `begin_year` from Supabase, because their map year is an estimate. Unknown parts are omitted.
+- **PR #18:** handoff update.
+- **PR #19: PRD Release 2, Live on stage** (see the Release 2 section). `npm run build` now also type-checks `web/functions/` (`tsc -p functions`).
 - **PR #17:** removed the Artist details section and the now-unused `eraDescription()`; tighter spacing between name, genre and origin line.
 - **Done in the dashboards** (through a Playwright MCP bridge to Chrome on the owner's Mac):
   - Supabase URL settings and the Google provider;
@@ -151,13 +165,15 @@ Everything is merged and live. `main` includes PRs #1–#17. Nothing is waiting 
 | Running the Release 1 migration from the Mac | Claude Code's auto-mode check blocked it as a production change | Ran after the owner explicitly approved migrations, upload and merge |
 | Scripts copied to `/tmp` on the Mac couldn't find `SUPABASE_DB_URL` | `load_dotenv()` searches from the script's folder, not the working directory | Use `load_dotenv(Path.cwd() / ".env")` for scripts run from `/tmp` (the repo copy is fine when run from the repo root) |
 | Wikipedia coverage below the PRD's 90% (top 10,000) | Only 58% of them have a Wikidata link in the dump; the Wikidata Query Service fill is slow (~6 s/query, 429 rate limits) and found only 553 more | Accepted at 53%; fallback line covers the rest; name-based matching is possible follow-up |
+| Testing the setlist.fm key with `curl` on the Mac | Claude Code's auto-mode check blocked a command that read the key file into a request | Verified through the deployed `/api/live` endpoint instead |
+| Second `/api/live` call came back `cached:false` | It went to a different Cloudflare data centre (MRS, then DEL); the Cache API is per colo | Expected; repeats in the same colo are cached |
 | Browser bridge: `Cannot read properties of undefined (reading 'content')` | `/tmp/mu-pw/session` held the old server's session id | `rm /tmp/mu-pw/session` after restarting the server |
 
 ## 6. Next steps
 
-1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because the current one was pasted into a chat.
-2. **Watch the first data:** check `public.events` and Cloudflare Web Analytics after a few days of traffic.
-3. **Next PRD work:** Release 2 (live concerts), then Release 3 (taste centre, using starred favourites), then Release 4.
+1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat again (for Release 2).
+2. **Watch the first data:** check `public.events` (including `live_tab_opened`: share of panels, `ms`, `cached`) and Cloudflare Web Analytics after a few days of traffic. Keep an eye on the setlist.fm daily limit (1,440 calls, about 700 new artists a day); if it's hit, raise the fresh window for inactive artists or pre-warm popular ones, as the PRD suggests.
+3. **Next PRD work:** Release 3 (taste centre, using starred favourites: T1–T8, T10), then Release 4 (polish: recently viewed, Surprise me, share cards, shortcuts, coach marks, accessibility). Optional from Release 2: L7 "on tour" badge (needs a call per panel open, so maybe only from cached data).
 4. **Optional:** raise Wikipedia coverage for the top 10,000 with name-based Wikipedia matching (must avoid wrong-article matches).
 5. **Optional, paid:** Google brand verification (see "Known limitation" above).
 6. **Optional:** let users delete their account themselves. Today the privacy policy asks them to contact the support email on Google's sign-in screen.
