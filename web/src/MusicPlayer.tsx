@@ -115,7 +115,12 @@ export function MusicControlBar({ player, bandName }: { player: PreviewPlayer; b
       <div className="music-bar-main">
         <div className="music-bar-title">
           <strong>{track.trackName}</strong>
-          <span>{bandName}</span>
+          {/* Same line as the title, so pausing never changes the bar's height. */}
+          {autoPlayEnabled ? (
+            <span>{bandName}</span>
+          ) : (
+            <span className="music-bar-note">Auto-play paused</span>
+          )}
         </div>
         <div className="music-bar-progress">
           <span>{formatTime(currentTime)}</span>
@@ -131,7 +136,6 @@ export function MusicControlBar({ player, bandName }: { player: PreviewPlayer; b
           />
           <span>{formatTime(total)}</span>
         </div>
-        {!autoPlayEnabled && <div className="music-bar-note">Auto-play paused</div>}
       </div>
       <button
         className="music-bar-mute"

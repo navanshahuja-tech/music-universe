@@ -2018,8 +2018,7 @@
   background: #eef6f5;
 }
 
-.music-bar-note {
-  margin-top: 3px;
+.music-bar-title .music-bar-note {
   color: #f2c46d;
   font-size: 9px;
   letter-spacing: 0.04em;
