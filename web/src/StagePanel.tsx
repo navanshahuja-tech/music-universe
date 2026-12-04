@@ -61,7 +61,7 @@ export function StagePanel({
                 {chip}
               </span>
             )}
-            {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </span>
         </button>
       )}
