@@ -7,6 +7,8 @@ import { useFavourites } from './lib/useFavourites'
 import { useWikiBio } from './lib/useWikiBio'
 import { fallbackLine, firstSentences } from './lib/bio'
 import { track } from './lib/track'
+import { cachedLiveTotal, useLiveData } from './lib/useLiveData'
+import { LivePanel } from './LivePanel'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -1565,6 +1567,21 @@ function App() {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
   const selectedId = selectedBand?.id ?? null
+  // Artist panel tab. Remembered per artist, so selecting another artist starts on Overview.
+  const [panelTabState, setPanelTabState] = useState<{ id: string | null; tab: 'overview' | 'live' }>({
+    id: null,
+    tab: 'overview',
+  })
+  const panelTab = panelTabState.id === selectedId ? panelTabState.tab : 'overview'
+  const live = useLiveData(selectedId, panelTab === 'live')
+  const liveTotal =
+    live.state.status === 'loaded'
+      ? live.state.data.status === 'ok'
+        ? live.state.data.total
+        : 0
+      : selectedId
+        ? cachedLiveTotal(selectedId)
+        : null
   useEffect(() => {
     if (!urlRestoredRef.current) return
     const pending = pendingUrlArtistRef.current
@@ -2390,6 +2407,38 @@ function App() {
                 <div className="no-results" role="alert">{detailError}</div>
               )}
 
+              <div className="panel-tabs" role="tablist" aria-label="Artist sections">
+                <button
+                  role="tab"
+                  aria-selected={panelTab === 'overview'}
+                  className={`panel-tab ${panelTab === 'overview' ? 'active' : ''}`}
+                  onClick={() => setPanelTabState({ id: selectedBand.id, tab: 'overview' })}
+                >
+                  Overview
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={panelTab === 'live'}
+                  className={`panel-tab ${panelTab === 'live' ? 'active' : ''}`}
+                  onClick={() => setPanelTabState({ id: selectedBand.id, tab: 'live' })}
+                >
+                  Live
+                  {liveTotal !== null && liveTotal > 0 && (
+                    <span className="panel-tab-badge">{liveTotal.toLocaleString()}</span>
+                  )}
+                </button>
+              </div>
+
+              {panelTab === 'live' ? (
+                <LivePanel
+                  key={selectedBand.id}
+                  bandName={selectedBand.name}
+                  state={live.state}
+                  onRetry={live.retry}
+                  player={player}
+                />
+              ) : (
+              <>
               {selectedMetadata && (
                 <>
               <div className="detail-section">
@@ -2451,6 +2500,8 @@ function App() {
                   })}
                 </div>
               </div>
+              </>
+              )}
 
               <a
                 className="lastfm-link"

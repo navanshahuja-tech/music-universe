@@ -36,6 +36,14 @@ Rounds of work so far:
 
 **PRD vs site:** the PRD assumed no accounts and local-only favourites (U3); the site already has Google sign-in with favourites in Supabase, so U3 is done. Next PRD releases: 2 (live concerts), 3 (taste centre: should use starred favourites), 4.
 
+## Release 2 (Live on stage, setlist.fm)
+
+- **What:** an **Overview | Live** tab bar in the artist panel. Live shows the 10 latest concerts (greyed out when the setlist isn't added yet) and the 10 most-played songs over the last 40 shows with songs, each with a ▶ that looks up an iTunes preview on first tap. Footer: sample size and date range, a "Full statistics" link and "Concert data from setlist.fm". Empty and error (with Retry) states. Nothing is fetched until the tab opens. L7 ("on tour" badge) was left out because it would need a call on every panel open.
+- **How:** `web/functions/api/live/[mbid].ts` is a Cloudflare Pages Function. It keeps `SETLISTFM_API_KEY` secret and edge-caches each artist (fresh 24 h; the stale copy, kept up to 7 days, is served when setlist.fm fails). The aggregation is in `web/functions/_lib/setlists.ts`. The front end is `web/src/lib/useLiveData.ts` and `web/src/LivePanel.tsx`, plus `fetchSongPreview()` in `web/src/lib/itunes.ts`.
+- **Analytics:** `live_tab_opened` (`status`, `cached`, `ms`), allowed by migration `20261206000000_events_live.sql`. Apply it before merging.
+- **Needs from the owner:** a free setlist.fm API key (https://www.setlist.fm/settings/api, non-commercial), stored as the Pages secret `SETLISTFM_API_KEY` (Production).
+- **Status:** see "Current state".
+
 ## 2. Current state
 
 Everything is merged and live. `main` includes PRs #1–#17. Nothing is waiting for review.
