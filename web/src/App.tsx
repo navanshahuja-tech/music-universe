@@ -31,7 +31,7 @@ import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
 import { WelcomePanel } from './WelcomePanel'
 import { dataUrl } from './dataUrl'
-import { ArtistArtwork, MusicControlBar, TopPreviews } from './MusicPlayer'
+import { MusicControlBar, TopPreviews } from './MusicPlayer'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
@@ -135,18 +135,12 @@ const SHOW_FAME_HEIGHT_TOGGLE = false
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
   '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .detail-panel.visible, .map-credit, .map-instructions'
+
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
   controller: true,
   flipY: false,
 })
-
-
-function formatListeners(listeners: number): string {
-  return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(
-    listeners,
-  )
-}
 
 const SEARCH_LIMIT = 6
 const MAX_LABELS = 320
@@ -1559,6 +1553,9 @@ function App() {
     setDetailExpanded(false)
     // Pause without changing the auto-play preference.
     stopPreviews()
+    // The search box showed this artist's name; leave anything else the user typed.
+    if (selectedBand && searchQuery.trim() === selectedBand.name) setSearchQuery('')
+    setSearchOpen(false)
     setSelectedBand(null)
     setSelectedMetadata(null)
     setDetailLoading(false)
@@ -1892,12 +1889,21 @@ function App() {
                   <strong>{band.name}</strong>
                   <span>{band.primary_genre}</span>
                 </span>
-                <span className="result-listeners">{formatListeners(band.popularity)}</span>
+                {bandsById.get(band.id) && (
+                  <span className="result-tier">
+                    {
+                      popularityTier(
+                        bandsById.get(band.id)!.fp,
+                        familyOf(bandsById.get(band.id)!.f).label,
+                      ).label
+                    }
+                  </span>
+                )}
                 <ArrowUpRight size={14} className="result-arrow" />
               </button>
             ))
           ) : searchBusy && !useLocalSearch ? (
-            <div className="no-results">Searching Supabase…</div>
+            <div className="no-results">Searching…</div>
           ) : (
             <div className="no-results">No artists found. Try another spelling.</div>
           )}
@@ -2273,7 +2279,6 @@ function App() {
                 {popularityTier(hoveredBand.band.fp, familyOf(hoveredBand.band.f).label).label}
               </span>
             </span>
-            <span className="tooltip-listeners">{formatListeners(hoveredBand.band.p)}</span>
           </div>
         )}
 
@@ -2327,17 +2332,7 @@ function App() {
               </div>
               <div className="detail-header">
               <div className="artist-identity">
-                <div className="artist-art">
-                  <span className="art-ring art-ring-one" />
-                  <span className="art-ring art-ring-two" />
-                  <span className="art-core">
-                    <ArtistArtwork url={player.previews[0]?.artworkUrl} name={selectedBand.name} />
-                  </span>
-                  <span className="art-spark art-spark-one" />
-                  <span className="art-spark art-spark-two" />
-                </div>
                 <div className="artist-copy">
-                  <span className="artist-kicker">CURRENTLY TUNED TO</span>
                   <div className="artist-name-row">
                     <h2>{selectedBand.name}</h2>
                     {auth.available && (
@@ -2489,7 +2484,6 @@ function App() {
               <div className="detail-section">
                 <div className="section-title">
                   <span>MUSIC DNA</span>
-                  <span>{selectedMetadata.tags.length.toString().padStart(2, '0')} TAGS</span>
                 </div>
                 <div className="tag-list">
                   {selectedMetadata.tags.slice(0, MAX_TAGS).map((tag, index) => (
@@ -2514,7 +2508,6 @@ function App() {
               <div className="neighbor-section">
                 <div className="section-title neighbor-title">
                   <span>SIMILAR ARTISTS</span>
-                  <span>{similarFromTags.length ? 'BY SOUND TAGS' : 'NEARBY ON MAP'}</span>
                 </div>
                 <div className="neighbor-list">
                   {nearestNeighbors.map((band, index) => {
@@ -2536,8 +2529,8 @@ function App() {
                           <strong>{band.name}</strong>
                           <span>{band.g}</span>
                         </span>
-                        <span className="neighbor-listeners">
-                          {formatListeners(band.p)}
+                        <span className="neighbor-tier">
+                          {popularityTier(band.fp, familyOf(band.f).label).label}
                         </span>
                         <ArrowUpRight size={14} className="neighbor-arrow" />
                       </button>
@@ -2558,12 +2551,6 @@ function App() {
                 <span>Explore on MusicBrainz</span>
                 <ExternalLink size={14} />
               </a>
-              <div className="panel-coordinate">
-                <span>POSITION IN THE ATLAS</span>
-                <span>
-                  {selectedBand.x.toFixed(1)} <i>/</i> {selectedBand.y.toFixed(1)}
-                </span>
-              </div>
               </div>
               <MusicControlBar player={player} bandName={selectedBand.name} />
             </>

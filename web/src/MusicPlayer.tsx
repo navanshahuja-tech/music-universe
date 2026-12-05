@@ -1,25 +1,10 @@
-import { useState } from 'react'
-import { ExternalLink, Headphones, Pause, Play, Volume2, VolumeX } from 'lucide-react'
+import { ExternalLink, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import type { PreviewPlayer } from './lib/usePreviewPlayer'
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
   const whole = Math.floor(seconds)
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
-}
-
-/** Album artwork for the artist header, falling back to the headphones icon. */
-export function ArtistArtwork({ url, name }: { url?: string; name: string }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  if (!url || failedUrl === url) return <Headphones size={27} strokeWidth={1.5} />
-  return (
-    <img
-      className="artist-artwork"
-      src={url}
-      alt={`Album artwork for ${name}`}
-      onError={() => setFailedUrl(url)}
-    />
-  )
 }
 
 /** "Top previews" list: skeleton while loading, up to 3 playable tracks. */
@@ -29,7 +14,6 @@ export function TopPreviews({ player }: { player: PreviewPlayer }) {
     <div className="detail-section">
       <div className="section-title">
         <span>TOP PREVIEWS</span>
-        <span>ITUNES · 30S</span>
       </div>
       {previewsLoading ? (
         <div className="preview-list" aria-busy="true" aria-label="Loading previews">
