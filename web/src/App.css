@@ -3273,3 +3273,288 @@ a.live-show:hover {
     transform: none;
   }
 }
+
+/* Taste centre (Release 3a): top-bar button and panel. Gold marks the user's own taste. */
+.taste-button.active {
+  color: #ffe6a6;
+  border-color: rgba(255, 214, 107, 0.45);
+  background: rgba(255, 214, 107, 0.08);
+}
+
+.taste-panel {
+  position: absolute;
+  z-index: 15;
+  top: 17px;
+  right: 18px;
+  display: flex;
+  width: min(365px, calc(100vw - 36px));
+  max-height: calc(100% - 34px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(255, 214, 107, 0.22);
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at 30% 0%, rgba(255, 214, 107, 0.07), transparent 45%),
+    rgba(13, 19, 25, 0.96);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(20px);
+  animation: taste-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes taste-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+.taste-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px 12px 18px;
+  border-bottom: 1px solid rgba(196, 218, 226, 0.08);
+}
+
+.taste-header h2 {
+  flex: 1;
+  margin: 0;
+  color: #edf5f4;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+
+.taste-mark {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  color: #ffd66b;
+  background: rgba(255, 214, 107, 0.12);
+  box-shadow: 0 0 14px rgba(255, 214, 107, 0.25);
+}
+
+.taste-body {
+  overflow-y: auto;
+  padding: 12px 18px 16px;
+  scrollbar-color: #34424b transparent;
+  scrollbar-width: thin;
+}
+
+.taste-text,
+.taste-home {
+  margin: 0 0 10px;
+  color: #c9d5d9;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.taste-home b {
+  color: #ffe6a6;
+  font-weight: 600;
+}
+
+.taste-show {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid rgba(255, 214, 107, 0.35);
+  border-radius: 6px;
+  color: #ffe6a6;
+  background: rgba(255, 214, 107, 0.07);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.taste-show:hover {
+  background: rgba(255, 214, 107, 0.14);
+}
+
+.taste-section {
+  padding-top: 16px;
+}
+
+.taste-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 8px;
+  color: #7f8f97;
+  font-size: 10.5px;
+}
+
+.taste-hint svg {
+  flex: none;
+  color: #ff8fa8;
+}
+
+.taste-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.taste-pick {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  border: 1px solid rgba(255, 214, 107, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 214, 107, 0.05);
+}
+
+/* Before there is a centre, a pick is a single button. */
+button.taste-pick {
+  gap: 6px;
+  padding: 4px 10px;
+  color: #dfe8ea;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.taste-pick.is-top {
+  border-color: rgba(255, 143, 168, 0.5);
+}
+
+.taste-pick-open {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border: 0;
+  color: #dfe8ea;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.taste-pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taste-pick .neighbor-signal {
+  width: 6px;
+  height: 6px;
+}
+
+.taste-top {
+  display: grid;
+  width: 26px;
+  height: 24px;
+  place-items: center;
+  padding: 0 4px 0 0;
+  border: 0;
+  color: #6f7f88;
+  background: transparent;
+  cursor: pointer;
+}
+
+.taste-top[aria-pressed="true"] {
+  color: #ff8fa8;
+}
+
+.taste-top:hover:not(:disabled) {
+  color: #ffb3c4;
+}
+
+.taste-top:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.taste-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+
+.taste-switch {
+  padding: 4px 10px;
+  border: 1px solid rgba(195, 216, 225, 0.18);
+  border-radius: 999px;
+  color: #9fb0ba;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.taste-switch.active {
+  border-color: rgba(164, 245, 217, 0.5);
+  color: #c7f5e1;
+  background: rgba(164, 245, 217, 0.08);
+}
+
+.taste-near-row {
+  display: flex;
+  align-items: center;
+}
+
+.taste-near-row .neighbor-row {
+  min-width: 0;
+  flex: 1;
+}
+
+.taste-add {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: #7d8d95;
+  background: transparent;
+  cursor: pointer;
+}
+
+.taste-add:hover {
+  color: #ffd66b;
+  background: rgba(255, 214, 107, 0.08);
+}
+
+/* Phones: a bottom sheet over the lower half of the map. */
+@media (max-width: 767px) {
+  .taste-panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 50vh;
+    max-height: 50dvh;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 12px 12px 0 0;
+    animation-name: taste-up;
+  }
+
+  .taste-body {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  @keyframes taste-up {
+    from {
+      opacity: 0;
+      transform: translateY(40px);
+    }
+  }
+}
+
+.taste-error {
+  margin: 0 0 10px;
+}

@@ -1,5 +1,5 @@
 # Checks every pull request before it can be merged: lint, type-check and build,
-# and the unit tests. Nothing is deployed from here (see deploy-pages.yml).
+# the unit tests, and an end-to-end smoke test of the build in Chromium. Nothing is deployed from here (see deploy-pages.yml).
 name: Checks
 
 on:
@@ -47,3 +47,9 @@ jobs:
 
       - name: Type-check and build
         run: npm run build
+
+      - name: Install Chromium for the smoke test
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke test (Playwright)
+        run: npm run e2e

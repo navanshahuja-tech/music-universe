@@ -9,9 +9,15 @@ const EMPTY: ReadonlySet<string> = new Set()
 
 export type Favourites = {
   ids: ReadonlySet<string>
+  /** Favourites marked "all-time favourite" (weight 2 in the taste centre). */
+  top: ReadonlySet<string>
+  /** The favourites have been loaded for the signed-in user. */
+  loaded: boolean
   error: string
   /** Star or unstar a band. Signed out, it remembers the band and starts sign-in. */
   toggle: (bandId: string) => void
+  /** Mark or unmark a favourite as an all-time favourite (the caller keeps the limit). */
+  setTop: (bandId: string, top: boolean) => void
 }
 
 function readPending(): string | null {
@@ -38,18 +44,34 @@ export function useFavourites(
 ): Favourites {
   const userId = user?.id ?? null
   // State is tagged with its owner, so another user (or signing out) never sees it.
-  const [state, setState] = useState<{ owner: string | null; ids: ReadonlySet<string> }>(
-    () => ({ owner: null, ids: new Set() }),
-  )
+  const [state, setState] = useState<{
+    owner: string | null
+    ids: ReadonlySet<string>
+    top: ReadonlySet<string>
+  }>(() => ({ owner: null, ids: new Set(), top: new Set() }))
   const [errorState, setErrorState] = useState<{ owner: string | null; message: string }>({
     owner: null,
     message: '',
   })
-  const ids = state.owner === userId && userId ? state.ids : EMPTY
+  const loaded = state.owner === userId && userId !== null
+  const ids = loaded ? state.ids : EMPTY
+  const top = loaded ? state.top : EMPTY
   const error = errorState.owner === userId ? errorState.message : ''
   const setIds = useCallback(
     (update: (current: ReadonlySet<string>) => ReadonlySet<string>) =>
-      setState((current) => ({ ...current, ids: update(current.ids) })),
+      setState((current) => {
+        const ids = update(current.ids)
+        // An unstarred band is no longer an all-time favourite either.
+        const top = [...current.top].every((id) => ids.has(id))
+          ? current.top
+          : new Set([...current.top].filter((id) => ids.has(id)))
+        return { ...current, ids, top }
+      }),
+    [],
+  )
+  const setTopIds = useCallback(
+    (update: (current: ReadonlySet<string>) => ReadonlySet<string>) =>
+      setState((current) => ({ ...current, top: update(current.top) })),
     [],
   )
 
@@ -91,13 +113,17 @@ export function useFavourites(
           .upsert({ band_id: pending }, { ignoreDuplicates: true })
         if (!pendingError) track('favourite_added', pending, { after_sign_in: true })
       }
-      const { data, error: loadError } = await client.from('favourites').select('band_id')
+      const { data, error: loadError } = await client.from('favourites').select('band_id, top')
       if (!active) return
       if (loadError) {
         setErrorState({ owner: userId, message: 'Could not load your favourites.' })
         return
       }
-      setState({ owner: userId, ids: new Set(data.map((row) => row.band_id as string)) })
+      setState({
+        owner: userId,
+        ids: new Set(data.map((row) => row.band_id as string)),
+        top: new Set(data.filter((row) => row.top === true).map((row) => row.band_id as string)),
+      })
       setErrorState({ owner: userId, message: '' })
     })()
     return () => {
@@ -127,5 +153,30 @@ export function useFavourites(
     [authLoading, ids, save, setIds, signIn, userId],
   )
 
-  return { ids, error, toggle }
+  const setTop = useCallback(
+    (bandId: string, on: boolean) => {
+      const client = supabase
+      if (!client || !userId || !ids.has(bandId)) return
+      const change = (current: ReadonlySet<string>, add: boolean) => {
+        const next = new Set(current)
+        if (add) next.add(bandId)
+        else next.delete(bandId)
+        return next
+      }
+      setErrorState({ owner: userId, message: '' })
+      setTopIds((current) => change(current, on))
+      void (async () => {
+        const { error: saveError } = await client
+          .from('favourites')
+          .update({ top: on })
+          .eq('band_id', bandId)
+        if (!saveError) return
+        setTopIds((current) => change(current, !on))
+        setErrorState(({ owner }) => ({ owner, message: 'Could not save this change.' }))
+      })()
+    },
+    [ids, setTopIds, userId],
+  )
+
+  return { ids, top, loaded, error, toggle, setTop }
 }

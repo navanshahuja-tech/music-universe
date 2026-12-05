@@ -209,6 +209,29 @@ Starring while signed out starts sign-in; the star is saved when they come back
 **Favourites** row under "All sounds" in the genre list that filters the map to them.
 Code: `web/src/lib/useAuth.ts`, `web/src/lib/useFavourites.ts`.
 
+### Taste centre (Release 3a)
+
+**Taste centre** in the top bar (or the T key) opens a panel built from the signed-in
+user's favourites; signed out, it explains sign-in and reopens after it. With 3 or more
+favourites on the map it shows:
+
+- a glowing **"You are here"** marker at the weighted centre of the favourites, and gold
+  rings round them, on the 2D map and the 3D globe (the globe has its own layout, so its
+  centre is the weighted mean of the favourites' globe positions);
+- the **home genre**: the most common genre family among the 25 artists nearest the
+  centre, and the runner-up when it has at least 4 of them ("on the edge of …");
+- the favourites, where up to 3 can be marked as **all-time favourites** (♥), which count
+  twice (`favourites.top`);
+- the **10 nearest artists** that aren't favourites, with "Underground only" and "Still
+  active" switches; ☆ stars one, which adds it to the centre.
+
+Opening a listed artist swaps in the artist panel; closing it returns to the taste
+centre. The maths is in `web/src/lib/taste.ts` (unit-tested), the panel in
+`web/src/TastePanel.tsx` and the marker in `web/src/mapLayers.ts`. Migration
+`20261209000000_taste_centre.sql` adds `favourites.top` (users may update only that
+column of their own rows) and the `taste_centre_created` event. **Apply it before the
+front end is deployed**: the app reads `favourites.top`.
+
 `favourites` is readable and writable only by its owner (`user_id = auth.uid()`);
 `anon` has no access. One-off setup:
 
@@ -267,6 +290,8 @@ never a user id
 - `search_used` (`how`: `enter` or `click`), `preview_played` (`from`: `previews` or
   `live`), `similar_clicked` (`rank`), and `map_ready` (`ms` since the page started
   loading, `view`).
+- `taste_centre_created` (migration `20261209000000_taste_centre.sql`): the first time a
+  browser shows a taste centre, with `picks`, `top` (all-time favourites) and `view`.
 
 `deep_link_opened` has `props.shared`: the Share button adds `&ref=share`, which is
 removed from the address on arrival. Reloads and back/forward steps aren't counted.
@@ -290,7 +315,14 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # type-check + production build to web/dist
 npm run lint
+npm test           # unit tests (Vitest, web/tests)
+npm run e2e        # smoke test of the build in Chromium (Playwright, web/e2e)
 ```
+
+The smoke test serves `web/dist` with `vite preview` on port 4173 (reusing one that is
+already running) and stubs Supabase, so it never touches the real database. Install a
+browser once with `npx playwright install chromium`. CI ("Checks") runs lint, the unit
+tests, the build and the smoke test on every pull request.
 
 ### Map rendering
 

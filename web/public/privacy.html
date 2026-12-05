@@ -108,7 +108,9 @@
       <p>
         When you star an artist, we store the artist's ID against your account so your favourites
         are there next time you sign in. Only you can see your favourites. Unstarring an artist
-        deletes it straight away.
+        deletes it straight away. If you mark up to three favourites as all-time favourites for
+        your taste centre, that mark is stored with them too. Your taste centre itself is worked out
+        in your browser from your favourites and isn't stored.
       </p>
 
       <h2>Where it's stored</h2>
@@ -123,6 +125,8 @@
       <ul>
         <li><code>mu-welcome-seen</code>: remembers that you've seen the welcome guide.</li>
         <li><code>mu-pending-favourite</code>: briefly remembers the artist you starred while signing in, then is cleared.</li>
+        <li><code>mu-taste-created</code>: remembers that this browser has shown a taste centre, so it is counted once.</li>
+        <li><code>mu-taste-return</code>: briefly remembers to reopen the taste centre after signing in, then is cleared.</li>
         <li>A Supabase sign-in session, only while you're signed in. Signing out removes it.</li>
       </ul>
       <p>We don't use advertising or tracking cookies.</p>
@@ -139,7 +143,8 @@
           <strong>Feature events</strong>, stored with Supabase: when a visit starts, the map
           finishes loading (and how long it took), an artist panel opens, a search result, similar
           artist or preview is chosen, a bio is shown, a shared link is opened or copied, an
-          artist is starred, or the Live tab is opened (with how long it took to load). Each
+          artist is starred, the Live tab is opened (with how long it took to load), or a taste
+          centre is shown for the first time (with how many favourites it uses). Each
           event records only its name, the artist's MusicBrainz ID where there is one, and the
           time. It never includes your account, email or IP address, so it can't be linked to
           you.
