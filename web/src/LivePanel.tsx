@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Pause, Play, RotateCw } from 'lucide-react'
 import { countryFlag } from './places'
 import { fetchSongPreview, type TrackPreview } from './lib/itunes'
@@ -153,6 +153,14 @@ export function LivePanel({
 }) {
   // Keyed by artist in App, so this resets when another artist is selected.
   const [previews, setPreviews] = useState<Record<string, SongPreviewState>>({})
+  // Aborted when the panel closes or another artist is shown, so a lookup that
+  // finishes late never starts a song nobody can see or stop.
+  const lookupsRef = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    lookupsRef.current = controller
+    return () => controller.abort()
+  }, [])
 
   const playSong = async (song: LiveSong) => {
     const known = previews[song.name]
@@ -161,8 +169,13 @@ export function LivePanel({
       return
     }
     if (known) return
+    const signal = lookupsRef.current?.signal
+    if (!signal || signal.aborted) return
+    // iOS only lets audio start inside the tap; unlock it before the lookup.
+    player.primeAudio()
     setPreviews((current) => ({ ...current, [song.name]: 'searching' }))
-    const found = await fetchSongPreview(bandName, song.name).catch(() => null)
+    const found = await fetchSongPreview(bandName, song.name, signal).catch(() => null)
+    if (signal.aborted) return
     setPreviews((current) => ({ ...current, [song.name]: found ?? 'none' }))
     if (found) player.togglePlay(found)
   }
