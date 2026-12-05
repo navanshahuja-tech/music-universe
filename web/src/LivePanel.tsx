@@ -169,7 +169,7 @@ export function LivePanel({
   const playSong = async (song: LiveSong) => {
     const known = previews[song.name]
     if (known && typeof known === 'object') {
-      player.togglePlay(known)
+      player.togglePlay(known, 'live')
       return
     }
     if (known) return
@@ -181,7 +181,7 @@ export function LivePanel({
     const found = await fetchSongPreview(bandName, song.name, signal).catch(() => null)
     if (signal.aborted) return
     setPreviews((current) => ({ ...current, [song.name]: found ?? 'none' }))
-    if (found) player.togglePlay(found)
+    if (found) player.togglePlay(found, 'live')
   }
 
   const attribution = (

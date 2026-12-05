@@ -7,6 +7,11 @@ export type TrackEvent =
   | 'link_shared'
   | 'favourite_added'
   | 'live_tab_opened'
+  | 'visit_started'
+  | 'search_used'
+  | 'preview_played'
+  | 'similar_clicked'
+  | 'map_ready'
 
 /**
  * Anonymous, fire-and-forget usage event (public.events is insert-only; no user id

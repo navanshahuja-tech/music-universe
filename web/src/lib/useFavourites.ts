@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './supabase'
+import { track } from './track'
 
 /** Band starred while signed out; saved once the user is back from Google sign-in. */
 const PENDING_KEY = 'mu-pending-favourite'
@@ -58,7 +59,11 @@ export function useFavourites(
       ? supabase.from('favourites').upsert({ band_id: bandId }, { ignoreDuplicates: true })
       : supabase.from('favourites').delete().eq('band_id', bandId)
     const { error: saveError } = await query
-    if (!saveError) return
+    if (!saveError) {
+      // Counted only once it is saved.
+      if (add) track('favourite_added', bandId)
+      return
+    }
     // Roll back the optimistic change.
     setIds((current) => {
       const next = new Set(current)
@@ -81,7 +86,10 @@ export function useFavourites(
       const pending = readPending()
       if (pending) {
         writePending(null)
-        await client.from('favourites').upsert({ band_id: pending }, { ignoreDuplicates: true })
+        const { error: pendingError } = await client
+          .from('favourites')
+          .upsert({ band_id: pending }, { ignoreDuplicates: true })
+        if (!pendingError) track('favourite_added', pending, { after_sign_in: true })
       }
       const { data, error: loadError } = await client.from('favourites').select('band_id')
       if (!active) return
