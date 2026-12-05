@@ -81,7 +81,10 @@ DOWNLOAD_CHUNK = 8 * 1024 * 1024
 TIER2_BATCH = 25_000
 UPSERT_BATCH = 5_000
 LOG_EVERY = 25_000
-# A run must produce at least this share of the requested artists, or nothing is written.
+# A run must find at least this share of the artists it can expect, or nothing is
+# written: the previous run's total (pipeline/last_sync.json) when there is one, since
+# MusicBrainz has fewer tagged artists than --total-size (272,466 in December 2026),
+# otherwise enough to fill the map.
 MIN_FILL = 0.9
 # An upload must keep at least this share of the Tier 1 artists now in the database.
 MIN_TIER1_KEPT = 0.9
@@ -431,6 +434,19 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+def expected_artists(args: argparse.Namespace) -> int:
+    """How many artists this run should find (see MIN_FILL)."""
+    wanted = min(args.total_size, args.limit or args.total_size)
+    try:
+        previous = json.loads(LAST_SYNC.read_text())
+        previous_total = int(previous["tier1"]) + int(previous["tier2"])
+    except (OSError, ValueError, KeyError, TypeError):
+        previous_total = 0
+    if previous_total:
+        return min(wanted, previous_total)
+    return min(wanted, args.tier1_size)
+
+
 def database_url() -> str:
     url = os.environ.get("SUPABASE_DB_URL")
     if not url:
@@ -459,9 +475,9 @@ def main() -> None:
         test_limit=args.limit,
         cache_path=None,
     )
-    wanted = min(args.total_size, args.limit or args.total_size)
-    if len(records) < MIN_FILL * wanted:
-        raise SystemExit(f"Only {len(records)} artists found, expected about {wanted}; nothing written")
+    expected = expected_artists(args)
+    if len(records) < MIN_FILL * expected:
+        raise SystemExit(f"Only {len(records)} artists found, expected about {expected}; nothing written")
     tier1_size = min(args.tier1_size, len(records))
     if not args.input:
         dump_path.unlink(missing_ok=True)
