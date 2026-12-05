@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
+import { rememberReturn } from './returnTo'
 import { supabase } from './supabase'
 
 export type Auth = {
@@ -40,6 +41,8 @@ export function useAuth(): Auth {
 
   const signIn = useCallback(async () => {
     if (!supabase) return
+    // Come back to the same artist and view after Google sends the user back.
+    rememberReturn()
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin + window.location.pathname },

@@ -39,6 +39,7 @@ import { LabelGrid } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
+import { takeReturn } from './lib/returnTo'
 import { normalizeName, searchLocal, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { useDeckRecovery } from './lib/useDeckRecovery'
@@ -529,7 +530,8 @@ function App() {
     [peekReserve],
   )
   const [overlayRects, setOverlayRects] = useState<Rect[]>([])
-  // 2D map (default) or 3D globe. Each keeps its own camera.
+  // 3D globe (the default, applied with the URL once the map has loaded) or 2D map.
+  // Each keeps its own camera.
   const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
   const [globePositions, setGlobePositions] = useState<Map<string, [number, number]> | null>(
     null,
@@ -1514,14 +1516,15 @@ function App() {
     setDetailError('')
   }
 
-  // Deep links: `?artist=<MusicBrainz id>` (plus `&view=3d`) mirrors the selection, so
+  // Deep links: `?artist=<MusicBrainz id>` (plus `&view=2d`) mirrors the selection, so
   // a link opens the same artist and the back button steps through artists.
   const urlRestoredRef = useRef(false)
   /** Artist being opened from the URL; the URL isn't rewritten until it is selected. */
   const pendingUrlArtistRef = useRef<string | null>(null)
   const applyUrl = (fromHistory: boolean) => {
     const params = new URLSearchParams(window.location.search)
-    const view = params.get('view') === '3d' ? '3d' : '2d'
+    // The globe is the default; only `view=2d` asks for the flat map.
+    const view = params.get('view') === '2d' ? '2d' : '3d'
     if (view !== viewMode) switchView(view)
     const id = params.get('artist')
     const band = id ? bandsById.get(id) : undefined
@@ -1540,10 +1543,16 @@ function App() {
     applyUrlRef.current = applyUrl
   })
   useEffect(() => {
-    if (urlRestoredRef.current || !bands.length || !stageSize.width) return
+    // Wait for the session too: after Google sign-in the page comes back to the bare
+    // address, and the artist and view the user left from are restored here.
+    if (urlRestoredRef.current || !bands.length || !stageSize.width || auth.loading) return
     urlRestoredRef.current = true
-    applyUrlRef.current(false)
-  }, [bands.length, stageSize.width])
+    const saved = takeReturn()
+    const restoring = saved !== null && !new URLSearchParams(window.location.search).has('artist')
+    if (restoring) window.history.replaceState(window.history.state, '', `${window.location.pathname}${saved}`)
+    // A restored page isn't a shared link, so it isn't counted as one.
+    applyUrlRef.current(restoring)
+  }, [auth.loading, bands.length, stageSize.width])
   useEffect(() => {
     const onPopState = () => applyUrlRef.current(true)
     window.addEventListener('popstate', onPopState)
@@ -1581,7 +1590,7 @@ function App() {
     const current = params.get('artist')
     if (selectedId) params.set('artist', selectedId)
     else params.delete('artist')
-    if (viewMode === '3d') params.set('view', '3d')
+    if (viewMode === '2d') params.set('view', '2d')
     else params.delete('view')
     const search = params.toString()
     const { pathname, hash } = window.location

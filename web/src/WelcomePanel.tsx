@@ -52,7 +52,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
     {
       icon: <Globe size={16} />,
       title: 'Switch 2D / 3D',
-      text: 'Use the toggle in the top bar to see the same map wrapped around a globe.',
+      text: 'Use the toggle in the top bar to switch between the globe and a flat map.',
     },
   ]
 
