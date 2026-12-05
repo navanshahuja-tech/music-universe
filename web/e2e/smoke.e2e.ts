@@ -165,7 +165,9 @@ test('a link to a Tier 2 artist (not on the map) opens it and loads its neighbou
     return json(single ? row : [tier2])
   })
   await page.goto(`/?view=2d&artist=${tier2.id}`)
-  await expect(page.locator('.detail-panel.visible h2')).toHaveText(tier2.name)
+  await expect(page.locator('.meta-number')).toHaveText(POINTS.length.toLocaleString('en-US'))
+  // The artist is looked up only after the map is ready, so allow a slow runner more time.
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText(tier2.name, { timeout: 15_000 })
   await expect(page).toHaveURL(new RegExp(`artist=${tier2.id}`))
   // Zoomed in on the artist, the map asks for the Tier 2 artists around it.
   await expect.poll(() => boxes.length).toBeGreaterThan(0)
