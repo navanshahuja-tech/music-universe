@@ -17,6 +17,8 @@ type Cached = LiveSummary | { status: 'empty' }
 type Stored = { fetchedAt: number; body: Cached }
 
 const FRESH_MS = 24 * 60 * 60 * 1000
+/** A one-page summary (page 2 failed, e.g. rate limit) is refreshed after an hour. */
+const PARTIAL_FRESH_MS = 60 * 60 * 1000
 const KEEP_SECONDS = 7 * 24 * 60 * 60
 const PAGE_GAP_MS = 600
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -30,8 +32,9 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      // The edge cache below does the caching; browsers keep a short copy only.
-      'cache-control': 'public, max-age=300',
+      // The edge cache below does the caching; browsers keep a short copy of good
+      // answers only, so Retry after an error always reaches the server.
+      'cache-control': status < 400 ? 'public, max-age=300' : 'no-store',
     },
   })
 }
@@ -52,20 +55,24 @@ async function fetchPage(env: Env, mbid: string, page: number): Promise<SetlistP
   return (await response.json()) as SetlistPage
 }
 
-async function fetchSummary(env: Env, mbid: string): Promise<Cached> {
+async function fetchSummary(env: Env, mbid: string): Promise<{ body: Cached; partial: boolean }> {
   const first = await fetchPage(env, mbid, 1)
-  if (!first || !first.setlist?.length) return { status: 'empty' }
+  if (!first || !Array.isArray(first.setlist) || !first.setlist.length) {
+    return { body: { status: 'empty' }, partial: false }
+  }
   const pages = [first]
+  let partial = false
   if ((first.total ?? 0) > (first.itemsPerPage ?? 20)) {
     await sleep(PAGE_GAP_MS)
     try {
       const second = await fetchPage(env, mbid, 2)
       if (second) pages.push(second)
     } catch {
-      // One page is still a useful (smaller) sample.
+      // One page is still a useful (smaller) sample, but try again sooner.
+      partial = true
     }
   }
-  return summarise(pages)
+  return { body: summarise(pages), partial }
 }
 
 export const onRequestGet = async (context: {
@@ -80,7 +87,8 @@ export const onRequestGet = async (context: {
   if (!context.env.SETLISTFM_API_KEY) return json({ status: 'unavailable' }, 503)
 
   const cache = (globalThis.caches as unknown as { default: Cache }).default
-  const cacheKey = new Request(`https://cache.internal/live/v1/${mbid}`)
+  // v2: summaries gained `upcoming`; older cached copies are not reused.
+  const cacheKey = new Request(`https://cache.internal/live/v2/${mbid}`)
   let stored: Stored | null = null
   try {
     const hit = await cache.match(cacheKey)
@@ -93,9 +101,10 @@ export const onRequestGet = async (context: {
   }
 
   try {
-    const body = await fetchSummary(context.env, mbid)
+    const { body, partial } = await fetchSummary(context.env, mbid)
     const fetchedAt = Date.now()
-    const record: Stored = { fetchedAt, body }
+    // A partial summary is stored as if older, so it counts as fresh for an hour only.
+    const record: Stored = { fetchedAt: partial ? fetchedAt - FRESH_MS + PARTIAL_FRESH_MS : fetchedAt, body }
     context.waitUntil(
       cache.put(
         cacheKey,

@@ -1,32 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { LiveSummary, RecentShow, TopSong } from '../../functions/_lib/setlists'
 import { track } from './track'
 
-export type LiveShow = {
-  date: string | null
-  venue: string
-  city: string
-  country: string
-  countryCode: string
-  tour: string | null
-  songs: number
-  url: string | null
-}
-
-export type LiveSong = { name: string; count: number; cover: boolean; coverOf: string | null }
-
-export type LiveData =
-  | {
-      status: 'ok'
-      total: number
-      sampleSize: number
-      from: string | null
-      to: string | null
-      recent: LiveShow[]
-      topSongs: LiveSong[]
-      artistUrl: string | null
-      statsUrl: string | null
-    }
-  | { status: 'empty' }
+// One definition of the /api/live response, shared with the Pages Function.
+export type LiveShow = RecentShow
+export type LiveSong = TopSong
+export type LiveData = LiveSummary | { status: 'empty' }
 
 export type LiveState =
   | { status: 'idle' }
@@ -59,7 +38,10 @@ async function load(mbid: string): Promise<LiveData> {
     })
   }
   if (!ok) throw new Error('Live data unavailable')
-  return body as LiveData
+  const data = body as LiveData
+  // Browsers may still hold a copy from before `upcoming` existed.
+  if (data.status === 'ok' && !Array.isArray(data.upcoming)) return { ...data, upcoming: [] }
+  return data
 }
 
 /**
@@ -87,6 +69,9 @@ export function useLiveData(mbid: string | null, enabled: boolean) {
     )
     return () => {
       current = false
+      // A failure only describes the attempt that made it: when the user leaves and
+      // comes back (or retries), show loading again rather than the old error.
+      setFailed((previous) => (previous?.mbid === mbid ? null : previous))
     }
   }, [attempt, enabled, mbid])
 

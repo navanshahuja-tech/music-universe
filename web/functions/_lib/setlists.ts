@@ -53,6 +53,8 @@ export type LiveSummary = {
   sampleSize: number
   from: string | null
   to: string | null
+  /** Announced shows dated after today, soonest first. */
+  upcoming: RecentShow[]
   recent: RecentShow[]
   topSongs: TopSong[]
   artistUrl: string | null
@@ -62,20 +64,29 @@ export type LiveSummary = {
 /** Most-played songs are counted over at most this many shows (two API pages). */
 export const SAMPLE_SHOWS = 40
 const RECENT_SHOWS = 10
+const UPCOMING_SHOWS = 5
 const TOP_SONGS = 10
 
-/** "23-08-2026" → "2026-08-23"; anything else → null. */
-export function isoDate(eventDate: string | undefined): string | null {
-  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(eventDate ?? '')
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : null
+/** "23-08-2026" → "2026-08-23"; anything else (including "00-00-2026") → null. */
+export function isoDate(eventDate: unknown): string | null {
+  const match = typeof eventDate === 'string' ? /^(\d{2})-(\d{2})-(\d{4})$/.exec(eventDate) : null
+  if (!match) return null
+  const [, day, month, year] = match
+  if (+month < 1 || +month > 12 || +day < 1 || +day > 31) return null
+  return `${year}-${month}-${day}`
 }
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
 /** Songs actually played in a setlist: no tape (intro music) and no blank names. */
 export function playedSongs(setlist: Setlist): SetlistSong[] {
   const songs: SetlistSong[] = []
-  for (const set of setlist.sets?.set ?? []) {
-    for (const song of set.song ?? []) {
-      if (song.tape || !song.name?.trim()) continue
+  // Fan-entered data: guard every level, so one odd setlist can't break the summary.
+  const sets = Array.isArray(setlist.sets?.set) ? setlist.sets.set : []
+  for (const set of sets) {
+    const list = Array.isArray(set?.song) ? set.song : []
+    for (const song of list) {
+      if (!song || song.tape || !text(song.name)) continue
       songs.push(song)
     }
   }
@@ -101,23 +112,44 @@ export function statsUrl(artistUrl: string | undefined): string | null {
   return artistUrl.includes('/setlists/') ? artistUrl.replace('/setlists/', '/stats/') : null
 }
 
-export function summarise(pages: SetlistPage[]): LiveSummary {
-  const setlists = pages.flatMap((page) => page.setlist ?? [])
-  const total = pages[0]?.total ?? setlists.length
-
-  const recent: RecentShow[] = setlists.slice(0, RECENT_SHOWS).map((setlist) => ({
+function toShow(setlist: Setlist): RecentShow {
+  return {
     date: isoDate(setlist.eventDate),
-    venue: setlist.venue?.name?.trim() || 'Unknown venue',
-    city: setlist.venue?.city?.name?.trim() ?? '',
-    country: setlist.venue?.city?.country?.name?.trim() ?? '',
-    countryCode: setlist.venue?.city?.country?.code?.trim() ?? '',
-    tour: setlist.tour?.name?.trim() || null,
+    venue: text(setlist.venue?.name) || 'Unknown venue',
+    city: text(setlist.venue?.city?.name),
+    country: text(setlist.venue?.city?.country?.name),
+    countryCode: text(setlist.venue?.city?.country?.code),
+    tour: text(setlist.tour?.name) || null,
     songs: playedSongs(setlist).length,
-    url: setlist.url ?? null,
-  }))
+    url: typeof setlist.url === 'string' ? setlist.url : null,
+  }
+}
+
+/**
+ * `today` is an ISO date ("2026-12-05"); shows after it are listed as upcoming and
+ * kept out of the recent list and the most-played sample.
+ */
+export function summarise(
+  pages: SetlistPage[],
+  today: string = new Date().toISOString().slice(0, 10),
+): LiveSummary {
+  const setlists = pages.flatMap((page) => (Array.isArray(page?.setlist) ? page.setlist : []))
+  const total = typeof pages[0]?.total === 'number' ? pages[0].total : setlists.length
+  const isUpcoming = (setlist: Setlist) => {
+    const date = isoDate(setlist.eventDate)
+    return date !== null && date > today
+  }
+  const past = setlists.filter((setlist) => !isUpcoming(setlist))
+
+  const upcoming = setlists
+    .filter(isUpcoming)
+    .map(toShow)
+    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+    .slice(0, UPCOMING_SHOWS)
+  const recent = past.slice(0, RECENT_SHOWS).map(toShow)
 
   // Count each song once per show, over the latest shows that have songs.
-  const sample = setlists.slice(0, SAMPLE_SHOWS).filter((setlist) => playedSongs(setlist).length)
+  const sample = past.slice(0, SAMPLE_SHOWS).filter((setlist) => playedSongs(setlist).length)
   const counts = new Map<
     string,
     { count: number; spellings: Map<string, number>; coverOf: string | null; order: number }
@@ -125,7 +157,7 @@ export function summarise(pages: SetlistPage[]): LiveSummary {
   for (const setlist of sample) {
     const seen = new Set<string>()
     for (const song of playedSongs(setlist)) {
-      const name = song.name!.trim()
+      const name = text(song.name)
       const key = songKey(name)
       if (!key || seen.has(key)) continue
       seen.add(key)
@@ -136,7 +168,7 @@ export function summarise(pages: SetlistPage[]): LiveSummary {
       }
       entry.count += 1
       entry.spellings.set(name, (entry.spellings.get(name) ?? 0) + 1)
-      if (song.cover?.name && !entry.coverOf) entry.coverOf = song.cover.name.trim()
+      if (text(song.cover?.name) && !entry.coverOf) entry.coverOf = text(song.cover?.name)
     }
   }
   const topSongs: TopSong[] = [...counts.values()]
@@ -149,7 +181,7 @@ export function summarise(pages: SetlistPage[]): LiveSummary {
 
   const dates = sample.map((setlist) => isoDate(setlist.eventDate)).filter((d): d is string => !!d)
   dates.sort()
-  const artistUrl = setlists.find((setlist) => setlist.artist?.url)?.artist?.url ?? null
+  const artistUrl = text(setlists.find((setlist) => text(setlist.artist?.url))?.artist?.url) || null
 
   return {
     status: 'ok',
@@ -157,6 +189,7 @@ export function summarise(pages: SetlistPage[]): LiveSummary {
     sampleSize: sample.length,
     from: dates[0] ?? null,
     to: dates[dates.length - 1] ?? null,
+    upcoming,
     recent,
     topSongs,
     artistUrl,

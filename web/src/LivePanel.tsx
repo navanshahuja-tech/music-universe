@@ -35,9 +35,9 @@ function formatRange(from: string | null, to: string | null): string {
 
 type SongPreviewState = 'searching' | 'none' | TrackPreview
 
-function ShowRow({ show }: { show: LiveShow }) {
+function ShowRow({ show, upcoming = false }: { show: LiveShow; upcoming?: boolean }) {
   const place = [show.city, show.country].filter(Boolean).join(', ')
-  const empty = show.songs === 0
+  const empty = !upcoming && show.songs === 0
   const content = (
     <>
       <span className="live-show-date">{formatDate(show.date)}</span>
@@ -52,7 +52,11 @@ function ShowRow({ show }: { show: LiveShow }) {
         </span>
       </span>
       <span className="live-show-songs">
-        {empty ? 'setlist not yet added' : `${show.songs} ${show.songs === 1 ? 'song' : 'songs'}`}
+        {upcoming
+          ? ''
+          : empty
+            ? 'setlist not yet added'
+            : `${show.songs} ${show.songs === 1 ? 'song' : 'songs'}`}
       </span>
     </>
   )
@@ -233,6 +237,19 @@ export function LivePanel({
 
   return (
     <div className="live-panel">
+      {data.upcoming.length > 0 && (
+        <div className="detail-section live-section">
+          <div className="section-title">
+            <span>UPCOMING SHOWS</span>
+          </div>
+          <div className="live-show-list">
+            {data.upcoming.map((show, index) => (
+              <ShowRow key={`${show.url ?? index}`} show={show} upcoming />
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="detail-section live-section">
         <div className="section-title">
           <span>RECENT CONCERTS</span>
