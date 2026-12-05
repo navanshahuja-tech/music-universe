@@ -233,11 +233,6 @@ export function LivePanel({
 
   return (
     <div className="live-panel">
-      <div className="live-total">
-        <strong>{data.total.toLocaleString()}</strong>
-        <span>{data.total === 1 ? 'show' : 'shows'} on setlist.fm</span>
-      </div>
-
       <div className="detail-section live-section">
         <div className="section-title">
           <span>RECENT CONCERTS</span>

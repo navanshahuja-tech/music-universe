@@ -106,8 +106,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             <p>
               The globe is the same map wrapped around a sphere: the centre of the flat map
               faces you and its edges meet at the back, so neighbourhoods are identical in
-              both views. With <b>Fame height</b> on, each genre’s legends float above the
-              globe and underground artists stay on its surface.
+              both views. Each genre’s legends float above the globe and underground artists
+              stay on its surface.
             </p>
           </section>
 

@@ -93,10 +93,6 @@
   align-items: center;
 }
 
-
-
-
-
 .topbar-meta {
   min-width: 220px;
   justify-content: flex-end;
@@ -213,7 +209,6 @@
   z-index: 3 !important;
 }
 
-
 .legend-heading-left {
   display: flex;
   align-items: center;
@@ -223,9 +218,6 @@
   font-weight: 650;
   letter-spacing: 0.16em;
 }
-
-
-
 
 .search-panel {
   position: absolute;
@@ -374,11 +366,11 @@
   text-transform: capitalize;
 }
 
-.result-listeners,
-.neighbor-listeners {
+.result-tier,
+.neighbor-tier {
+  flex: none;
   color: #71818b;
   font-size: 9px;
-  font-variant-numeric: tabular-nums;
 }
 
 .result-arrow {
@@ -390,14 +382,6 @@
   color: #87949d;
   font-size: 11px;
 }
-
-
-
-
-
-
-
-
 
 .genre-legend,
 .festival-panel,
@@ -611,12 +595,6 @@
   text-transform: capitalize;
 }
 
-.tooltip-listeners {
-  color: #89979e;
-  font-size: 9px;
-  font-variant-numeric: tabular-nums;
-}
-
 .detail-panel {
   position: absolute;
   z-index: 16;
@@ -676,7 +654,6 @@
   gap: 7px;
 }
 
-
 .artist-identity {
   display: flex;
   align-items: center;
@@ -686,76 +663,8 @@
   padding-right: 28px;
 }
 
-.artist-art {
-  position: relative;
-  display: grid;
-  width: 70px;
-  height: 70px;
-  flex: none;
-  place-items: center;
-}
-
-.art-ring,
-.art-core {
-  position: absolute;
-  border-radius: 50%;
-}
-
-.art-ring-one {
-  inset: 1px;
-  border: 1px solid rgba(164, 245, 217, 0.19);
-  box-shadow: inset 0 0 19px rgba(164, 245, 217, 0.04);
-}
-
-.art-ring-two {
-  inset: 9px;
-  border: 1px dashed rgba(164, 245, 217, 0.26);
-  animation: orbit 19s linear infinite;
-}
-
-.art-core {
-  display: grid;
-  width: 43px;
-  height: 43px;
-  place-items: center;
-  border: 1px solid rgba(164, 245, 217, 0.32);
-  color: #a4f5d9;
-  background:
-    radial-gradient(circle at 34% 30%, rgba(164, 245, 217, 0.25), transparent 48%),
-    #172622;
-  box-shadow: 0 0 29px rgba(97, 226, 184, 0.1);
-}
-
-.art-spark {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #c2ffe6;
-  box-shadow: 0 0 8px #9df0d2;
-}
-
-.art-spark-one {
-  top: 8px;
-  right: 11px;
-}
-
-.art-spark-two {
-  bottom: 12px;
-  left: 3px;
-  width: 3px;
-  height: 3px;
-}
-
 .artist-copy {
   min-width: 0;
-}
-
-.artist-kicker {
-  color: #74858b;
-  font-size: 8px;
-  font-weight: 600;
-  letter-spacing: 0.15em;
 }
 
 .artist-copy h2 {
@@ -802,19 +711,6 @@
 .artist-origin-dot {
   color: #55636c;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 .detail-section {
   padding: 18px 0 15px;
@@ -979,27 +875,6 @@
   font-weight: 750;
 }
 
-.panel-coordinate {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 13px;
-  color: #63727b;
-  font-size: 7px;
-  letter-spacing: 0.1em;
-}
-
-.panel-coordinate > span:last-child {
-  color: #89989b;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
-}
-
-.panel-coordinate i {
-  padding: 0 3px;
-  color: #52615f;
-  font-style: normal;
-}
-
 .map-credit {
   position: absolute;
   z-index: 5;
@@ -1112,18 +987,11 @@
     inset: 58px 0 0;
   }
 
-
-
-
   .search-panel {
     top: 123px;
     left: 13px;
     width: min(224px, calc(100vw - 26px));
   }
-
-
-
-
 
   .genre-legend,
   .genre-legend.is-closed,
@@ -1161,16 +1029,6 @@
     margin: 13px 0 14px;
   }
 
-  .artist-art {
-    width: 60px;
-    height: 60px;
-  }
-
-  .art-core {
-    width: 38px;
-    height: 38px;
-  }
-
   .map-tooltip {
     max-width: min(230px, calc(100vw - 30px));
   }
@@ -1180,8 +1038,6 @@
   .meta-label {
     display: none;
   }
-
-
 
 }
 
@@ -1727,7 +1583,6 @@
 /* Bottom-left dock: genre legend with the collapsible festival panel to its right
    (stacked above it on narrow screens). */
 
-
 .festival-panel.is-closed .legend-heading {
   border-bottom: 0;
 }
@@ -1765,19 +1620,6 @@
 }
 
 /* Audio previews (iTunes): header artwork, top previews list, sticky control bar. */
-.art-core:has(.artist-artwork) {
-  overflow: hidden;
-  width: 52px;
-  height: 52px;
-}
-
-.artist-artwork {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-}
 
 .preview-list {
   display: flex;
@@ -1973,9 +1815,15 @@
 }
 
 .music-bar-title span {
-  flex: none;
+  /* Long artist names shrink with an ellipsis instead of squeezing out the title. */
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
   color: #6f8a86;
   font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .music-bar-progress {
@@ -2025,7 +1873,6 @@
 }
 
 /* Fame & Era panel: stacked above the Festivals panel, right of the genre legend. */
-
 
 .stage-panel.is-closed .legend-heading,
 .explore-panel.is-closed .legend-heading {
@@ -2116,7 +1963,6 @@
 .stage-clear:hover {
   background: rgba(164, 245, 217, 0.1);
 }
-
 
 .stage-panel .stage-active-chip {
   max-width: 92px;
@@ -2808,6 +2654,7 @@
 
 .artist-bio-text {
   margin: 0;
+  overflow-wrap: anywhere;
   color: #c3d0d6;
   font-size: 13px;
   line-height: 1.55;
@@ -3031,22 +2878,6 @@
 /* Live tab (setlist.fm). */
 .live-panel {
   padding-top: 12px;
-}
-
-.live-total {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  color: #8d9ca2;
-  font-size: 11px;
-}
-
-.live-total strong {
-  color: #edf5f4;
-  font-size: 20px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: -0.03em;
 }
 
 .live-show-list,
