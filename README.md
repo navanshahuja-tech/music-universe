@@ -442,11 +442,16 @@ then says "No audio previews available".
 
 ### Shareable artist links
 
-Selecting an artist sets `?artist=<MusicBrainz id>` (plus `&view=3d` on the globe) with
-`history.pushState`, so a copied URL opens the same artist and the back button steps
-through artists. The link button next to the star copies the link on desktop and opens
-the share sheet on phones. Links skip the first-visit welcome guide; unknown ids are
-ignored.
+The site opens on the 3D globe. Selecting an artist sets `?artist=<MusicBrainz id>`
+(plus `&view=2d` on the flat map) with `history.pushState`, so a copied URL opens the
+same artist and the back button steps through artists. Older links with `&view=3d`
+still open the globe. The link button next to the star copies the link on desktop and
+opens the share sheet on phones. Links skip the first-visit welcome guide; unknown ids
+are ignored.
+
+Google sign-in returns to the bare site address, so `src/lib/returnTo.ts` saves the
+page's `?artist=…&view=…` just before the redirect (for 15 minutes) and restores it once
+the session has been read. A star tapped while signed out is saved after sign-in.
 
 ### Live on stage (setlist.fm)
 

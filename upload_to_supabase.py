@@ -58,8 +58,16 @@ ON CONFLICT (id) DO UPDATE SET
     popularity = EXCLUDED.popularity,
     similar_ids = EXCLUDED.similar_ids
 """
+# Bands that dropped out of the map are deleted, except ones somebody has starred:
+# those stay in public.bands so nobody's favourites disappear (the favourites
+# foreign key is ON DELETE RESTRICT, so a delete would fail anyway).
 DELETE_STALE_SQL = """
 DELETE FROM public.bands AS b
+WHERE NOT EXISTS (SELECT 1 FROM pg_temp.bands_staging AS s WHERE s.id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM public.favourites AS f WHERE f.band_id = b.id)
+"""
+KEPT_FOR_FAVOURITES_SQL = """
+SELECT count(*) FROM public.bands AS b
 WHERE NOT EXISTS (SELECT 1 FROM pg_temp.bands_staging AS s WHERE s.id = b.id)
 """
 
@@ -111,6 +119,13 @@ def upload(path: Path, database_url: str, keep_stale: bool) -> tuple[int, int, i
             if not keep_stale:
                 cursor.execute(DELETE_STALE_SQL)
                 deleted_rows = cursor.rowcount
+                cursor.execute(KEPT_FOR_FAVOURITES_SQL)
+                kept = cursor.fetchone()[0]
+                if kept:
+                    logger.info(
+                        "Kept %s band(s) that are no longer on the map because users starred them",
+                        kept,
+                    )
             cursor.execute("SELECT count(*) FROM public.bands")
             total_rows = cursor.fetchone()[0]
     return staged_rows, upserted_rows, deleted_rows, total_rows
