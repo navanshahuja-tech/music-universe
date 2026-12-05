@@ -99,6 +99,9 @@ FALLBACK_JITTER = 6.0
 SYNC_COLUMNS = (*CSV_COLUMNS, "tier", "family")
 # How many times Tier 2 is pushed apart (from itself and from the fixed Tier 1 dots).
 TIER2_SEPARATION_ITERATIONS = 60
+# Stop pushing apart if the close pairs alone would need more memory than this many.
+MAX_SEPARATION_PAIRS = 5_000_000
+GOLDEN_ANGLE = np.pi * (3.0 - np.sqrt(5.0))
 DUST_MAGIC = b"MUD1"
 PUBLIC_DIR = ROOT / "web" / "public"
 DUST_FILE = "tier2_dust.bin"
@@ -274,12 +277,21 @@ def separate_from_fixed(
     """
     if len(moving) == 0:
         return moving
+    moving = spread_stacks(moving, min_distance)
     points = np.vstack([fixed, moving]).astype(np.float64)
     is_fixed = np.zeros(len(points), dtype=bool)
     is_fixed[: len(fixed)] = True
     rng = np.random.default_rng(seed)
     for iteration in range(iterations):
-        pairs = cKDTree(points).query_pairs(min_distance, output_type="ndarray")
+        tree = cKDTree(points)
+        # Counted first (cheap), so a dense patch can't run the runner out of memory.
+        close = (int(tree.count_neighbors(tree, min_distance)) - len(points)) // 2
+        if close > MAX_SEPARATION_PAIRS:
+            logger.warning(
+                "Tier 2 overlap removal stopped after %s iterations: %s close pairs left", iteration, close
+            )
+            break
+        pairs = tree.query_pairs(min_distance, output_type="ndarray")
         if len(pairs):
             pairs = pairs[~(is_fixed[pairs[:, 0]] & is_fixed[pairs[:, 1]])]
         if len(pairs) == 0:
@@ -305,6 +317,35 @@ def separate_from_fixed(
     else:
         logger.info("Tier 2 overlap removal stopped after %s iterations", iterations)
     return points[len(fixed):]
+
+
+def spread_stacks(points: np.ndarray, min_distance: float) -> np.ndarray:
+    """Fan out points that share a ``min_distance`` grid cell into a sunflower spiral
+    around the cell's first point (the most popular, as rows are sorted by popularity).
+
+    Tier 2 artists with identical tags land on exactly the same spot, thousands at a
+    time, and a stack of n points has n²/2 close pairs, too many to push apart pair by
+    pair. After this, every point has only a handful of close neighbours.
+    """
+    if len(points) < 2:
+        return points.astype(np.float64, copy=True)
+    cells = np.floor(points / min_distance).astype(np.int64)
+    _, group, counts = np.unique(cells, axis=0, return_inverse=True, return_counts=True)
+    group = group.reshape(-1)
+    order = np.argsort(group, kind="stable")
+    starts = np.concatenate(([0], np.cumsum(counts)[:-1]))
+    rank = np.empty(len(points), dtype=np.int64)
+    rank[order] = np.arange(len(points)) - starts[group[order]]
+    first = np.empty(len(counts), dtype=np.int64)
+    first[group[order[starts]]] = order[starts]
+    centre = points[first[group]]
+    radius = 0.75 * min_distance * np.sqrt(rank)
+    angle = rank * GOLDEN_ANGLE
+    spread = centre + np.column_stack((radius * np.cos(angle), radius * np.sin(angle)))
+    stacked = int((counts > 1).sum())
+    if stacked:
+        logger.info("Fanned out %s stacks of Tier 2 artists (largest: %s)", stacked, int(counts.max()))
+    return spread
 
 
 # --- 4. Outputs --------------------------------------------------------------------------
