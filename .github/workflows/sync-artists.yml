@@ -1,11 +1,14 @@
 # Monthly two-tier artist sync (pipeline/sync_artists.py).
 #
 # build (1st of each month, or Run workflow): downloads the latest MusicBrainz dump,
-#   rebuilds the map (Tier 1, web/public/map_points*.json) and places Tier 2, runs the
-#   web tests on the new map, saves every row as the "bands-sync" artifact and opens a
-#   pull request with the new map files. The database is not touched yet.
-# apply (when that pull request is merged): upserts the artifact into public.bands, so
-#   the database changes together with the deploy of the new map.
+#   rebuilds the map (Tier 1, web/public/map_points*.json) and places Tier 2, looks up
+#   the map artists' Wikipedia articles (build_wiki_links.py, public APIs only), runs
+#   the web tests on the new map, saves every row and the links as the "bands-sync"
+#   artifact and opens a pull request with the new map files. The database is not
+#   touched yet.
+# apply (when that pull request is merged): upserts the artifact into public.bands,
+#   then writes the Wikipedia links, so the database changes together with the deploy
+#   of the new map.
 #
 # One-time setup (see README, "Monthly artist sync"):
 #   * pipeline/tier2_migration.sql run in Supabase.
@@ -57,7 +60,25 @@ jobs:
         run: pip install -r pipeline/requirements.txt
 
       - name: Build the map and Tier 2
-        run: python pipeline/sync_artists.py --no-upload
+        run: python pipeline/sync_artists.py --no-upload --keep-dump output/artist.tar.xz
+
+      # Bios are a bonus: if Wikidata is down, the map still ships and apply keeps the
+      # links already in the database. The dump is deleted either way (next step).
+      - name: Look up Wikipedia articles for the map artists
+        continue-on-error: true
+        timeout-minutes: 90
+        run: |
+          # Written under another name and renamed only when complete: the script saves
+          # the ids before it looks up titles, and a half-finished file would clear
+          # everyone's bios on upload.
+          rm -f output/wiki_links.csv
+          python build_wiki_links.py --dump output/artist.tar.xz --output output/wiki_links.partial.csv
+          mv output/wiki_links.partial.csv output/wiki_links.csv
+          rm -f output/artist.tar.xz
+
+      - name: Free the dump's disk space
+        if: always()
+        run: rm -f output/artist.tar.xz output/wiki_links.partial.csv
 
       - uses: actions/setup-node@v4
         with:
@@ -79,7 +100,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bands-sync
-          path: output/bands_sync.csv.gz
+          path: |
+            output/bands_sync.csv.gz
+            output/wiki_links.csv
           retention-days: 30
           if-no-files-found: error
 
@@ -96,6 +119,11 @@ jobs:
           tier1=$(jq .tier1 pipeline/last_sync.json)
           tier2=$(jq .tier2 pipeline/last_sync.json)
           dump=$(jq -r .dump pipeline/last_sync.json)
+          if [ -s output/wiki_links.csv ]; then
+            wiki="$(python -c 'import csv; print(sum(1 for row in csv.DictReader(open("output/wiki_links.csv")) if row["wiki_title"]))') map artists have an English article"
+          else
+            wiki="lookup failed this month; the database keeps last month's links"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
@@ -107,9 +135,11 @@ jobs:
           - Tier 1 (on the map): $tier1 artists
           - Tier 2 (database only): $tier2 artists
 
+          - Wikipedia: $wiki
+
           The map is laid out afresh each month, so artists keep their neighbours but the map's overall shape changes. The run already passed lint, unit tests, the build and the smoke tests with the new map.
 
-          **Merging** deploys the new map and starts the apply job, which writes all rows to \`public.bands\`. The rows are kept as the \`bands-sync\` artifact for 30 days, so merge within that time.
+          **Merging** deploys the new map and starts the apply job, which writes all rows and the Wikipedia links to \`public.bands\`. The rows are kept as the \`bands-sync\` artifact for 30 days, so merge within that time.
           EOF
           gh pr create --base main --head "$branch" \
             --title "Monthly artist sync ($(date -u +%Y-%m))" --body-file "$RUNNER_TEMP/body.md"
@@ -156,3 +186,13 @@ jobs:
             exit 1
           fi
           python pipeline/sync_artists.py --upload-from output/bands_sync.csv.gz
+
+      - name: Write the Wikipedia links to Supabase
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ ! -s output/wiki_links.csv ]; then
+            echo "::warning::No Wikipedia links in this sync (the lookup failed); the links already in the database are kept."
+            exit 0
+          fi
+          python build_wiki_links.py --from-csv --upload --output output/wiki_links.csv

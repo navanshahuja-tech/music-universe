@@ -35,6 +35,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -424,6 +425,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-upload", action="store_true", help="Write the files but leave the database alone.")
     parser.add_argument("--upload-from", type=Path, help="Only upsert this bands_sync.csv.gz, then exit.")
     parser.add_argument("--force", action="store_true", help="Upload even if Tier 1 would shrink a lot.")
+    parser.add_argument(
+        "--keep-dump",
+        type=Path,
+        help="Move the downloaded dump here instead of deleting it (for build_wiki_links.py).",
+    )
     args = parser.parse_args()
     for name in ("limit", "tier1_size", "total_size", "min_tags"):
         value = getattr(args, name)
@@ -480,7 +486,12 @@ def main() -> None:
         raise SystemExit(f"Only {len(records)} artists found, expected about {expected}; nothing written")
     tier1_size = min(args.tier1_size, len(records))
     if not args.input:
-        dump_path.unlink(missing_ok=True)
+        if args.keep_dump:
+            args.keep_dump.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(dump_path), args.keep_dump)
+            logger.info("Kept the dump at %s", args.keep_dump)
+        else:
+            dump_path.unlink(missing_ok=True)
 
     coordinates, similar = layout(records, tier1_size)
 

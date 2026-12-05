@@ -208,7 +208,8 @@ Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #2
 7. **Monthly artist sync (two tiers):** `pipeline/sync_artists.py` and `.github/workflows/sync-artists.yml` (README, "Monthly artist sync").
    - One-time setup: run `pipeline/tier2_migration.sql`, add the `SUPABASE_DB_URL` secret (Session pooler URL), and allow Actions to create pull requests.
    - Then start the workflow once by hand and watch its time and memory on the free runner.
-   - Follow-ups: draw Tier 2 on the map with `get_tier2_in_box`, and run `build_wiki_links.py` after a sync.
+   - Done 2026-12-05: setup, the first sync (#39: 75,000 + 197,466 artists) and Wikipedia links, which the workflow now refreshes too.
+   - Follow-up: draw Tier 2 on the map with `get_tier2_in_box`.
 8. **Locally:** switch to the latest `main`:
 
 ```bash
