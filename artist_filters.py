@@ -95,8 +95,6 @@ def is_hate_music(tag_votes: Mapping[str, float]) -> bool:
     return sum(votes for tag, votes in tag_votes.items() if tag in HATE_TAGS) >= HATE_TAG_MIN_VOTES
 
 
-
-
 def is_non_artist(
     artist_id: str,
     name: str,
