@@ -10,18 +10,8 @@ import { track } from './lib/track'
 import { cachedLiveTotal, useLiveData } from './lib/useLiveData'
 import { ArtistPanel, type BandMetadata, type PanelTab } from './ArtistPanel'
 import { TastePanel } from './TastePanel'
-import {
-  HOME_SAMPLE,
-  homeGenre,
-  MAX_TOP,
-  MIN_PICKS,
-  nearbyArtists,
-  nearestTo,
-  TOP_WEIGHT,
-  weightedCentre,
-  weightedGlobeCentre,
-  type NearFilters,
-} from './lib/taste'
+import { decodeTaste, encodeTaste, MAX_TOP, type NearFilters } from './lib/taste'
+import { useTaste } from './lib/useTaste'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -50,7 +40,7 @@ import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
 import { LabelGrid } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
-import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
+import { createMapLayers, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
 import { takeReturn } from './lib/returnTo'
 import { isRepeatLoad, startVisit } from './lib/visit'
 import { normalizeName, searchLocal, type SearchResult } from './lib/search'
@@ -324,6 +314,11 @@ function urlArtistId(): string | null {
   return new URLSearchParams(window.location.search).get('artist')
 }
 
+/** A shared taste centre link (`?taste=<id>,<id>*,…`) is open. */
+function urlHasTaste(): boolean {
+  return new URLSearchParams(window.location.search).has('taste')
+}
+
 function hasSeenWelcome(): boolean {
   try {
     return window.localStorage.getItem(WELCOME_SEEN_KEY) === '1'
@@ -402,8 +397,19 @@ function App() {
   // Taste centre (Release 3a): built from the signed-in user's favourites.
   const [tasteOpen, setTasteOpen] = useState(takeTasteReturn)
   const [nearFilters, setNearFilters] = useState<NearFilters>({ underground: false, active: false })
-  /** Bumped to fly the camera to the taste centre (opening the panel, "Show on map"). */
-  const [tasteFocusNonce, setTasteFocusNonce] = useState(0)
+  /** A taste centre opened from a shared `?taste=` link (shown instead of the user's own). */
+  const [sharedTaste, setSharedTaste] = useState<{ ids: string[]; top: Set<string> } | null>(null)
+  /** Which centre's neighbours are listed, when the picks form separate groups. */
+  const [tasteActive, setTasteActive] = useState(0)
+  /** Fly the camera to all the picks or to one centre; a new nonce flies again. */
+  const [tasteFocus, setTasteFocus] = useState<{ nonce: number; target: 'all' | number }>({
+    nonce: 0,
+    target: 'all',
+  })
+  const focusTaste = useCallback(
+    (target: 'all' | number) => setTasteFocus((current) => ({ nonce: current.nonce + 1, target })),
+    [],
+  )
   const [festivals, setFestivals] = useState<Festival[]>([])
   const [festivalError, setFestivalError] = useState('')
   // Collapsed by default so the panel doesn't cover the map until it's wanted.
@@ -567,7 +573,7 @@ function App() {
   const closeAbout = useCallback(() => setAboutOpen(false), [])
   // First-visit intro: shown until dismissed once (remembered in localStorage).
   // Shared artist links skip it for that visit, so the artist is visible straight away.
-  const [welcomeOpen, setWelcomeOpen] = useState(() => !hasSeenWelcome() && !urlArtistId())
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !hasSeenWelcome() && !urlArtistId() && !urlHasTaste())
   /** A line shown to someone arriving by an artist link: what the site is, or that the artist is missing. */
   const [arrivalNote, setArrivalNote] = useState<'welcome' | 'missing' | null>(null)
   const dismissArrivalNote = useCallback(() => {
@@ -833,33 +839,30 @@ function App() {
 
   const bandsById = useMemo(() => new Map(bands.map((band) => [band.id, band])), [bands])
 
-  /** Taste centre picks: the favourites that are on the map, by name. */
-  const tastePicks = useMemo(
-    () =>
-      [...favourites.ids]
-        .map((id) => bandsById.get(id))
-        .filter((band): band is MapPoint => band !== undefined)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [bandsById, favourites.ids],
-  )
-  const tasteWeight = useCallback(
-    (band: MapPoint) => (favourites.top.has(band.id) ? TOP_WEIGHT : 1),
-    [favourites.top],
-  )
-  /** T1 and T3: the centre on the 2D map and its home genre (null below MIN_PICKS). */
-  const taste = useMemo(() => {
-    if (tastePicks.length < MIN_PICKS) return null
-    const centre = weightedCentre(tastePicks.map((band) => ({ x: band.x, y: band.y, weight: tasteWeight(band) })))
-    if (!centre) return null
-    return { centre, home: homeGenre(nearestTo(bands, centre, HOME_SAMPLE)) }
-  }, [bands, tastePicks, tasteWeight])
-  /** T5: the nearest artists that aren't picks (with the two switches). */
-  const tasteNearby = useMemo(
-    () => (taste && tasteOpen ? nearbyArtists(bands, taste.centre, favourites.ids, nearFilters) : []),
-    [bands, favourites.ids, nearFilters, taste, tasteOpen],
-  )
-  /** The map shows the marker and the picks' rings while the taste centre is open. */
-  const tasteShown = tasteOpen && auth.user !== null
+  const ownTasteIds = useMemo(() => [...favourites.ids], [favourites.ids])
+  const tasteView = useTaste({
+    bands,
+    bandsById,
+    ids: sharedTaste?.ids ?? ownTasteIds,
+    top: sharedTaste?.top ?? favourites.top,
+    globePositions,
+    filters: nearFilters,
+    activeCentre: tasteActive,
+    enabled: tasteOpen,
+  })
+  const tastePicks = tasteView.picks
+  const tasteCentres = tasteView.centres
+  const activeCentre = Math.min(tasteActive, Math.max(0, tasteCentres.length - 1))
+  /** The map shows the markers and the picks' rings while the taste centre is open. */
+  const tasteShown = tasteOpen && (sharedTaste !== null || auth.user !== null)
+  /** Marker labels: "You are here", or one per centre named after its home genre. */
+  const tasteLabels = useMemo(() => {
+    const own = sharedTaste === null
+    if (tasteCentres.length <= 1) return [own ? 'You are here' : 'Their centre']
+    return tasteCentres.map(
+      (centre) => `${own ? 'You' : 'Them'} · ${centre.home ? familyOf(centre.home.main).label : 'here'}`,
+    )
+  }, [sharedTaste, tasteCentres])
 
   /** Families present in the data, largest first, each with its biggest subgenres. */
   const familyStats = useMemo(() => {
@@ -1002,14 +1005,16 @@ function App() {
     const zoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
     const scale = 2 ** zoom
     const grid = new LabelGrid(overlayRects)
-    if (tasteShown && taste) {
-      // Keep artist names off the "You are here" marker and its label.
-      grid.add(
-        tasteMarkerRect(
-          stageSize.width / 2 + (taste.centre[0] - targetX) * scale,
-          stageSize.height / 2 - (taste.centre[1] - targetY) * scale,
-        ),
-      )
+    if (tasteShown) {
+      // Keep artist names off the taste markers and their labels.
+      for (const { centre } of tasteCentres) {
+        grid.add(
+          tasteMarkerRect(
+            stageSize.width / 2 + (centre[0] - targetX) * scale,
+            stageSize.height / 2 - (centre[1] - targetY) * scale,
+          ),
+        )
+      }
     }
     const labels: MapPoint[] = []
 
@@ -1044,7 +1049,7 @@ function App() {
     overlayRects,
     selectedBand,
     stageSize,
-    taste,
+    tasteCentres,
     tastePicks,
     tasteShown,
     viewState.target,
@@ -1372,62 +1377,80 @@ function App() {
     [globeLift, globePositions, liftOf],
   )
 
-  /** T10: the taste centre on the globe ([lon, lat, altitude]), from the picks' globe positions. */
-  const tasteGlobeCentre = useMemo((): [number, number, number] | null => {
-    if (!taste || !globePositions) return null
-    const centre = weightedGlobeCentre(
-      tastePicks.flatMap((band) => {
-        const position = globePositions.get(band.id)
-        return position ? [{ lon: position[0], lat: position[1], weight: tasteWeight(band) }] : []
-      }),
-    )
-    return centre ? [centre[0], centre[1], globeLift] : null
-  }, [globeLift, globePositions, taste, tastePicks, tasteWeight])
   const tasteLayer2d = useMemo(
-    () => (tasteShown ? { centre: taste?.centre ?? null, picks: tastePicks } : undefined),
-    [taste, tastePicks, tasteShown],
+    () =>
+      tasteShown
+        ? {
+            centres: tasteCentres.map(
+              (centre, index): TasteMarker => ({
+                position: centre.centre,
+                label: tasteLabels[index] ?? '',
+                active: index === activeCentre,
+              }),
+            ),
+            picks: tastePicks,
+          }
+        : undefined,
+    [activeCentre, tasteCentres, tasteLabels, tastePicks, tasteShown],
   )
+  // T10: on the globe each centre is the weighted mean of its picks' globe positions.
   const tasteLayerGlobe = useMemo(
-    () => (tasteShown ? { centre: tasteGlobeCentre, picks: tastePicks } : undefined),
-    [tasteGlobeCentre, tastePicks, tasteShown],
+    () =>
+      tasteShown
+        ? {
+            centres: tasteCentres.flatMap((centre, index): TasteMarker[] =>
+              centre.globe
+                ? [{ position: [centre.globe[0], centre.globe[1], globeLift], label: tasteLabels[index] ?? '', active: index === activeCentre }]
+                : [],
+            ),
+            picks: tastePicks,
+          }
+        : undefined,
+    [activeCentre, globeLift, tasteCentres, tasteLabels, tastePicks, tasteShown],
   )
 
-  // Opening the taste centre (and "Show on map") flies to it, framing most of the picks.
-  // It waits while an artist is open, so a third star flies there once the panel closes.
+  // Opening the taste centre frames all the picks; "Show on map" or choosing a centre
+  // frames that centre's picks. It waits while an artist is open, so a third star flies
+  // there once the artist panel closes.
   const tasteFocusRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!tasteShown || !taste || selectedBand) return
-    const key = `${tasteFocusNonce}|${viewMode}`
+    if (!tasteShown || !tasteView.overall || selectedBand) return
+    const key = `${tasteFocus.nonce}|${viewMode}`
     if (tasteFocusRef.current === key || !stageSize.width || !stageSize.height) return
+    const target =
+      tasteFocus.target === 'all' || !tasteCentres[tasteFocus.target]
+        ? { ...tasteView.overall, members: tastePicks }
+        : tasteCentres[tasteFocus.target]
     const wide = stageSize.width >= 900
     // The visible map: left of the taste panel on desktop, above the taste sheet on phones.
     const visible = isMobile
-      ? { width: stageSize.width - 32, height: stageSize.height * 0.5 - mobilePad().top }
+      ? { width: stageSize.width - 32, height: stageSize.height * 0.5 - mobilePad().top - 48 }
       : { width: stageSize.width - (wide ? 400 : 0), height: stageSize.height - 140 }
     const [dx, dy] = isMobile
-      ? [0, (mobilePad().top + stageSize.height * 0.5) / 2 - stageSize.height / 2]
+      ? [0, (mobilePad().top + stageSize.height * 0.5 - 24) / 2 - stageSize.height / 2]
       : [(stageSize.width - (wide ? 400 : 0)) / 2 - stageSize.width / 2, 0]
     const box = Math.max(160, Math.min(visible.width, visible.height)) * 0.8
-    // The 80% of picks nearest the centre, so one outlier doesn't zoom the view right out.
+    // Most of the picks; all of them when framing several centres, so each is in view.
     const spreadOf = (distances: number[]) => {
       const sorted = [...distances].sort((a, b) => a - b)
-      return sorted[Math.floor(0.8 * (sorted.length - 1))] ?? 0
+      const q = tasteFocus.target === 'all' && tasteCentres.length > 1 ? 1 : 0.8
+      return sorted[Math.floor(q * (sorted.length - 1))] ?? 0
     }
 
     if (viewMode === '2d') {
       tasteFocusRef.current = key
-      const [cx, cy] = taste.centre
-      const spread = spreadOf(tastePicks.map((band) => Math.hypot(band.x - cx, band.y - cy)))
-      const zoom = Math.max(0, Math.min(FOCUS_ZOOM - 1, Math.log2(box / 2 / Math.max(spread, 1e-3))))
+      const [cx, cy] = target.centre
+      const spread = spreadOf(target.members.map((band) => Math.hypot(band.x - cx, band.y - cy)))
+      const zoom = Math.max(viewState.minZoom ?? -2.5, Math.min(FOCUS_ZOOM - 1, Math.log2(box / 2 / Math.max(spread, 1e-3))))
       const scale = 2 ** zoom
       flyTo(cx - dx / scale, cy + dy / scale, zoom)
       return
     }
-    if (!tasteGlobeCentre || !globePositions || !globeViewState) return
+    if (!target.globe || !globePositions || !globeViewState) return
     tasteFocusRef.current = key
-    const centre: [number, number] = [tasteGlobeCentre[0], tasteGlobeCentre[1]]
+    const centre = target.globe
     const spread = spreadOf(
-      tastePicks.flatMap((band) => {
+      target.members.flatMap((band) => {
         const position = globePositions.get(band.id)
         return position ? [angularDistance(centre, position)] : []
       }),
@@ -1457,17 +1480,18 @@ function App() {
     mobilePad,
     selectedBand,
     stageSize,
-    taste,
-    tasteFocusNonce,
-    tasteGlobeCentre,
+    tasteCentres,
+    tasteFocus,
     tastePicks,
     tasteShown,
+    tasteView.overall,
     viewMode,
+    viewState.minZoom,
   ])
 
-  // taste_centre_created: the first time this browser shows a taste centre.
+  // taste_centre_created: the first time this browser shows the user's own taste centre.
   useEffect(() => {
-    if (!tasteShown || !taste) return
+    if (!tasteShown || sharedTaste || !tasteCentres.length) return
     try {
       if (window.localStorage.getItem(TASTE_COUNTED_KEY) === '1') return
       window.localStorage.setItem(TASTE_COUNTED_KEY, '1')
@@ -1477,15 +1501,21 @@ function App() {
     track('taste_centre_created', undefined, {
       picks: tastePicks.length,
       top: tastePicks.filter((band) => favourites.top.has(band.id)).length,
+      centres: tasteCentres.length,
       view: viewMode,
     })
-  }, [favourites.top, taste, tastePicks, tasteShown, viewMode])
+  }, [favourites.top, sharedTaste, tasteCentres, tastePicks, tasteShown, viewMode])
 
   const globeLabels = useMemo(() => {
     if (viewMode !== '3d' || !globePositions || !globeViewState) return []
     if (!stageSize.width || !stageSize.height) return []
     const project = makeGlobeProjector(globeViewState, stageSize.width, stageSize.height)
-    const marker = tasteShown && tasteGlobeCentre ? project(tasteGlobeCentre[0], tasteGlobeCentre[1]) : null
+    const markers = tasteShown
+      ? tasteCentres.flatMap((centre) => {
+          const point = centre.globe ? project(centre.globe[0], centre.globe[1]) : null
+          return point ? [tasteMarkerRect(point[0], point[1])] : []
+        })
+      : []
     return placeGlobeLabels({
       priority: [
         ...(selectedBand ? [selectedBand, ...nearestNeighbors] : []),
@@ -1501,7 +1531,7 @@ function App() {
       radiusOf: (band) => dotRadiusPixels(band, globeSizeZoom),
       width: stageSize.width,
       height: stageSize.height,
-      obstacles: marker ? [...overlayRects, tasteMarkerRect(marker[0], marker[1])] : overlayRects,
+      obstacles: markers.length ? [...overlayRects, ...markers] : overlayRects,
       include: matchesAll,
       maxLabels: MAX_LABELS,
     })
@@ -1518,7 +1548,7 @@ function App() {
     overlayRects,
     selectedBand,
     stageSize,
-    tasteGlobeCentre,
+    tasteCentres,
     tastePicks,
     tasteShown,
     viewMode,
@@ -1737,7 +1767,43 @@ function App() {
     setAboutOpen(false)
     setFilterSheetOpen(false)
     setTasteOpen(true)
-    setTasteFocusNonce((nonce) => nonce + 1)
+    setTasteActive(0)
+    focusTaste('all')
+  }
+  /** Leave a shared taste centre: drop `taste` from the address (no new history step). */
+  const leaveSharedTaste = () => {
+    setSharedTaste(null)
+    setTasteActive(0)
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has('taste')) return
+    params.delete('taste')
+    const search = params.toString()
+    const { pathname, hash } = window.location
+    window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
+  }
+  const closeTaste = () => {
+    if (sharedTaste) leaveSharedTaste()
+    setTasteOpen(false)
+  }
+  /** T8: a link that shows this taste centre to anyone, signed in or not. */
+  const shareTaste = async () => {
+    const value = encodeTaste(tastePicks.map((band) => ({ id: band.id, top: favourites.top.has(band.id) })))
+    const url = `${window.location.origin}/?taste=${value}&ref=share`
+    track('link_shared', undefined, { kind: 'taste', picks: tastePicks.length })
+    if (isMobile && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'My taste centre on My Music Universe', url })
+      } catch {
+        // Closing the share sheet rejects; nothing to report.
+      }
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      showShareNote('taste', 'Link copied')
+    } catch {
+      showShareNote('taste', 'Couldn’t copy the link')
+    }
   }
   const openTasteRef = useRef(openTaste)
   useLayoutEffect(() => {
@@ -1783,6 +1849,26 @@ function App() {
     // The globe is the default; only `view=2d` asks for the flat map.
     const view = params.get('view') === '2d' ? '2d' : '3d'
     if (view !== viewMode) switchView(view)
+    // A shared taste centre (`?taste=<id>,<id>*,…`) opens in the taste panel.
+    const tasteParam = params.get('taste')
+    if (tasteParam !== null) {
+      const sharedPicks = decodeTaste(tasteParam)
+      setSharedTaste(sharedPicks)
+      setTasteActive(0)
+      setTasteOpen(true)
+      focusTaste('all')
+      if (!fromHistory && !isRepeatLoad()) {
+        track('deep_link_opened', undefined, {
+          kind: 'taste',
+          picks: sharedPicks.ids.filter((tasteId) => bandsById.has(tasteId)).length,
+          shared,
+        })
+      }
+      if (!fromHistory && !hasSeenWelcome() && !id) setArrivalNote('welcome')
+    } else if (sharedTaste) {
+      setSharedTaste(null)
+      setTasteOpen(false)
+    }
     const band = id ? bandsById.get(id) : undefined
     if (band) {
       if (band.id !== selectedBand?.id) {
@@ -2218,7 +2304,7 @@ function App() {
           )}
           <button
             className={`about-button taste-button ${tasteOpen ? 'active' : ''}`}
-            onClick={() => (tasteOpen && !selectedBand ? setTasteOpen(false) : openTaste())}
+            onClick={() => (tasteOpen && !selectedBand ? closeTaste() : openTaste())}
             aria-pressed={tasteOpen}
             aria-label="Find my taste centre"
             title="Find my taste centre (T)"
@@ -2530,7 +2616,13 @@ function App() {
         {tasteOpen && !selectedBand && (
           <TastePanel
             isMobile={isMobile}
-            onClose={() => setTasteOpen(false)}
+            onClose={closeTaste}
+            mode={sharedTaste ? 'shared' : 'own'}
+            sharedCount={sharedTaste?.ids.length ?? 0}
+            onOpenOwn={() => {
+              leaveSharedTaste()
+              focusTaste('all')
+            }}
             authAvailable={auth.available}
             authLoading={auth.loading}
             signedIn={auth.user !== null}
@@ -2545,15 +2637,24 @@ function App() {
             loaded={favourites.loaded}
             error={favourites.error}
             picks={tastePicks}
-            top={favourites.top}
+            top={tasteView.top}
             onToggleTop={toggleTop}
-            home={taste?.home ?? null}
-            nearby={tasteNearby}
+            centres={tasteCentres.map((centre) => ({ home: centre.home, count: centre.members.length }))}
+            activeCentre={activeCentre}
+            onChooseCentre={(index) => {
+              setTasteActive(index)
+              focusTaste(index)
+            }}
+            spread={tasteView.spread}
+            nearby={tasteView.nearby}
             filters={nearFilters}
             onFilters={setNearFilters}
+            stretch={tasteView.stretch}
             onAddPick={(bandId) => favourites.toggle(bandId)}
             onOpenArtist={flyToBand}
-            onShowCentre={() => setTasteFocusNonce((nonce) => nonce + 1)}
+            onShowCentre={() => focusTaste(tasteCentres.length > 1 ? activeCentre : 'all')}
+            onShare={() => void shareTaste()}
+            shareNote={shareNote?.id === 'taste' ? shareNote.text : null}
           />
         )}
         <ArtistPanel
