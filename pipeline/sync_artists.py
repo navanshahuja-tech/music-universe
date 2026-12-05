@@ -4,7 +4,8 @@ Tier 1: the top ``--tier1-size`` artists (default 75,000). They are the map:
 web/public/map_points.json and map_points_sphere.json.
 Tier 2: the next artists up to ``--total-size`` (default 300,000). They exist only in
 public.bands, placed in the same coordinate frame so they sit in their genre's
-neighbourhood (the get_tier2_in_box RPC can fetch them for a map area).
+neighbourhood. The map draws them as faint dust from web/public/tier2_dust.bin and,
+zoomed in, as dots fetched with the get_tier2_in_box RPC.
 
 It reuses build_musicbrainz_map.py, so ranking (spam-resistant popularity),
 non-artist filters, genre families, the UMAP layout and the file formats are the
@@ -13,9 +14,10 @@ ones the site already uses:
 1. Download the latest dump (or read ``--input``) and keep the top ``--total-size``.
 2. Lay out Tier 1 exactly like build_musicbrainz_map.py (UMAP on exact neighbours).
 3. Place Tier 2 with ``umap_model.transform()`` in batches of 25,000, using the
-   Tier 1 tag vocabulary and an exact cosine neighbour search.
-4. Write the map files, output/bands_sync.csv.gz (every row, with its tier) and
-   pipeline/last_sync.json.
+   Tier 1 tag vocabulary and an exact cosine neighbour search, then push stacked
+   Tier 2 artists apart (Tier 1 stays where it is).
+4. Write the map files, web/public/tier2_dust.bin, output/bands_sync.csv.gz (every
+   row, with its tier and genre family) and pipeline/last_sync.json.
 5. Upsert into public.bands (``--upload-from`` does only this step; the monthly
    workflow runs it after the map PR is merged, so database and site match).
 
@@ -47,6 +49,7 @@ import orjson
 import requests
 import umap
 from scipy.sparse import csr_matrix, vstack
+from scipy.spatial import cKDTree
 from sklearn.preprocessing import normalize
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -93,8 +96,12 @@ MIN_TIER1_KEPT = 0.9
 # of their family's centre.
 FALLBACK_JITTER = 6.0
 
-SYNC_COLUMNS = (*CSV_COLUMNS, "tier")
+SYNC_COLUMNS = (*CSV_COLUMNS, "tier", "family")
+# How many times Tier 2 is pushed apart (from itself and from the fixed Tier 1 dots).
+TIER2_SEPARATION_ITERATIONS = 60
+DUST_MAGIC = b"MUD1"
 PUBLIC_DIR = ROOT / "web" / "public"
+DUST_FILE = "tier2_dust.bin"
 LAST_SYNC = ROOT / "pipeline" / "last_sync.json"
 
 
@@ -230,7 +237,7 @@ def layout(records: list[ArtistRecord], tier1_size: int) -> tuple[np.ndarray, li
             for row in np.flatnonzero(~np.isfinite(raw).all(axis=1)):
                 raw[row] = _fallback_position(tier2[start + row], centres, default, jitter)
                 placed_by_family += 1
-            tier2_xy[start:stop] = np.round(apply_frame(raw, center, span), 2)
+            tier2_xy[start:stop] = apply_frame(raw, center, span)
             del batch, raw
             gc.collect()
             logger.info("Tier 2 placed: %s / %s", stop, len(tier2))
@@ -240,11 +247,64 @@ def layout(records: list[ArtistRecord], tier1_size: int) -> tuple[np.ndarray, li
             time.perf_counter() - started,
             placed_by_family,
         )
+        started = time.perf_counter()
+        tier2_xy = separate_from_fixed(tier1_xy, tier2_xy, MIN_POINT_DISTANCE)
+        logger.info("Tier 2 spread out (%.0f seconds)", time.perf_counter() - started)
+    tier2_xy = np.round(tier2_xy, 2)
 
     started = time.perf_counter()
     similar = similar_artists(vstack([tier1_matrix, tier2_matrix]).tocsr(), records, candidate_count=len(tier1))
     logger.info("Similar artists done (%.0f seconds)", time.perf_counter() - started)
     return np.vstack([tier1_xy, tier2_xy]), similar
+
+
+def separate_from_fixed(
+    fixed: np.ndarray,
+    moving: np.ndarray,
+    min_distance: float,
+    iterations: int = TIER2_SEPARATION_ITERATIONS,
+    seed: int = 42,
+) -> np.ndarray:
+    """Push the ``moving`` points (Tier 2) apart from each other and away from the
+    ``fixed`` ones (Tier 1, already laid out), like build_musicbrainz_map's
+    separate_points, so no Tier 2 dot hides another or sits on a Tier 1 dot.
+
+    A pair of moving points shares the overlap; a moving point next to a fixed one
+    takes all of it. Stops early once no pair is closer than ``min_distance``.
+    """
+    if len(moving) == 0:
+        return moving
+    points = np.vstack([fixed, moving]).astype(np.float64)
+    is_fixed = np.zeros(len(points), dtype=bool)
+    is_fixed[: len(fixed)] = True
+    rng = np.random.default_rng(seed)
+    for iteration in range(iterations):
+        pairs = cKDTree(points).query_pairs(min_distance, output_type="ndarray")
+        if len(pairs):
+            pairs = pairs[~(is_fixed[pairs[:, 0]] & is_fixed[pairs[:, 1]])]
+        if len(pairs) == 0:
+            logger.info("Tier 2 overlap removal converged after %s iterations", iteration)
+            break
+        first, second = pairs[:, 0], pairs[:, 1]
+        delta = points[second] - points[first]
+        distance = np.linalg.norm(delta, axis=1)
+        coincident = distance < 1e-9
+        if coincident.any():
+            angles = rng.uniform(0.0, 2.0 * np.pi, int(coincident.sum()))
+            delta[coincident] = np.column_stack((np.cos(angles), np.sin(angles)))
+            distance[coincident] = 1.0
+        push = delta / distance[:, None] * ((min_distance - distance) / 2.0)[:, None] * 0.6
+        # The point next to a fixed one moves the whole overlap on its own.
+        one_fixed = (is_fixed[first] | is_fixed[second])[:, None]
+        push = np.where(one_fixed, push * 2.0, push)
+        movement = np.zeros_like(points)
+        np.add.at(movement, first, -push)
+        np.add.at(movement, second, push)
+        movement[is_fixed] = 0.0
+        points += movement
+    else:
+        logger.info("Tier 2 overlap removal stopped after %s iterations", iterations)
+    return points[len(fixed):]
 
 
 # --- 4. Outputs --------------------------------------------------------------------------
@@ -257,6 +317,7 @@ def write_outputs(
     tier1_size: int,
     map_dir: Path,
     csv_path: Path,
+    dump_name: str,
 ) -> Path:
     map_dir.mkdir(parents=True, exist_ok=True)
     points_path = map_dir / "map_points.json"
@@ -268,6 +329,7 @@ def write_outputs(
     temp.write_bytes(orjson.dumps(points))
     temp.replace(points_path)
     build_sphere_map(points_path, map_dir)
+    write_dust(records[tier1_size:], coordinates[tier1_size:], map_dir / DUST_FILE, dump_name)
 
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(csv_path, "wt", encoding="utf-8", newline="", compresslevel=6) as handle:
@@ -275,7 +337,7 @@ def write_outputs(
         writer.writerow(SYNC_COLUMNS)
         for index, record in enumerate(records):
             row = metadata_row(record, float(coordinates[index, 0]), float(coordinates[index, 1]), similar[index])
-            writer.writerow((*row, 1 if index < tier1_size else 2))
+            writer.writerow((*row, 1 if index < tier1_size else 2, genre_family(record)))
     logger.info(
         "Wrote %s (%s bytes), its sphere file, and %s (%s rows)",
         points_path,
@@ -286,12 +348,52 @@ def write_outputs(
     return points_path
 
 
+def write_dust(records: list[ArtistRecord], coordinates: np.ndarray, path: Path, dump_name: str) -> None:
+    """Tier 2 as a compact binary the map draws as faint "dust" (web/src/tier2Dust.ts).
+
+    Layout, little-endian: b"MUD1"; uint32 header length; a JSON header (count,
+    families, bounds [min_x, min_y, max_x, max_y], dump), padded with spaces to a
+    multiple of 4 bytes; ``count`` (x, y) uint16 pairs spread over the bounds; then
+    ``count`` uint8 indexes into families. Rows are most popular first, so a reader can
+    take a prefix.
+    """
+    count = len(records)
+    families = sorted({genre_family(record) for record in records})
+    index = {family: position for position, family in enumerate(families)}
+    if count:
+        low = np.floor(coordinates.min(axis=0))
+        high = np.ceil(coordinates.max(axis=0))
+    else:
+        low, high = np.array([-1000.0, -1000.0]), np.array([1000.0, 1000.0])
+    size = np.maximum(high - low, 1.0)
+    header = orjson.dumps(
+        {
+            "count": count,
+            "families": families,
+            "bounds": [float(low[0]), float(low[1]), float(high[0]), float(high[1])],
+            "dump": dump_name,
+        }
+    )
+    header += b" " * (-len(header) % 4)
+    quantised = np.clip(np.round((coordinates - low) / size * 65535.0), 0, 65535).astype("<u2")
+    family_bytes = np.array([index[genre_family(record)] for record in records], dtype=np.uint8)
+    temp = path.with_name(path.name + ".partial")
+    with temp.open("wb") as handle:
+        handle.write(DUST_MAGIC)
+        handle.write(np.array([len(header)], dtype="<u4").tobytes())
+        handle.write(header)
+        handle.write(quantised.tobytes())
+        handle.write(family_bytes.tobytes())
+    temp.replace(path)
+    logger.info("Wrote %s (%s Tier 2 artists, %s bytes)", path, count, path.stat().st_size)
+
+
 # --- 5. Database -------------------------------------------------------------------------
 
 UPSERT_SQL = """
 INSERT INTO public.bands (
     id, name, type, country, begin_year, end_year, ended, primary_genre,
-    tags, x, y, popularity, similar_ids, tier, synced_at
+    tags, x, y, popularity, similar_ids, tier, family, synced_at
 ) VALUES %s
 ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,
@@ -307,10 +409,11 @@ ON CONFLICT (id) DO UPDATE SET
     popularity = EXCLUDED.popularity,
     similar_ids = EXCLUDED.similar_ids,
     tier = EXCLUDED.tier,
+    family = EXCLUDED.family,
     synced_at = EXCLUDED.synced_at
 """
 UPSERT_TEMPLATE = (
-    "(%s, %s, %s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s::text[], %s, %s)"
+    "(%s, %s, %s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s::text[], %s, %s, %s)"
 )
 # Rows this sync did not write: deleted, unless somebody starred them (the favourites
 # foreign key is ON DELETE RESTRICT); those stay, as Tier 2.
@@ -333,7 +436,7 @@ def read_sync_rows(csv_path: Path) -> Iterator[tuple[Any, ...]]:
             raise SystemExit(f"{csv_path} does not have the expected header {SYNC_COLUMNS}")
         for row in reader:
             (artist_id, name, artist_type, country, begin, end, ended, genre, tags, x, y,
-             popularity, similar, tier) = row
+             popularity, similar, tier, family) = row
             yield (
                 artist_id,
                 name,
@@ -349,6 +452,7 @@ def read_sync_rows(csv_path: Path) -> Iterator[tuple[Any, ...]]:
                 int(popularity),
                 similar,
                 int(tier),
+                family,
             )
 
 
@@ -356,7 +460,7 @@ def upload(csv_path: Path, database_url: str, force: bool) -> None:
     import psycopg2
     from psycopg2.extras import execute_values
 
-    tier1_rows = sum(1 for row in read_sync_rows(csv_path) if row[-1] == 1)
+    tier1_rows = sum(1 for row in read_sync_rows(csv_path) if row[13] == 1)
     connection = psycopg2.connect(database_url)
     try:
         with connection.cursor() as cursor:
@@ -499,7 +603,7 @@ def main() -> None:
         map_dir, csv_path = work / "public", work / "bands_sync.csv.gz"
     else:
         map_dir, csv_path = PUBLIC_DIR, args.output_dir / "bands_sync.csv.gz"
-    write_outputs(records, coordinates, similar, tier1_size, map_dir, csv_path)
+    write_outputs(records, coordinates, similar, tier1_size, map_dir, csv_path, dump_name)
     summary = {
         "dump": dump_name,
         "built_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

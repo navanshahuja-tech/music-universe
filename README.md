@@ -209,13 +209,13 @@ reaches the browser.
 `pipeline/sync_artists.py` rebuilds everything from the **latest** MusicBrainz dump:
 
 - **Tier 1:** the top 75,000 artists by popularity. They form the map, in `web/public/map_points.json` and `map_points_sphere.json`.
-- **Tier 2:** the next artists, up to 300,000 in total. They exist only in `public.bands`.
+- **Tier 2:** the next artists, up to 300,000 in total. Their rows live only in `public.bands`. The map file `web/public/tier2_dust.bin` holds just their positions and genre families, for drawing them as faint dust.
 
 It reuses `build_musicbrainz_map.py`, so the ranking, the filters, the genre families and the file formats are the same as above.
 
 How it lays the artists out:
 - **Tier 1** gets the usual exact-neighbour UMAP.
-- **Tier 2** is placed with `umap_model.transform()` in batches of 25,000. It uses Tier 1's tag vocabulary and IDF, plus an exact cosine neighbour search, and the same ±1000 frame. Tier 2 artists that share no tag with Tier 1 go near their genre family's centre.
+- **Tier 2** is placed with `umap_model.transform()` in batches of 25,000. It uses Tier 1's tag vocabulary and IDF, plus an exact cosine neighbour search, and the same ±1000 frame. Tier 2 artists that share no tag with Tier 1 go near their genre family's centre. Afterwards, Tier 2 artists closer than 0.2 units are pushed apart, from each other and from Tier 1 dots (Tier 1 doesn't move).
 - **Similar artists** (`similar_ids`) are chosen from Tier 1 only, for both tiers, because those are the artists the app can show.
 
 ```bash
@@ -236,7 +236,7 @@ python pipeline/sync_artists.py --input data/artist.tar.xz --limit 2000 --tier1-
 | `--force` | off | Upload even if Tier 1 would shrink below 90% of today's |
 
 **Upload** (`--upload-from`, or a normal run without `--no-upload`):
-- `psycopg2` `execute_values` upserts in batches of 5,000, with `ON CONFLICT (id)` and a commit per batch. Every row gets `tier` and `synced_at`. `wikidata_id` and `wiki_title` are left alone.
+- `psycopg2` `execute_values` upserts in batches of 5,000, with `ON CONFLICT (id)` and a commit per batch. Every row gets `tier`, `family` (its genre family) and `synced_at`. `wikidata_id` and `wiki_title` are left alone.
 - Then rows this sync didn't write are deleted, except starred artists (the favourites foreign key is `RESTRICT`), which stay as Tier 2.
 
 **Automation** (`.github/workflows/sync-artists.yml`): on the 1st of each month at 03:00 UTC, or from *Run workflow*:
@@ -248,13 +248,22 @@ python pipeline/sync_artists.py --input data/artist.tar.xz --limit 2000 --tier1-
 The map is laid out afresh each month. Artists keep their neighbours, but the overall shape can change.
 
 One-time setup:
-1. Run `pipeline/tier2_migration.sql` in the Supabase SQL Editor. It marks today's artists as Tier 1.
+1. Run `pipeline/tier2_migration.sql` in the Supabase SQL Editor. It marks today's artists as Tier 1. Then run `pipeline/tier2_lookup_migration.sql`. It adds the `family` column and a spatial index for Tier 2, and makes `get_tier2_in_box` return `family`, at most 1,000 rows, most popular first.
 2. Add the repository secret `SUPABASE_DB_URL` with the **Session pooler** connection string (GitHub runners have no IPv6).
 3. Settings → Actions → General → tick **Allow GitHub Actions to create and approve pull requests**.
 
-Not done yet: the map doesn't draw Tier 2 (`get_tier2_in_box` is ready for that). Only map artists get Wikipedia links; the upload clears links for artists that leave the map.
+Not done yet: the map doesn't draw Tier 2 (the dust file and `get_tier2_in_box` are ready for that). Only map artists get Wikipedia links; the upload clears links for artists that leave the map.
 
 Other flags: `--keep-dump PATH` moves the downloaded dump to `PATH` instead of deleting it (the workflow passes it to `build_wiki_links.py`).
+
+`tier2_dust.bin` format (little-endian):
+- `MUD1`;
+- a uint32 header length;
+- a JSON header (`count`, `families`, `bounds` `[min_x, min_y, max_x, max_y]`, `dump`), padded with spaces to a multiple of 4 bytes;
+- `count` × (x, y) uint16 pairs spread over the bounds (about 0.03 units of precision);
+- `count` uint8 indexes into `families`.
+
+Rows are most popular first, so a reader can take only the first part.
 
 ### Sign-in and favourites
 
