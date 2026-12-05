@@ -3158,3 +3158,118 @@ a.live-show:hover {
     display: none;
   }
 }
+
+/* Star while signed out: explain the Google sign-in before leaving the site. */
+.signin-prompt {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 214, 107, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 214, 107, 0.06);
+  color: #d8e2e6;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.signin-prompt p {
+  margin: 0;
+}
+
+.signin-prompt .signin-prompt-note {
+  margin-top: 5px;
+  color: #8f9fa6;
+  font-size: 11px;
+}
+
+.signin-prompt-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.signin-prompt-actions button {
+  padding: 6px 11px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.signin-prompt-go {
+  border: 0;
+  color: #0b1015;
+  background: #ffd66b;
+}
+
+.signin-prompt-later {
+  border: 1px solid rgba(196, 217, 225, 0.2);
+  color: #c3d0d6;
+  background: transparent;
+}
+
+/* First visit through an artist link: one line saying what the site is. */
+.arrival-note {
+  position: fixed;
+  z-index: 30;
+  top: 81px;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: max(300px, calc(100vw - 820px));
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 14px;
+  border: 1px solid rgba(164, 245, 217, 0.28);
+  border-radius: 10px;
+  color: #d8e2e6;
+  background: rgba(13, 19, 25, 0.94);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.4);
+  font-size: 12.5px;
+  line-height: 1.4;
+  transform: translateX(-50%);
+  backdrop-filter: blur(12px);
+}
+
+.arrival-note-more {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid rgba(164, 245, 217, 0.4);
+  border-radius: 6px;
+  color: var(--mint);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arrival-note-close {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  color: #9baab0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.arrival-note-close:hover,
+.arrival-note-more:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 767px) {
+  .arrival-note {
+    z-index: 45;
+    top: calc(62px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}

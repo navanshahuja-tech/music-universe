@@ -374,7 +374,13 @@ function App() {
     if (rawGenreFilter?.kind !== 'favourites') return rawGenreFilter
     return favourites.ids.size ? { ...rawGenreFilter, ids: favourites.ids } : null
   }, [favourites.ids, rawGenreFilter])
+  // Signed out, the star first explains the Google sign-in instead of leaving the site.
+  const [signInPrompt, setSignInPrompt] = useState<string | null>(null)
   const toggleFavourite = (bandId: string) => {
+    if (auth.available && !auth.user) {
+      if (!auth.loading) setSignInPrompt(bandId)
+      return
+    }
     // Removing the last favourite also leaves the Favourites filter.
     if (favourites.ids.size === 1 && favourites.ids.has(bandId)) {
       setGenreFilter((current) => (current?.kind === 'favourites' ? null : current))
@@ -546,6 +552,12 @@ function App() {
   // First-visit intro: shown until dismissed once (remembered in localStorage).
   // Shared artist links skip it for that visit, so the artist is visible straight away.
   const [welcomeOpen, setWelcomeOpen] = useState(() => !hasSeenWelcome() && !urlArtistId())
+  /** A line shown to someone arriving by an artist link: what the site is, or that the artist is missing. */
+  const [arrivalNote, setArrivalNote] = useState<'welcome' | 'missing' | null>(null)
+  const dismissArrivalNote = useCallback(() => {
+    setArrivalNote(null)
+    markWelcomeSeen()
+  }, [])
   const closeWelcome = useCallback(() => {
     setWelcomeOpen(false)
     markWelcomeSeen()
@@ -1549,8 +1561,12 @@ function App() {
     // `ref=share` marks links made by the Share button. Drop it from the address so a
     // reload or a copied address isn't counted as another share landing.
     const shared = params.get('ref') === 'share'
-    if (params.has('ref')) {
+    // MusicBrainz ids are lower case; links typed or pasted by hand may not be.
+    const rawId = params.get('artist')
+    const id = rawId?.trim().toLowerCase() || null
+    if (params.has('ref') || (id && rawId !== id)) {
       params.delete('ref')
+      if (id) params.set('artist', id)
       const search = params.toString()
       const { pathname, hash } = window.location
       window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
@@ -1558,7 +1574,6 @@ function App() {
     // The globe is the default; only `view=2d` asks for the flat map.
     const view = params.get('view') === '2d' ? '2d' : '3d'
     if (view !== viewMode) switchView(view)
-    const id = params.get('artist')
     const band = id ? bandsById.get(id) : undefined
     if (band) {
       if (band.id !== selectedBand?.id) {
@@ -1567,8 +1582,18 @@ function App() {
       }
       // Reloads and back/forward steps reopen a page; only a fresh open counts.
       if (!fromHistory && !isRepeatLoad()) track('deep_link_opened', band.id, { shared })
-    } else if (selectedBand) {
-      closeDetails()
+      // A first-time visitor arriving on an artist skipped the guide: say what this is,
+      // and on phones open the whole artist sheet rather than the peek.
+      if (!fromHistory && !hasSeenWelcome()) {
+        setArrivalNote('welcome')
+        if (isMobile) setDetailExpanded(true)
+      }
+    } else {
+      if (selectedBand) closeDetails()
+      if (id && !fromHistory) {
+        setArrivalNote('missing')
+        if (!hasSeenWelcome()) setWelcomeOpen(true)
+      }
     }
   }
   const applyUrlRef = useRef(applyUrl)
@@ -2374,6 +2399,32 @@ function App() {
                       </span>
                     )}
                   </div>
+                  {signInPrompt === selectedBand.id && !auth.user && (
+                    <div className="signin-prompt" role="dialog" aria-label="Sign in to save favourites">
+                      <p>
+                        Sign in with Google to save favourites. You’ll come straight back here
+                        with {selectedBand.name} starred.
+                      </p>
+                      <p className="signin-prompt-note">
+                        Google may show the sign-in as coming from supabase.co, the service
+                        that stores your favourites.
+                      </p>
+                      <div className="signin-prompt-actions">
+                        <button
+                          className="signin-prompt-go"
+                          onClick={() => {
+                            setSignInPrompt(null)
+                            favourites.toggle(selectedBand.id)
+                          }}
+                        >
+                          Continue with Google
+                        </button>
+                        <button className="signin-prompt-later" onClick={() => setSignInPrompt(null)}>
+                          Not now
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <span className="artist-genre">
                     <span
                       className="genre-dot"
@@ -2567,6 +2618,29 @@ function App() {
         </div>
       </section>
       {aboutOpen && <AboutPanel onClose={closeAbout} onShowGuide={showGuide} />}
+      {arrivalNote && !welcomeOpen && (
+        <div className="arrival-note" role="status">
+          <span>
+            {arrivalNote === 'welcome'
+              ? 'My Music Universe maps about 75,000 artists by how they sound: similar artists sit close together.'
+              : 'That artist link isn’t on the map. Try searching for the name instead.'}
+          </span>
+          {arrivalNote === 'welcome' && (
+            <button
+              className="arrival-note-more"
+              onClick={() => {
+                setArrivalNote(null)
+                setWelcomeOpen(true)
+              }}
+            >
+              How it works
+            </button>
+          )}
+          <button className="arrival-note-close" aria-label="Dismiss" onClick={dismissArrivalNote}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
       {welcomeOpen && (
         <WelcomePanel onClose={closeWelcome} onOpenAbout={welcomeToAbout} isMobile={isMobile} />
       )}

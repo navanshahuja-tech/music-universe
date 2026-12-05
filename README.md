@@ -467,12 +467,21 @@ The site opens on the 3D globe. Selecting an artist sets `?artist=<MusicBrainz i
 (plus `&view=2d` on the flat map) with `history.pushState`, so a copied URL opens the
 same artist and the back button steps through artists. Older links with `&view=3d`
 still open the globe. The link button next to the star copies the link on desktop and
-opens the share sheet on phones. Links skip the first-visit welcome guide; unknown ids
-are ignored.
+opens the share sheet on phones. Ids are matched case-insensitively.
+
+A first-time visitor arriving on an artist link skips the full welcome guide and gets a
+one-line note on what the site is, with "How it works" to open the guide; on phones the
+artist sheet opens fully. An id that isn't on the map shows "That artist link isn't on
+the map" (and the guide, on a first visit).
+
+Shared links show one site-wide preview card: Open Graph and Twitter tags in
+`web/index.html` with `web/public/og-image.jpg` (1200 × 630).
 
 Google sign-in returns to the bare site address, so `src/lib/returnTo.ts` saves the
 page's `?artist=…&view=…` just before the redirect (for 15 minutes) and restores it once
-the session has been read. A star tapped while signed out is saved after sign-in.
+the session has been read. A star tapped while signed out first explains the Google
+sign-in (and that Google may name supabase.co); "Continue with Google" then saves it
+after sign-in.
 
 ### Live on stage (setlist.fm)
 
