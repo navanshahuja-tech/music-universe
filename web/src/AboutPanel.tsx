@@ -178,8 +178,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
               </li>
               <li>
                 Only the roughly 75,000 most-tagged MusicBrainz artists are included. Test
-                entries and things that aren’t music, such as rain-sound channels and
-                audiobooks, are left out.
+                entries, things that aren’t music (such as rain-sound channels, audiobooks
+                and politicians’ speeches) and white-power hate music are left out.
               </li>
             </ul>
           </section>

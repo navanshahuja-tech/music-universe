@@ -323,7 +323,7 @@ def extract_artist(artist: dict[str, Any], min_tags: int) -> Optional[ArtistReco
         if main_weights
         else ""
     )
-    if is_non_artist(artist_id, name, main_genre):
+    if is_non_artist(artist_id, name, main_genre, tag_votes):
         return None
 
     rating = artist.get("rating")
