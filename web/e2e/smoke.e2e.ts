@@ -135,3 +135,41 @@ test('a shared taste link shows the same taste centre to a signed-out visitor', 
   await expect(panel.locator('h2')).toHaveText('Your taste centre')
   await expect(page).not.toHaveURL(/taste=/)
 })
+
+test('a link to a Tier 2 artist (not on the map) opens it and loads its neighbourhood', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await stubServices(page, false)
+  const near = byName('Radiohead')
+  const tier2 = {
+    id: '00000000-0000-4000-8000-0000000000aa',
+    name: 'Quiet Deep Cut',
+    primary_genre: 'art rock',
+    family: 'rock',
+    x: near.x + 0.5,
+    y: near.y + 0.5,
+    popularity: 3,
+  }
+  const boxes: unknown[] = []
+  // Registered after stubServices, so these win for Tier 2 requests.
+  await page.route(/supabase\.co\/rest\/v1\/(rpc\/get_tier2_in_box|bands)/, async (route) => {
+    const url = route.request().url()
+    const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    if (url.includes('get_tier2_in_box')) {
+      boxes.push(JSON.parse(route.request().postData() ?? '{}'))
+      return json([tier2])
+    }
+    if (!url.includes(`id=eq.${tier2.id}`)) return route.fallback()
+    const single = (route.request().headers()['accept'] ?? '').includes('pgrst.object')
+    const row = { ...tier2, type: 'Group', country: null, begin_year: null, end_year: null, ended: false, tags: ['art rock'], similar_ids: [], wikidata_id: null, wiki_title: null }
+    return json(single ? row : [tier2])
+  })
+  await page.goto(`/?view=2d&artist=${tier2.id}`)
+  await expect(page.locator('.meta-number')).toHaveText(POINTS.length.toLocaleString('en-US'))
+  // The artist is looked up only after the map is ready, so allow a slow runner more time.
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText(tier2.name, { timeout: 15_000 })
+  await expect(page).toHaveURL(new RegExp(`artist=${tier2.id}`))
+  // Zoomed in on the artist, the map asks for the Tier 2 artists around it.
+  await expect.poll(() => boxes.length).toBeGreaterThan(0)
+  expect(errors).toEqual([])
+})
