@@ -12,7 +12,6 @@ import math
 import re
 import tarfile
 import time
-import unicodedata
 from pathlib import Path
 from typing import Any, Iterator, NamedTuple, Optional
 
@@ -26,6 +25,8 @@ from sklearn.feature_extraction import DictVectorizer
 from sklearn.feature_extraction.text import TfidfTransformer
 from sklearn.preprocessing import normalize
 from tqdm import tqdm
+
+from artist_filters import is_non_artist, normalize_tag
 
 logging.basicConfig(
     level=logging.INFO,
@@ -140,24 +141,6 @@ _FAMILY_PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
                "ghazal", "sufi")),
 )
 
-# MusicBrainz special-purpose artists (Various Artists, [unknown], [traditional], ...).
-SPECIAL_PURPOSE_ARTIST_IDS = frozenset(
-    {
-        "89ad4ac3-39f7-470e-963a-56509c546377",  # Various Artists
-        "125ec42a-7229-4250-afc5-e057484327fe",  # [unknown]
-        "f731ccc4-e22a-43af-a747-64213329e088",  # [anonymous]
-        "33cf029c-63b0-41a0-9855-be2a3665fb3b",  # [data]
-        "314e1c25-dde7-4e4d-b2f4-0a7b9f7c56dc",  # [dialogue]
-        "eec63d3c-3b81-4ad4-b1e4-7c147d4d2b61",  # [no artist]
-        "9be7f096-97ec-4615-8957-8d40b5dcbc41",  # [traditional]
-        "66ea0139-149f-4a0c-8fbf-5ea9ec4a6e49",  # [Disney]
-        "a0ef7e1d-44ff-4039-9435-7d5fefdeecc9",  # [theatre]
-        "80a8851f-444c-4539-892b-ad2a49292aa9",  # [church chimes]
-        "51118c9d-965d-4f9f-89a1-0091ac5c4f3e",  # [language instruction]
-        "49e713ce-c3be-4697-8983-c605fcd4c17b",  # [Christmas music]
-    }
-)
-SPECIAL_PURPOSE_NAME = re.compile(r"^\[[^\]]+\]$")
 # UMAP layout, chosen by measuring how many of each artist's 15 most similar
 # artists (cosine, SVD space) are also its 15 nearest map neighbours:
 #   n_neighbors=30, min_dist=0.45, spread=1.6, separation 3.0  -> 0.33 (uniform grid)
@@ -203,11 +186,6 @@ class ArtistRecord(NamedTuple):
     tag_names: dict[str, str]
     genre_weights: dict[str, float]
     popularity: int
-
-
-def normalize_tag(value: str) -> str:
-    folded = unicodedata.normalize("NFKC", value).casefold()
-    return " ".join(re.sub(r"[^\w]+", " ", folded, flags=re.UNICODE).split())
 
 
 def _compact(value: str) -> str:
@@ -311,9 +289,6 @@ def extract_artist(artist: dict[str, Any], min_tags: int) -> Optional[ArtistReco
     if not artist_id or not name:
         return None
 
-    if artist_id in SPECIAL_PURPOSE_ARTIST_IDS or SPECIAL_PURPOSE_NAME.fullmatch(name):
-        return None
-
     tag_weights: dict[str, float] = {}
     tag_names: dict[str, str] = {}
     genre_weights: dict[str, float] = {}
@@ -340,6 +315,15 @@ def extract_artist(artist: dict[str, Any], min_tags: int) -> Optional[ArtistReco
             tag_votes[key] = max(tag_votes.get(key, 0.0), count)
 
     if len(tag_weights) < min_tags:
+        return None
+    # Same choice as primary_genre(): the strongest genre, else the strongest tag.
+    main_weights = genre_weights or tag_weights
+    main_genre = (
+        tag_names[max(main_weights, key=lambda key: (main_weights[key], key))]
+        if main_weights
+        else ""
+    )
+    if is_non_artist(artist_id, name, main_genre):
         return None
 
     rating = artist.get("rating")

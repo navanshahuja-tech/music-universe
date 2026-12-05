@@ -145,7 +145,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
               The <b>Festivals</b> list in the legend highlights the acts announced for the
               2027 editions of six major European metal festivals. Lineups are collected
               from each festival’s official line-up page (the card shows the date) and can
-              lag behind new announcements. Acts that aren’t among the map’s 75,000 artists
+              lag behind new announcements. Acts that aren’t among the map’s artists
               are listed as “not on the map”.
             </p>
           </section>
@@ -177,7 +177,9 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 unusual ones, are placed less reliably.
               </li>
               <li>
-                Only the 75,000 most-tagged MusicBrainz artists are included.
+                Only the roughly 75,000 most-tagged MusicBrainz artists are included. Test
+                entries and things that aren’t music, such as rain-sound channels and
+                audiobooks, are left out.
               </li>
             </ul>
           </section>
