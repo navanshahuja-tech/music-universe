@@ -67,7 +67,17 @@ type MapLayerOptions = {
     /** Changes whenever positions change (zoom-dependent lift, fame height on/off). */
     positionKey: string
   }
+  /**
+   * Taste centre: the "You are here" marker (map position, or [lon, lat, altitude] on
+   * the globe; null while there is none) and the user's picks, which get a gold ring.
+   */
+  taste?: {
+    centre: [number, number] | [number, number, number] | null
+    picks: MapPoint[]
+  }
 }
+
+const TASTE_GOLD: RGB = [255, 214, 107]
 
 /** Dark sphere drawn under the artists so the far side of the globe is hidden. */
 const GLOBE_SURFACE: Array<Array<[number, number]>> = [
@@ -130,6 +140,7 @@ export function createMapLayers({
   labelCharacters,
   starThreshold,
   globe,
+  taste,
 }: MapLayerOptions) {
   const positionOf = globe
     ? globe.position
@@ -303,6 +314,7 @@ export function createMapLayers({
         getLineWidth: [connectionKey],
       },
     }),
+    ...(taste ? tasteLayers(taste, positionOf, zoom, suffix, positionKey, overlay) : []),
     // Overlap-free placement is computed on the CPU (App.tsx visibleLabels), so no
     // GPU collision extension is needed.
     new TextLayer<MapPoint>({
@@ -338,6 +350,91 @@ export function createMapLayers({
         getColor: [activeFilter],
         getPixelOffset: [zoom],
       },
+    }),
+  ]
+}
+
+type Position = [number, number] | [number, number, number]
+
+/** Gold rings round the picks, and the glowing "You are here" marker with its label. */
+function tasteLayers(
+  taste: NonNullable<MapLayerOptions['taste']>,
+  positionOf: (band: MapPoint) => Position,
+  zoom: number,
+  suffix: string,
+  positionKey: string | number,
+  overlay: object,
+) {
+  const centre = taste.centre ? [taste.centre] : []
+  const pickKey = taste.picks.map((band) => band.id).join(',')
+  return [
+    new ScatterplotLayer<MapPoint>({
+      id: `taste-picks${suffix}`,
+      ...overlay,
+      data: taste.picks,
+      pickable: false,
+      getPosition: positionOf,
+      billboard: Boolean(suffix),
+      getRadius: (band) => dotRadiusPixels(band, zoom) + 4,
+      radiusUnits: 'pixels',
+      filled: false,
+      stroked: true,
+      lineWidthUnits: 'pixels',
+      getLineWidth: 1.6,
+      getLineColor: [...TASTE_GOLD, 235],
+      updateTriggers: { getPosition: [positionKey, pickKey], getRadius: [zoom, pickKey] },
+    }),
+    new ScatterplotLayer<Position>({
+      id: `taste-glow${suffix}`,
+      ...overlay,
+      data: centre,
+      pickable: false,
+      getPosition: (position) => position,
+      billboard: Boolean(suffix),
+      getRadius: 26,
+      radiusUnits: 'pixels',
+      filled: true,
+      stroked: true,
+      lineWidthUnits: 'pixels',
+      getLineWidth: 1,
+      getFillColor: [...TASTE_GOLD, 46],
+      getLineColor: [...TASTE_GOLD, 120],
+    }),
+    new ScatterplotLayer<Position>({
+      id: `taste-centre${suffix}`,
+      ...overlay,
+      data: centre,
+      pickable: false,
+      getPosition: (position) => position,
+      billboard: Boolean(suffix),
+      getRadius: 7,
+      radiusUnits: 'pixels',
+      filled: true,
+      stroked: true,
+      lineWidthUnits: 'pixels',
+      getLineWidth: 2,
+      getFillColor: [...TASTE_GOLD, 255],
+      getLineColor: [255, 255, 255, 255],
+    }),
+    new TextLayer<Position>({
+      id: `taste-label${suffix}`,
+      ...overlay,
+      data: centre,
+      pickable: false,
+      getPosition: (position) => position,
+      getText: () => 'You are here',
+      getColor: [255, 232, 170, 255],
+      getSize: 13,
+      sizeUnits: 'pixels',
+      getPixelOffset: [0, 36],
+      getTextAnchor: 'middle',
+      getAlignmentBaseline: 'center',
+      fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+      fontWeight: 600,
+      characterSet: 'You arehY',
+      fontSettings: { sdf: true, fontSize: 32, buffer: 4, radius: 8 },
+      outlineWidth: 1,
+      outlineColor: [8, 12, 17, 255],
     }),
   ]
 }

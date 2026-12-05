@@ -1,0 +1,121 @@
+import { readFileSync } from 'node:fs'
+import { expect, test, type Page } from '@playwright/test'
+
+/**
+ * Smoke test of the production build: the map loads, search opens an artist panel, and
+ * a signed-in user with three favourites gets a taste centre. Supabase, Wikipedia,
+ * iTunes and the Live API are stubbed, so nothing real is read or written.
+ */
+type Point = { id: string; name: string; x: number; y: number; g: string; p: number }
+const POINTS: Point[] = JSON.parse(
+  readFileSync(new URL('../public/map_points.json', import.meta.url), 'utf8'),
+)
+const byName = (name: string) => {
+  const point = POINTS.find((p) => p.name === name)
+  if (!point) throw new Error(`${name} is not on the map`)
+  return point
+}
+const FAVOURITES = ['Radiohead', 'Sigur Rós', 'Mogwai'].map(byName)
+
+const now = Math.floor(Date.now() / 1000)
+const SESSION = {
+  access_token: 'test.token.value',
+  token_type: 'bearer',
+  expires_in: 3600,
+  expires_at: now + 3600,
+  refresh_token: 'refresh',
+  user: {
+    id: '00000000-0000-4000-8000-000000000001',
+    aud: 'authenticated',
+    role: 'authenticated',
+    email: 'smoke@example.com',
+    app_metadata: {},
+    user_metadata: {},
+    created_at: '2026-01-01T00:00:00Z',
+  },
+}
+
+async function stubServices(page: Page, signedIn: boolean) {
+  await page.route(/supabase\.co/, async (route) => {
+    const url = route.request().url()
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    if (url.includes('/rpc/search_bands')) {
+      const query = String(JSON.parse(route.request().postData() ?? '{}').query_text ?? '').toLowerCase()
+      return json(
+        POINTS.filter((p) => p.name.toLowerCase().includes(query))
+          .slice(0, 6)
+          .map((p) => ({ id: p.id, name: p.name, primary_genre: p.g, x: p.x, y: p.y, popularity: p.p })),
+      )
+    }
+    if (url.includes('/rest/v1/bands')) {
+      const id = /id=eq\.([0-9a-f-]+)/.exec(url)?.[1] ?? ''
+      const point = POINTS.find((p) => p.id === id)
+      return json({
+        id,
+        name: point?.name ?? 'Unknown',
+        type: 'Group',
+        country: 'GB',
+        begin_year: 1985,
+        end_year: null,
+        ended: false,
+        primary_genre: point?.g ?? 'rock',
+        tags: ['rock'],
+        x: point?.x ?? 0,
+        y: point?.y ?? 0,
+        popularity: point?.p ?? 1,
+        similar_ids: [],
+        wikidata_id: null,
+        wiki_title: null,
+      })
+    }
+    if (url.includes('/rest/v1/favourites')) {
+      return json(FAVOURITES.map((p) => ({ band_id: p.id, top: false })))
+    }
+    if (url.includes('/rest/v1/events')) return route.fulfill({ status: 201, body: '' })
+    return json({})
+  })
+  await page.route(/wikipedia\.org|itunes\.apple\.com|\/api\/live\//, (route) => route.abort())
+  await page.addInitScript(
+    ([session, signedIn]) => {
+      window.localStorage.setItem('mu-welcome-seen', '1')
+      if (signedIn) {
+        window.localStorage.setItem('sb-bgampwegdzazptfejnle-auth-token', JSON.stringify(session))
+      }
+    },
+    [SESSION, signedIn] as const,
+  )
+}
+
+test('the map loads and search opens an artist', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await stubServices(page, false)
+  await page.goto('/?view=2d')
+  await expect(page.locator('.meta-number')).toHaveText(POINTS.length.toLocaleString('en-US'))
+  await expect(page.locator('canvas').first()).toBeVisible()
+
+  await page.getByLabel('Search artists').fill('Radiohead')
+  await page.locator('.search-result', { hasText: 'Radiohead' }).first().click()
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText('Radiohead')
+  await expect(page).toHaveURL(new RegExp(`artist=${byName('Radiohead').id}`))
+  expect(errors).toEqual([])
+})
+
+test('a signed-in user with three favourites gets a taste centre', async ({ page }) => {
+  await stubServices(page, true)
+  await page.goto('/?view=2d')
+  await expect(page.locator('.meta-number')).not.toHaveText('—')
+  await page.getByRole('button', { name: 'Find my taste centre' }).click()
+  const panel = page.locator('.taste-panel')
+  await expect(panel.locator('.taste-home')).toContainText('Your centre sits in Rock')
+  await expect(panel.locator('.taste-pick-name')).toHaveText(FAVOURITES.map((p) => p.name).sort((a, b) => a.localeCompare(b)))
+  await expect(panel.locator('.taste-near-row')).toHaveCount(10)
+
+  // Opening a nearby artist swaps in the artist panel; closing it brings the taste centre back.
+  const first = await panel.locator('.taste-near-row strong').first().textContent()
+  await panel.locator('.taste-near-row .neighbor-row').first().click()
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText(first ?? '')
+  await page.getByRole('button', { name: 'Close artist details' }).click()
+  await expect(panel).toBeVisible()
+})

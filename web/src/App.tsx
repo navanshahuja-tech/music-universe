@@ -8,7 +8,20 @@ import { useWikiBio } from './lib/useWikiBio'
 import { fallbackLine, firstSentences } from './lib/bio'
 import { track } from './lib/track'
 import { cachedLiveTotal, useLiveData } from './lib/useLiveData'
-import { LivePanel } from './LivePanel'
+import { ArtistPanel, type BandMetadata, type PanelTab } from './ArtistPanel'
+import { TastePanel } from './TastePanel'
+import {
+  HOME_SAMPLE,
+  homeGenre,
+  MAX_TOP,
+  MIN_PICKS,
+  nearbyArtists,
+  nearestTo,
+  TOP_WEIGHT,
+  weightedCentre,
+  weightedGlobeCentre,
+  type NearFilters,
+} from './lib/taste'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -16,13 +29,13 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Crosshair,
   ExternalLink,
   Info,
   Search,
   SlidersHorizontal,
   Ticket,
   Star,
-  Link as LinkIcon,
   LogIn,
   LogOut,
   X,
@@ -31,7 +44,6 @@ import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
 import { WelcomePanel } from './WelcomePanel'
 import { dataUrl } from './dataUrl'
-import { MusicControlBar, TopPreviews } from './MusicPlayer'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
@@ -57,7 +69,7 @@ import {
 } from './popularity'
 import { StagePanel } from './StagePanel'
 import { ExplorePanel } from './ExplorePanel'
-import { artistTypeOf, countryFlag, countryName, regionOf, UNKNOWN_REGION } from './places'
+import { artistTypeOf, regionOf, UNKNOWN_REGION } from './places'
 import {
   angularDistance,
   centroid,
@@ -91,25 +103,6 @@ import {
 } from './genres'
 import './App.css'
 
-type BandMetadata = {
-  id: string
-  name: string
-  type: string
-  country: string
-  begin_year: number | null
-  end_year: number | null
-  ended: boolean
-  primary_genre: string
-  tags: string[]
-  x: number
-  y: number
-  popularity: number
-  /** Most similar artists by full tag-vector similarity (computed by the pipeline). */
-  similar_ids: string[]
-  wikidata_id: string | null
-  /** English Wikipedia article title (build_wiki_links.py); null when there is none. */
-  wiki_title: string | null
-}
 
 type HoveredBand = {
   band: MapPoint
@@ -128,7 +121,7 @@ const SHOW_FAME_HEIGHT_TOGGLE = false
 
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
-  '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .detail-panel.visible, .map-credit, .map-instructions'
+  '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .detail-panel.visible, .taste-panel, .map-credit, .map-instructions'
 
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
@@ -138,7 +131,6 @@ const MAP_VIEW = new OrthographicView({
 
 const SEARCH_LIMIT = 6
 const MAX_LABELS = 320
-const MAX_TAGS = 24
 const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
@@ -340,6 +332,26 @@ function hasSeenWelcome(): boolean {
   }
 }
 
+/** Set before the taste centre's sign-in, so the panel opens again on the way back. */
+const TASTE_RETURN_KEY = 'mu-taste-return'
+/** The first taste centre in this browser has been counted (taste_centre_created). */
+const TASTE_COUNTED_KEY = 'mu-taste-created'
+
+function takeTasteReturn(): boolean {
+  try {
+    const back = window.sessionStorage.getItem(TASTE_RETURN_KEY) === '1'
+    window.sessionStorage.removeItem(TASTE_RETURN_KEY)
+    return back
+  } catch {
+    return false
+  }
+}
+
+/** Screen area of the "You are here" marker (glow and label below it), kept free of labels. */
+function tasteMarkerRect(x: number, y: number): Rect {
+  return { left: x - 48, top: y - 28, right: x + 48, bottom: y + 46 }
+}
+
 function markWelcomeSeen(): void {
   try {
     window.localStorage.setItem(WELCOME_SEEN_KEY, '1')
@@ -387,6 +399,11 @@ function App() {
     }
     favourites.toggle(bandId)
   }
+  // Taste centre (Release 3a): built from the signed-in user's favourites.
+  const [tasteOpen, setTasteOpen] = useState(takeTasteReturn)
+  const [nearFilters, setNearFilters] = useState<NearFilters>({ underground: false, active: false })
+  /** Bumped to fly the camera to the taste centre (opening the panel, "Show on map"). */
+  const [tasteFocusNonce, setTasteFocusNonce] = useState(0)
   const [festivals, setFestivals] = useState<Festival[]>([])
   const [festivalError, setFestivalError] = useState('')
   // Collapsed by default so the panel doesn't cover the map until it's wanted.
@@ -514,7 +531,6 @@ function App() {
     setStatusFilter(new Set())
     setTypeFilter(new Set())
   }
-  const detailDragRef = useRef<number | null>(null)
   const [expandedFamily, setExpandedFamily] = useState<string | null>(null)
   // Open on wide screens; collapsed on phones, where the dock stacks vertically.
   const [legendOpen, setLegendOpen] = useState(
@@ -817,6 +833,34 @@ function App() {
 
   const bandsById = useMemo(() => new Map(bands.map((band) => [band.id, band])), [bands])
 
+  /** Taste centre picks: the favourites that are on the map, by name. */
+  const tastePicks = useMemo(
+    () =>
+      [...favourites.ids]
+        .map((id) => bandsById.get(id))
+        .filter((band): band is MapPoint => band !== undefined)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [bandsById, favourites.ids],
+  )
+  const tasteWeight = useCallback(
+    (band: MapPoint) => (favourites.top.has(band.id) ? TOP_WEIGHT : 1),
+    [favourites.top],
+  )
+  /** T1 and T3: the centre on the 2D map and its home genre (null below MIN_PICKS). */
+  const taste = useMemo(() => {
+    if (tastePicks.length < MIN_PICKS) return null
+    const centre = weightedCentre(tastePicks.map((band) => ({ x: band.x, y: band.y, weight: tasteWeight(band) })))
+    if (!centre) return null
+    return { centre, home: homeGenre(nearestTo(bands, centre, HOME_SAMPLE)) }
+  }, [bands, tastePicks, tasteWeight])
+  /** T5: the nearest artists that aren't picks (with the two switches). */
+  const tasteNearby = useMemo(
+    () => (taste && tasteOpen ? nearbyArtists(bands, taste.centre, favourites.ids, nearFilters) : []),
+    [bands, favourites.ids, nearFilters, taste, tasteOpen],
+  )
+  /** The map shows the marker and the picks' rings while the taste centre is open. */
+  const tasteShown = tasteOpen && auth.user !== null
+
   /** Families present in the data, largest first, each with its biggest subgenres. */
   const familyStats = useMemo(() => {
     const families = new Map<string, { count: number; genres: Map<string, number> }>()
@@ -934,6 +978,7 @@ function App() {
     typeFilter,
     searchResultsOpen,
     loading,
+    tasteOpen,
   ])
 
   // Sorted once per dataset; reused by label placement and the static search fallback.
@@ -957,11 +1002,23 @@ function App() {
     const zoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
     const scale = 2 ** zoom
     const grid = new LabelGrid(overlayRects)
+    if (tasteShown && taste) {
+      // Keep artist names off the "You are here" marker and its label.
+      grid.add(
+        tasteMarkerRect(
+          stageSize.width / 2 + (taste.centre[0] - targetX) * scale,
+          stageSize.height / 2 - (taste.centre[1] - targetY) * scale,
+        ),
+      )
+    }
     const labels: MapPoint[] = []
 
     // The selection and its connected similar artists are placed first so they are
     // always labelled; then everything else by popularity.
-    const priority = selectedBand ? [selectedBand, ...nearestNeighbors] : []
+    const priority = [
+      ...(selectedBand ? [selectedBand, ...nearestNeighbors] : []),
+      ...(tasteShown ? tastePicks : []),
+    ]
     const priorityIds = new Set(priority.map((band) => band.id))
     const candidates = priority.length
       ? [...priority, ...bandsByPopularity.filter((band) => !priorityIds.has(band.id))]
@@ -987,6 +1044,9 @@ function App() {
     overlayRects,
     selectedBand,
     stageSize,
+    taste,
+    tastePicks,
+    tasteShown,
     viewState.target,
     viewState.zoom,
   ])
@@ -1312,22 +1372,136 @@ function App() {
     [globeLift, globePositions, liftOf],
   )
 
+  /** T10: the taste centre on the globe ([lon, lat, altitude]), from the picks' globe positions. */
+  const tasteGlobeCentre = useMemo((): [number, number, number] | null => {
+    if (!taste || !globePositions) return null
+    const centre = weightedGlobeCentre(
+      tastePicks.flatMap((band) => {
+        const position = globePositions.get(band.id)
+        return position ? [{ lon: position[0], lat: position[1], weight: tasteWeight(band) }] : []
+      }),
+    )
+    return centre ? [centre[0], centre[1], globeLift] : null
+  }, [globeLift, globePositions, taste, tastePicks, tasteWeight])
+  const tasteLayer2d = useMemo(
+    () => (tasteShown ? { centre: taste?.centre ?? null, picks: tastePicks } : undefined),
+    [taste, tastePicks, tasteShown],
+  )
+  const tasteLayerGlobe = useMemo(
+    () => (tasteShown ? { centre: tasteGlobeCentre, picks: tastePicks } : undefined),
+    [tasteGlobeCentre, tastePicks, tasteShown],
+  )
+
+  // Opening the taste centre (and "Show on map") flies to it, framing most of the picks.
+  // It waits while an artist is open, so a third star flies there once the panel closes.
+  const tasteFocusRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!tasteShown || !taste || selectedBand) return
+    const key = `${tasteFocusNonce}|${viewMode}`
+    if (tasteFocusRef.current === key || !stageSize.width || !stageSize.height) return
+    const wide = stageSize.width >= 900
+    // The visible map: left of the taste panel on desktop, above the taste sheet on phones.
+    const visible = isMobile
+      ? { width: stageSize.width - 32, height: stageSize.height * 0.5 - mobilePad().top }
+      : { width: stageSize.width - (wide ? 400 : 0), height: stageSize.height - 140 }
+    const [dx, dy] = isMobile
+      ? [0, (mobilePad().top + stageSize.height * 0.5) / 2 - stageSize.height / 2]
+      : [(stageSize.width - (wide ? 400 : 0)) / 2 - stageSize.width / 2, 0]
+    const box = Math.max(160, Math.min(visible.width, visible.height)) * 0.8
+    // The 80% of picks nearest the centre, so one outlier doesn't zoom the view right out.
+    const spreadOf = (distances: number[]) => {
+      const sorted = [...distances].sort((a, b) => a - b)
+      return sorted[Math.floor(0.8 * (sorted.length - 1))] ?? 0
+    }
+
+    if (viewMode === '2d') {
+      tasteFocusRef.current = key
+      const [cx, cy] = taste.centre
+      const spread = spreadOf(tastePicks.map((band) => Math.hypot(band.x - cx, band.y - cy)))
+      const zoom = Math.max(0, Math.min(FOCUS_ZOOM - 1, Math.log2(box / 2 / Math.max(spread, 1e-3))))
+      const scale = 2 ** zoom
+      flyTo(cx - dx / scale, cy + dy / scale, zoom)
+      return
+    }
+    if (!tasteGlobeCentre || !globePositions || !globeViewState) return
+    tasteFocusRef.current = key
+    const centre: [number, number] = [tasteGlobeCentre[0], tasteGlobeCentre[1]]
+    const spread = spreadOf(
+      tastePicks.flatMap((band) => {
+        const position = globePositions.get(band.id)
+        return position ? [angularDistance(centre, position)] : []
+      }),
+    )
+    const fitZoom = Math.log2(box / 2 / (pixelsPerRadian(0) * Math.max(Math.sin(Math.min(spread, Math.PI / 2)), 1e-3)))
+    const zoom = Math.max(
+      globeFitZoom(Math.min(stageSize.width, stageSize.height)),
+      Math.min(GLOBE_FOCUS_ZOOM - 1, fitZoom),
+    )
+    const [lon, lat] = offsetGlobeCenter(
+      centre[0],
+      centre[1],
+      deckZoom(zoom, centre[1]),
+      globeViewState.bearing ?? 0,
+      stageSize.width,
+      stageSize.height,
+      dx,
+      dy,
+    )
+    flyToGlobe(lon, lat, zoom)
+  }, [
+    flyTo,
+    flyToGlobe,
+    globePositions,
+    globeViewState,
+    isMobile,
+    mobilePad,
+    selectedBand,
+    stageSize,
+    taste,
+    tasteFocusNonce,
+    tasteGlobeCentre,
+    tastePicks,
+    tasteShown,
+    viewMode,
+  ])
+
+  // taste_centre_created: the first time this browser shows a taste centre.
+  useEffect(() => {
+    if (!tasteShown || !taste) return
+    try {
+      if (window.localStorage.getItem(TASTE_COUNTED_KEY) === '1') return
+      window.localStorage.setItem(TASTE_COUNTED_KEY, '1')
+    } catch {
+      return
+    }
+    track('taste_centre_created', undefined, {
+      picks: tastePicks.length,
+      top: tastePicks.filter((band) => favourites.top.has(band.id)).length,
+      view: viewMode,
+    })
+  }, [favourites.top, taste, tastePicks, tasteShown, viewMode])
+
   const globeLabels = useMemo(() => {
     if (viewMode !== '3d' || !globePositions || !globeViewState) return []
     if (!stageSize.width || !stageSize.height) return []
+    const project = makeGlobeProjector(globeViewState, stageSize.width, stageSize.height)
+    const marker = tasteShown && tasteGlobeCentre ? project(tasteGlobeCentre[0], tasteGlobeCentre[1]) : null
     return placeGlobeLabels({
-      priority: selectedBand ? [selectedBand, ...nearestNeighbors] : [],
+      priority: [
+        ...(selectedBand ? [selectedBand, ...nearestNeighbors] : []),
+        ...(tasteShown ? tastePicks : []),
+      ],
       ordered: bandsByPopularity,
       orderedUnits: globeOrderedUnits,
       orderedWorld: globeOrderedWorld,
       position: (band) => globePositions.get(band.id),
       view: globeViewState,
-      project: makeGlobeProjector(globeViewState, stageSize.width, stageSize.height),
+      project,
       liftOf,
       radiusOf: (band) => dotRadiusPixels(band, globeSizeZoom),
       width: stageSize.width,
       height: stageSize.height,
-      obstacles: overlayRects,
+      obstacles: marker ? [...overlayRects, tasteMarkerRect(marker[0], marker[1])] : overlayRects,
       include: matchesAll,
       maxLabels: MAX_LABELS,
     })
@@ -1344,6 +1518,9 @@ function App() {
     overlayRects,
     selectedBand,
     stageSize,
+    tasteGlobeCentre,
+    tastePicks,
+    tasteShown,
     viewMode,
   ])
 
@@ -1450,6 +1627,7 @@ function App() {
             labelCharacters,
             starThreshold,
             globe: { position: globePosition, positionKey: `${globeLift}|${fameScale}` },
+            taste: tasteLayerGlobe,
           })
         : [],
     [
@@ -1470,6 +1648,7 @@ function App() {
       selectedBand,
       selectedBandId,
       starThreshold,
+      tasteLayerGlobe,
       viewMode,
       deckEpoch,
     ],
@@ -1495,6 +1674,7 @@ function App() {
         zoom: currentZoom,
         labelCharacters,
         starThreshold,
+        taste: tasteLayer2d,
       }),
     [
       bandsDrawOrder,
@@ -1509,6 +1689,7 @@ function App() {
       nearestNeighbors,
       selectedBand,
       selectedBandId,
+      tasteLayer2d,
       viewMode,
       visibleLabels,
     ],
@@ -1549,6 +1730,34 @@ function App() {
     setSelectedMetadata(null)
     setDetailLoading(false)
     setDetailError('')
+  }
+
+  const openTaste = () => {
+    if (selectedBand) closeDetails()
+    setAboutOpen(false)
+    setFilterSheetOpen(false)
+    setTasteOpen(true)
+    setTasteFocusNonce((nonce) => nonce + 1)
+  }
+  const openTasteRef = useRef(openTaste)
+  useLayoutEffect(() => {
+    openTasteRef.current = openTaste
+  })
+  // T opens the taste centre, unless the user is typing.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 't' || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '')) return
+      openTasteRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const toggleTop = (bandId: string) => {
+    const on = !favourites.top.has(bandId)
+    if (on && favourites.top.size >= MAX_TOP) return
+    favourites.setTop(bandId, on)
   }
 
   // Deep links: `?artist=<MusicBrainz id>` (plus `&view=2d`) mirrors the selection, so
@@ -1619,7 +1828,7 @@ function App() {
   }, [])
   const selectedId = selectedBand?.id ?? null
   // Artist panel tab. Remembered per artist, so selecting another artist starts on Overview.
-  const [panelTabState, setPanelTabState] = useState<{ id: string | null; tab: 'overview' | 'live' }>({
+  const [panelTabState, setPanelTabState] = useState<{ id: string | null; tab: PanelTab }>({
     id: null,
     tab: 'overview',
   })
@@ -2008,6 +2217,16 @@ function App() {
             </div>
           )}
           <button
+            className={`about-button taste-button ${tasteOpen ? 'active' : ''}`}
+            onClick={() => (tasteOpen && !selectedBand ? setTasteOpen(false) : openTaste())}
+            aria-pressed={tasteOpen}
+            aria-label="Find my taste centre"
+            title="Find my taste centre (T)"
+          >
+            <Crosshair size={13} />
+            <span className="topbar-label">Taste centre</span>
+          </button>
+          <button
             className="about-button"
             onClick={() => setAboutOpen(true)}
             aria-label="About this map"
@@ -2246,7 +2465,7 @@ function App() {
 
         {isMobile && (
           <>
-            <div className={`mobile-filter-bar ${selectedBand ? 'is-hidden' : ''}`}>
+            <div className={`mobile-filter-bar ${selectedBand || tasteOpen ? 'is-hidden' : ''}`}>
               <button
                 className={`mobile-filter-button ${anyFilterActive ? 'is-active' : ''}`}
                 onClick={() => setFilterSheetOpen(true)}
@@ -2308,309 +2527,64 @@ function App() {
           </div>
         )}
 
-        <aside
-          ref={detailPanelRef}
-          className={`detail-panel ${selectedBand ? 'visible' : ''} ${
-            isMobile && !detailExpanded ? 'is-peek' : ''
-          }`}
-        >
-          {isMobile && selectedBand && (
-            <button
-              className="sheet-handle-zone detail-handle"
-              onClick={() => setDetailExpanded((expanded) => !expanded)}
-              onPointerDown={(event) => {
-                detailDragRef.current = event.clientY
-              }}
-              onPointerUp={(event) => {
-                const start = detailDragRef.current
-                detailDragRef.current = null
-                if (start === null) return
-                const dy = event.clientY - start
-                if (dy > 60) {
-                  event.preventDefault()
-                  if (detailExpanded) setDetailExpanded(false)
-                  else closeDetails()
-                } else if (dy < -40) {
-                  event.preventDefault()
-                  setDetailExpanded(true)
-                }
-              }}
-              aria-label={detailExpanded ? 'Collapse artist panel' : 'Expand artist panel'}
-            >
-              <span className="sheet-handle" />
-            </button>
-          )}
-          {selectedBand && (
-            <>
-              <div className="panel-topline">
-                {favourites.error && (
-                  <span className="fav-error" role="status">
-                    {favourites.error}
-                  </span>
-                )}
-                <button
-                  className="panel-close"
-                  aria-label="Close artist details"
-                  onClick={closeDetails}
-                >
-                  <X size={17} />
-                </button>
-              </div>
-              <div className="detail-header">
-              <div className="artist-identity">
-                <div className="artist-copy">
-                  <div className="artist-name-row">
-                    <h2>{selectedBand.name}</h2>
-                    {auth.available && (
-                      <button
-                        className={`fav-star ${favourites.ids.has(selectedBand.id) ? 'active' : ''}`}
-                        aria-pressed={favourites.ids.has(selectedBand.id)}
-                        aria-label={
-                          favourites.ids.has(selectedBand.id)
-                            ? 'Remove from favourites'
-                            : 'Add to favourites'
-                        }
-                        title={
-                          auth.user
-                            ? favourites.ids.has(selectedBand.id)
-                              ? 'Remove from favourites'
-                              : 'Add to favourites'
-                            : 'Sign in to save favourites'
-                        }
-                        onClick={() => toggleFavourite(selectedBand.id)}
-                      >
-                        <Star
-                          size={16}
-                          fill={favourites.ids.has(selectedBand.id) ? 'currentColor' : 'none'}
-                        />
-                      </button>
-                    )}
-                    <button
-                      className="share-link"
-                      aria-label={`Copy a link to ${selectedBand.name}`}
-                      title="Copy link to this artist"
-                      onClick={() => void shareArtist(selectedBand)}
-                    >
-                      <LinkIcon size={15} />
-                    </button>
-                    {shareNote?.id === selectedBand.id && (
-                      <span className="share-note" role="status">
-                        {shareNote.text}
-                      </span>
-                    )}
-                  </div>
-                  {signInPrompt === selectedBand.id && !auth.user && (
-                    <div className="signin-prompt" role="dialog" aria-label="Sign in to save favourites">
-                      <p>
-                        Sign in with Google to save favourites. You’ll come straight back here
-                        with {selectedBand.name} starred.
-                      </p>
-                      <p className="signin-prompt-note">
-                        Google may show the sign-in as coming from supabase.co, the service
-                        that stores your favourites.
-                      </p>
-                      <div className="signin-prompt-actions">
-                        <button
-                          className="signin-prompt-go"
-                          onClick={() => {
-                            setSignInPrompt(null)
-                            favourites.toggle(selectedBand.id)
-                          }}
-                        >
-                          Continue with Google
-                        </button>
-                        <button className="signin-prompt-later" onClick={() => setSignInPrompt(null)}>
-                          Not now
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  <span className="artist-genre">
-                    <span
-                      className="genre-dot"
-                      style={{
-                        backgroundColor: rgb(familyOf(selectedBand.f).color),
-                      }}
-                    />
-                    {selectedBand.g}
-                  </span>
-                  {(() => {
-                    const country = selectedBand.c
-                    const year =
-                      selectedBand.t === 'p'
-                        ? selectedMetadata?.begin_year
-                          ? `Born ${selectedMetadata.begin_year}`
-                          : null
-                        : selectedBand.b && !selectedBand.e
-                          ? `Formed ${selectedBand.b}`
-                          : null
-                    if (!country && !year) return null
-                    return (
-                      <span className="artist-origin">
-                        {country && (
-                          <span>
-                            {countryFlag(country) && (
-                              <span className="artist-origin-flag" aria-hidden="true">
-                                {countryFlag(country)}
-                              </span>
-                            )}
-                            {countryName(country)}
-                          </span>
-                        )}
-                        {country && year && <span className="artist-origin-dot">·</span>}
-                        {year && <span>{year}</span>}
-                      </span>
-                    )
-                  })()}
-                </div>
-              </div>
-
-              <div className="panel-tabs" role="tablist" aria-label="Artist sections">
-                <button
-                  role="tab"
-                  aria-selected={panelTab === 'overview'}
-                  className={`panel-tab ${panelTab === 'overview' ? 'active' : ''}`}
-                  onClick={() => setPanelTabState({ id: selectedBand.id, tab: 'overview' })}
-                >
-                  Overview
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={panelTab === 'live'}
-                  className={`panel-tab ${panelTab === 'live' ? 'active' : ''}`}
-                  onClick={() => setPanelTabState({ id: selectedBand.id, tab: 'live' })}
-                >
-                  Live
-                  {liveTotal !== null && liveTotal > 0 && (
-                    <span className="panel-tab-badge">{liveTotal.toLocaleString()}</span>
-                  )}
-                </button>
-              </div>
-
-              </div>
-
-              <div className="detail-scroll" ref={detailScrollRef}>
-              {panelTab === 'live' ? (
-                <LivePanel
-                  key={selectedBand.id}
-                  bandName={selectedBand.name}
-                  state={live.state}
-                  onRetry={live.retry}
-                  player={player}
-                />
-              ) : (
-              <>
-              {(detailLoading || bioMetadata) && (
-                <div className="artist-bio" aria-busy={!bio}>
-                  {bio ? (
-                    <>
-                      <p className="artist-bio-text">
-                        {bio.thumbnail && (
-                          <img className="artist-bio-thumb" src={bio.thumbnail} alt="" loading="lazy" />
-                        )}
-                        {bio.text}
-                      </p>
-                      {bio.url && (
-                        <div className="artist-bio-source">
-                          <a href={bio.url} target="_blank" rel="noopener noreferrer">
-                            Read more on Wikipedia
-                            <ArrowUpRight size={11} />
-                          </a>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="artist-bio-skeleton" role="status" aria-label="Loading bio">
-                      <span />
-                      <span />
-                    </div>
-                  )}
-                </div>
-              )}
-              {detailError && (
-                <div className="no-results" role="alert">{detailError}</div>
-              )}
-
-              {selectedMetadata && (
-                <>
-              <div className="detail-section">
-                <div className="section-title">
-                  <span>MUSIC DNA</span>
-                </div>
-                <div className="tag-list">
-                  {selectedMetadata.tags.slice(0, MAX_TAGS).map((tag, index) => (
-                    <span
-                      className={`tag-pill ${index === 0 ? 'primary-tag' : ''}`}
-                      key={`${index}-${tag}`}
-                    >
-                      {index === 0 && <span className="tag-spark">✳</span>}
-                      {tag}
-                    </span>
-                  ))}
-                  {selectedMetadata.tags.length > MAX_TAGS && (
-                    <span className="tag-pill">+{selectedMetadata.tags.length - MAX_TAGS} more</span>
-                  )}
-                </div>
-              </div>
-                </>
-              )}
-
-              <TopPreviews player={player} />
-
-              <div className="neighbor-section">
-                <div className="section-title neighbor-title">
-                  <span>SIMILAR ARTISTS</span>
-                </div>
-                <div className="neighbor-list">
-                  {nearestNeighbors.map((band, index) => {
-                    const color = familyOf(band.f).color
-                    return (
-                      <button
-                        className="neighbor-row"
-                        key={band.id}
-                        onClick={() => {
-                          track('similar_clicked', band.id, { rank: index + 1 })
-                          flyToBand(band)
-                        }}
-                      >
-                        <span className={`neighbor-rank rank-${index + 1}`}>
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
-                        <span
-                          className="neighbor-signal"
-                          style={{ backgroundColor: `rgb(${color.join(',')})` }}
-                        />
-                        <span className="neighbor-copy">
-                          <strong>{band.name}</strong>
-                          <span>{band.g}</span>
-                        </span>
-                        <span className="neighbor-tier">
-                          {popularityTier(band.fp, familyOf(band.f).label).label}
-                        </span>
-                        <ArrowUpRight size={14} className="neighbor-arrow" />
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              </>
-              )}
-
-              <a
-                className="lastfm-link"
-                href={`https://musicbrainz.org/artist/${encodeURIComponent(selectedBand.id)}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <span className="lastfm-icon">mb</span>
-                <span>Explore on MusicBrainz</span>
-                <ExternalLink size={14} />
-              </a>
-              </div>
-              <MusicControlBar player={player} bandName={selectedBand.name} />
-            </>
-          )}
-        </aside>
+        {tasteOpen && !selectedBand && (
+          <TastePanel
+            isMobile={isMobile}
+            onClose={() => setTasteOpen(false)}
+            authAvailable={auth.available}
+            authLoading={auth.loading}
+            signedIn={auth.user !== null}
+            onSignIn={() => {
+              try {
+                window.sessionStorage.setItem(TASTE_RETURN_KEY, '1')
+              } catch {
+                // The panel just won't reopen after sign-in.
+              }
+              void auth.signIn()
+            }}
+            loaded={favourites.loaded}
+            error={favourites.error}
+            picks={tastePicks}
+            top={favourites.top}
+            onToggleTop={toggleTop}
+            home={taste?.home ?? null}
+            nearby={tasteNearby}
+            filters={nearFilters}
+            onFilters={setNearFilters}
+            onAddPick={(bandId) => favourites.toggle(bandId)}
+            onOpenArtist={flyToBand}
+            onShowCentre={() => setTasteFocusNonce((nonce) => nonce + 1)}
+          />
+        )}
+        <ArtistPanel
+          band={selectedBand}
+          panelRef={detailPanelRef}
+          scrollRef={detailScrollRef}
+          isMobile={isMobile}
+          expanded={detailExpanded}
+          setExpanded={setDetailExpanded}
+          onClose={closeDetails}
+          authAvailable={auth.available}
+          signedIn={Boolean(auth.user)}
+          favourites={favourites}
+          onToggleFavourite={toggleFavourite}
+          signInPrompt={signInPrompt}
+          onDismissSignIn={() => setSignInPrompt(null)}
+          shareNote={shareNote}
+          onShare={(band) => void shareArtist(band)}
+          metadata={selectedMetadata}
+          loading={detailLoading}
+          error={detailError}
+          bioMetadata={bioMetadata}
+          bio={bio}
+          panelTab={panelTab}
+          onTab={(tab) => selectedBand && setPanelTabState({ id: selectedBand.id, tab })}
+          liveTotal={liveTotal}
+          live={live}
+          player={player}
+          similar={nearestNeighbors}
+          onOpenArtist={flyToBand}
+        />
 
         <div className="map-credit">
           <span className="credit-mark">S</span>

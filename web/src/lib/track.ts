@@ -12,6 +12,7 @@ export type TrackEvent =
   | 'preview_played'
   | 'similar_clicked'
   | 'map_ready'
+  | 'taste_centre_created'
 
 /**
  * Anonymous, fire-and-forget usage event (public.events is insert-only; no user id
