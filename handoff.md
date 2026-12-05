@@ -209,7 +209,7 @@ Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #2
    - One-time setup: run `pipeline/tier2_migration.sql` then `pipeline/tier2_lookup_migration.sql` (family column, spatial index for Tier 2), add the `SUPABASE_DB_URL` secret (Session pooler URL), and allow Actions to create pull requests.
    - Then start the workflow once by hand and watch its time and memory on the free runner.
    - Done 2026-12-05: setup, the first sync (#39: 75,000 + 197,466 artists) and Wikipedia links, which the workflow now refreshes too.
-   - Follow-up: draw Tier 2 on the map with `get_tier2_in_box`.
+   - Tier 2 is drawn on the 2D map: dust from `web/public/tier2_dust.bin`, and clickable dots by tile from `get_tier2_in_box` (README, "On the 2D map"). Follow-up: Tier 2 on the globe.
 8. **Locally:** switch to the latest `main`:
 
 ```bash

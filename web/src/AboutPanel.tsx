@@ -98,6 +98,13 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 <b>Lines</b> from a selected artist go to its 5 most similar artists,
                 measured on the full tag profiles rather than on the map.
               </li>
+              <li>
+                <b>Dust</b>: on the flat map, about 200,000 more artists (the next most
+                tagged after the map’s 75,000) appear as faint specks around their
+                neighbourhoods. Zoom in and they become small dots you can open. They can
+                be filtered by genre, count as underground for fame, and are hidden by the
+                era, place, status and type filters, which don’t know them yet.
+              </li>
             </ul>
           </section>
 
@@ -177,7 +184,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 unusual ones, are placed less reliably.
               </li>
               <li>
-                Only the roughly 75,000 most-tagged MusicBrainz artists are included. Test
+                Only the roughly 75,000 most-tagged MusicBrainz artists are on the map
+                itself, plus the dust of the next 200,000 on the flat map. Test
                 entries, things that aren’t music (such as rain-sound channels, audiobooks
                 and politicians’ speeches) and white-power hate music are left out.
               </li>

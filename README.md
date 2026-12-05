@@ -252,7 +252,15 @@ One-time setup:
 2. Add the repository secret `SUPABASE_DB_URL` with the **Session pooler** connection string (GitHub runners have no IPv6).
 3. Settings → Actions → General → tick **Allow GitHub Actions to create and approve pull requests**.
 
-Not done yet: the map doesn't draw Tier 2 (the dust file and `get_tier2_in_box` are ready for that). Only map artists get Wikipedia links; the upload clears links for artists that leave the map.
+**On the 2D map** (`web/src/tier2.ts`, `web/src/lib/useTier2.ts`):
+- Tier 2 is drawn as faint dust from `tier2_dust.bin`, loaded after the map. Phones take the more popular half.
+- From zoom 3, the visible area is fetched in tiles with `get_tier2_in_box`: up to 1,000 artists per tile, most popular first, at most 4 requests at a time, 240 tiles cached. The tiles become clickable dots, and the dust fades out by zoom 6.
+- Tier 2 names join the labels from zoom 5.
+- Links to a Tier 2 artist (`?artist=<id>`) look the artist up in `bands`.
+- Filters: genre and family filters apply, and Tier 2 counts as underground for fame. Era, place, status and type filters hide Tier 2, because those fields aren't loaded.
+- `panel_opened` and `deep_link_opened` carry `tier: 2`.
+
+The globe doesn't draw Tier 2 yet. Only map artists get Wikipedia links; the upload clears links for artists that leave the map.
 
 Other flags: `--keep-dump PATH` moves the downloaded dump to `PATH` instead of deleting it (the workflow passes it to `build_wiki_links.py`).
 
