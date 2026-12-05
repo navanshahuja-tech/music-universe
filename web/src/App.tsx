@@ -407,6 +407,8 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
+  /** The query `searchResults` belong to: Enter must never open a previous query's hit. */
+  const [searchResultsQuery, setSearchResultsQuery] = useState('')
   const [searchBusy, setSearchBusy] = useState(false)
   const [searchError, setSearchError] = useState('')
   const [selectedBand, setSelectedBand] = useState<MapPoint | null>(null)
@@ -714,6 +716,7 @@ function App() {
     let active = true
     const timeout = window.setTimeout(async () => {
       setSearchResults([])
+      setSearchResultsQuery('')
       setSearchBusy(true)
       setSearchError('')
       try {
@@ -727,6 +730,7 @@ function App() {
           setSearchError(error.message)
         } else {
           setSearchResults(Array.isArray(data) ? data.filter(isSearchResult) : [])
+          setSearchResultsQuery(query)
         }
       } catch (error: unknown) {
         if (!active) return
@@ -1851,8 +1855,10 @@ function App() {
             if (event.key === 'Enter' && searchQuery.trim()) {
               // Supabase results may still be in flight; the offline index answers
               // instantly, so Enter always goes somewhere.
+              const query = searchQuery.trim()
+              const fresh = useLocalSearch || searchResultsQuery === query
               const result =
-                displayedResults[0] ?? searchLocal(searchIndex, searchQuery.trim(), 1)[0]
+                (fresh ? displayedResults[0] : undefined) ?? searchLocal(searchIndex, query, 1)[0]
               if (result) flyToBand(resultToBand(result))
             }
             if (event.key === 'Escape') setSearchOpen(false)

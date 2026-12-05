@@ -11,6 +11,16 @@ export type PreviewPlayer = ReturnType<typeof usePreviewPlayer>
  * selections; pressing Play anywhere turns it back on. Closing the artist panel
  * (`stop`) pauses without changing the preference.
  */
+/** Ends a silent iOS unlock early, restoring the mute state, before real playback. */
+function endPriming(
+  audio: HTMLAudioElement,
+  primingRef: { current: { wasMuted: boolean; time: number } | null },
+) {
+  if (!primingRef.current) return
+  audio.muted = primingRef.current.wasMuted
+  primingRef.current = null
+}
+
 export function usePreviewPlayer() {
   const audioRef = useRef<HTMLAudioElement>(null)
   const requestRef = useRef<AbortController | null>(null)
@@ -24,6 +34,13 @@ export function usePreviewPlayer() {
   const [autoPlayEnabled, setAutoPlayEnabledState] = useState(true)
   // Mirrors autoPlayEnabled for async callbacks (fetch completion).
   const autoPlayRef = useRef(true)
+  // iOS Safari allows play() only inside a tap until the element has played once.
+  // `primedRef`: it has; `primingRef`: a silent unlock is in progress.
+  const primedRef = useRef(false)
+  // Set when the user picks a track while a band's previews are still loading,
+  // so the late auto-play doesn't replace their choice.
+  const userChoseRef = useRef(false)
+  const primingRef = useRef<{ wasMuted: boolean; time: number } | null>(null)
 
   const setAutoPlayEnabled = useCallback((enabled: boolean) => {
     autoPlayRef.current = enabled
@@ -35,7 +52,10 @@ export function usePreviewPlayer() {
     if (!audio) return
     const onTime = () => setCurrentTime(audio.currentTime)
     const onMeta = () => setDuration(Number.isFinite(audio.duration) ? audio.duration : 30)
-    const onPlay = () => setIsPlaying(true)
+    const onPlay = () => {
+      primedRef.current = true
+      if (!primingRef.current) setIsPlaying(true)
+    }
     const onPause = () => setIsPlaying(false)
     const onEnded = () => {
       audio.currentTime = 0
@@ -58,10 +78,39 @@ export function usePreviewPlayer() {
     }
   }, [])
 
+  /**
+   * Call at the start of a tap whose sound only starts after a network wait (iOS
+   * would otherwise block it). Plays the loaded track muted for a moment and
+   * pauses it again, which unlocks the element for later play() calls. It does
+   * nothing once anything has played, or when no track is loaded.
+   */
+  const primeAudio = useCallback(() => {
+    const audio = audioRef.current
+    if (!audio || primedRef.current || primingRef.current || !audio.paused || !audio.src) return
+    const priming = { wasMuted: audio.muted, time: audio.currentTime }
+    primingRef.current = priming
+    audio.muted = true
+    audio
+      .play()
+      .then(() => {
+        // A real track may have started meanwhile; then leave it playing.
+        if (primingRef.current !== priming) return
+        audio.pause()
+        audio.currentTime = priming.time
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (primingRef.current !== priming) return
+        audio.muted = priming.wasMuted
+        primingRef.current = null
+      })
+  }, [])
+
   /** Load a track into the shared element and try to play it. Never throws. */
   const startTrack = useCallback((track: TrackPreview) => {
     const audio = audioRef.current
     if (!audio) return
+    endPriming(audio, primingRef)
     if (audio.src !== track.previewUrl) {
       audio.src = track.previewUrl
       setCurrentTime(0)
@@ -79,6 +128,7 @@ export function usePreviewPlayer() {
       requestRef.current?.abort()
       const controller = new AbortController()
       requestRef.current = controller
+      userChoseRef.current = false
       const audio = audioRef.current
       audio?.pause()
       setCurrentTrack(null)
@@ -91,7 +141,7 @@ export function usePreviewPlayer() {
         if (requestRef.current !== controller) return
         setPreviews(tracks)
         setPreviewsLoading(false)
-        if (tracks.length) {
+        if (tracks.length && !userChoseRef.current) {
           if (autoPlayRef.current) startTrack(tracks[0])
           else setCurrentTrack(tracks[0])
         }
@@ -116,6 +166,7 @@ export function usePreviewPlayer() {
         return
       }
       setAutoPlayEnabled(true)
+      userChoseRef.current = true
       startTrack(target)
     },
     [currentTrack, setAutoPlayEnabled, startTrack],
@@ -155,6 +206,7 @@ export function usePreviewPlayer() {
     autoPlayEnabled,
     loadBand,
     togglePlay,
+    primeAudio,
     stop,
     seek,
     toggleMute,
