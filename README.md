@@ -89,8 +89,10 @@ How the pipeline works:
    a bounded min-heap of the top `--max-artists` artists by popularity (ties broken by
    tag count). Entries that aren't artists are skipped (`artist_filters.py`):
    MusicBrainz special-purpose entries (`Various Artists`, `[unknown]`, the
-   `MusicBrainz Test Artist`, …) and anything whose main genre isn't music (rain and
-   white-noise channels, sound effects, ASMR, audio dramas, audiobooks, podcasts).
+   `MusicBrainz Test Artist`, …), anything whose main genre isn't music (rain and
+   white-noise channels, sound effects, ASMR, audio dramas, audiobooks, podcasts,
+   `non-music`, politicians' speeches), and hate music: white-power / RAC and NSBM
+   bands, by main genre or by at least two votes in total on such tags.
 2. Drops noise tags (`seen live`, `favorites`, …), net-downvoted tags, and
    self-referential tags (`carlozerulodj`, the artist's own name). Genres are weighted
    1.5× over free-form tags.
@@ -114,8 +116,9 @@ How the pipeline works:
    (Postgres-ready, with `tags` as a `text[]` literal).
 
 To apply a changed `artist_filters.py` without a full rebuild, run
-`python prune_map.py --dry-run` to list what would go, then `python prune_map.py`. It
-removes those entries from `web/public/map_points.json`, `map_points_sphere.json` and
+`python prune_map.py --cache output/artist_candidates.jsonl.gz --dry-run` to list what
+would go, then run it without `--dry-run`. (`--cache` adds the tag check; without it
+only the main genre is checked.) It removes those entries from `web/public/map_points.json`, `map_points_sphere.json` and
 `output/bands_metadata.csv`, and prints the SQL that deletes them from Supabase
 (starred artists are kept).
 

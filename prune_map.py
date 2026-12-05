@@ -4,20 +4,23 @@ Applies artist_filters.is_non_artist (MusicBrainz special-purpose entries
 and non-music genres) to web/public/map_points.json, drops the same entries from
 map_points_sphere.json (kept in step by index), and optionally from
 output/bands_metadata.csv. Prints the SQL that removes them from Supabase.
+With --cache (the pipeline's output/artist_candidates.jsonl.gz) it also checks each
+artist's MusicBrainz tags, as the pipeline does; without it only the main genre.
 
-    python prune_map.py            # rewrite the files and print the SQL
-    python prune_map.py --dry-run  # list what would be removed
+    python prune_map.py --cache output/artist_candidates.jsonl.gz --dry-run
+    python prune_map.py --cache output/artist_candidates.jsonl.gz
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import json
 import sys
 from pathlib import Path
 
-from artist_filters import is_non_artist
+from artist_filters import is_non_artist, normalize_tag
 
 PUBLIC = Path("web/public")
 
@@ -26,11 +29,34 @@ def dumps(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def read_tag_votes(cache: Path, ids: set[str]) -> dict[str, dict[str, float]]:
+    """Votes per normalised tag (max over genre and tag entries), as the pipeline counts."""
+    votes: dict[str, dict[str, float]] = {}
+    with gzip.open(cache, "rt", encoding="utf-8") as lines:
+        for line in lines:
+            artist = json.loads(line)
+            if artist.get("id") not in ids:
+                continue
+            counts: dict[str, float] = {}
+            for entry in (artist.get("genres") or []) + (artist.get("tags") or []):
+                try:
+                    count = float(entry.get("count") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if count <= 0:
+                    continue
+                key = normalize_tag(str(entry.get("name") or ""))
+                counts[key] = max(counts.get(key, 0.0), count)
+            votes[artist["id"]] = counts
+    return votes
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--points", type=Path, default=PUBLIC / "map_points.json")
     parser.add_argument("--sphere", type=Path, default=PUBLIC / "map_points_sphere.json")
     parser.add_argument("--csv", type=Path, default=Path("output/bands_metadata.csv"))
+    parser.add_argument("--cache", type=Path, help="artist_candidates.jsonl.gz, for the tag check")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -44,7 +70,11 @@ def main() -> None:
     ):
         raise SystemExit("map_points_sphere.json does not match map_points.json")
 
-    keep = [not is_non_artist(p["id"], p["name"], p.get("g") or "") for p in points]
+    tag_votes = read_tag_votes(args.cache, {p["id"] for p in points}) if args.cache else {}
+    keep = [
+        not is_non_artist(p["id"], p["name"], p.get("g") or "", tag_votes.get(p["id"]))
+        for p in points
+    ]
     removed = [p for p, kept in zip(points, keep) if not kept]
     for point in removed:
         print(f"remove {point['id']}  {point['name']}  [{point.get('g')}]", file=sys.stderr)

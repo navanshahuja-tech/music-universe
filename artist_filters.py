@@ -1,9 +1,10 @@
-"""Which MusicBrainz entries are not artists, shared by the map pipeline and prune_map.py."""
+"""Which MusicBrainz entries stay off the map, shared by the map pipeline and prune_map.py."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Mapping, Optional
 
 
 def normalize_tag(value: str) -> str:
@@ -49,14 +50,69 @@ NON_ARTIST_GENRES = frozenset(
         "has german audiobooks",
         "podcaster",
         "podcast producer",
+        "non music",
+        # Politicians whose speeches are on MusicBrainz.
+        "politician",
+        "political commentator",
+        "fascist",
+        "dictator",
+    }
+)
+
+# Hate music: white-power / "Rock Against Communism" bands and national socialist
+# black metal. MusicBrainz editors also tag many of these bands "twats".
+HATE_GENRES = frozenset(
+    {
+        "rac",
+        "racist",
+        "rock against communism",
+        "white power",
+        "white power oi",
+        "white power music",
+        "nazi",
+        "neo nazi",
+        "nsbm",
+        "national socialist black metal",
+        "hatecore",
+        "twats",
+    }
+)
+# Many such bands have an ordinary main genre ("oi", "punk rock"), so their tags are
+# checked too. Two or more votes in total, so a single troll tag doesn't remove a band.
+HATE_TAGS = HATE_GENRES - {"twats"}
+HATE_TAG_MIN_VOTES = 2
+
+# Removed by id: recordings of speeches, tagged "speech" like a few real singers.
+EXCLUDED_ARTIST_IDS = frozenset(
+    {
+        "8530d70e-778c-4eba-b08d-831d16783c03",  # Adolf Hitler
     }
 )
 
 
-def is_non_artist(artist_id: str, name: str, primary_genre_name: str) -> bool:
-    """True for MusicBrainz special-purpose entries and non-music genres."""
+def is_hate_music(tag_votes: Mapping[str, float]) -> bool:
+    """True when hate-music tags (normalised keys) have enough votes in total."""
+    return sum(votes for tag, votes in tag_votes.items() if tag in HATE_TAGS) >= HATE_TAG_MIN_VOTES
+
+
+def is_non_artist(
+    artist_id: str,
+    name: str,
+    primary_genre_name: str,
+    tag_votes: Optional[Mapping[str, float]] = None,
+) -> bool:
+    """True for entries that don't belong on the map.
+
+    MusicBrainz special-purpose entries, non-music genres (sleep noise, audiobooks,
+    politicians' speeches) and hate music. ``tag_votes`` (normalised tag -> votes) adds
+    the tag check for hate music; without it only the main genre is checked.
+    """
+    genre = normalize_tag(primary_genre_name)
     return (
         artist_id in SPECIAL_PURPOSE_ARTIST_IDS
+        or artist_id in EXCLUDED_ARTIST_IDS
         or SPECIAL_PURPOSE_NAME.fullmatch(name) is not None
-        or normalize_tag(primary_genre_name) in NON_ARTIST_GENRES
+        or genre in NON_ARTIST_GENRES
+        or genre in HATE_GENRES
+        or (tag_votes is not None and is_hate_music(tag_votes))
     )
