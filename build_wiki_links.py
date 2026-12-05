@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import http.client
 import json
 import logging
 import os
@@ -142,7 +143,9 @@ def fetch_json(params: dict[str, str], endpoint: str = WIKIDATA_API, post: bool 
                 raise
             retry_after = error.headers.get("Retry-After")
             wait = float(retry_after) if retry_after and retry_after.isdigit() else delay
-        except (urllib.error.URLError, TimeoutError):
+        # Any network failure, including read timeouts (socket.timeout is not a
+        # TimeoutError before Python 3.10) and connections cut mid-response.
+        except (OSError, http.client.HTTPException):
             if attempt == 5:
                 raise
             wait = delay
