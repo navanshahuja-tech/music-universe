@@ -1,0 +1,11 @@
+# pipeline/sync_artists.py (monthly GitHub Actions sync). It imports
+# build_musicbrainz_map.py from the repository root.
+requests>=2.31
+numpy>=1.26
+scipy>=1.11
+scikit-learn>=1.4
+umap-learn==0.5.12
+pynndescent==0.5.13
+orjson>=3.9
+tqdm>=4.66
+psycopg2-binary>=2.9

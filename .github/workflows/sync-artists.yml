@@ -1,0 +1,158 @@
+# Monthly two-tier artist sync (pipeline/sync_artists.py).
+#
+# build (1st of each month, or Run workflow): downloads the latest MusicBrainz dump,
+#   rebuilds the map (Tier 1, web/public/map_points*.json) and places Tier 2, runs the
+#   web tests on the new map, saves every row as the "bands-sync" artifact and opens a
+#   pull request with the new map files. The database is not touched yet.
+# apply (when that pull request is merged): upserts the artifact into public.bands, so
+#   the database changes together with the deploy of the new map.
+#
+# One-time setup (see README, "Monthly artist sync"):
+#   * pipeline/tier2_migration.sql run in Supabase.
+#   * Repository secret SUPABASE_DB_URL: the Supabase *Session pooler* connection string
+#     (GitHub runners have no IPv6, so the direct db.<ref>.supabase.co host fails).
+#   * Settings -> Actions -> General: "Allow GitHub Actions to create and approve pull
+#     requests", so build can open the pull request.
+# Pull requests opened by this workflow do not start the Checks workflow, so build
+# runs the same checks itself before opening one.
+name: Sync artists
+
+on:
+  schedule:
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/last_sync.json"
+
+concurrency:
+  group: artist-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+env:
+  VITE_SUPABASE_URL: "https://bgampwegdzazptfejnle.supabase.co"
+  VITE_SUPABASE_ANON_KEY: "sb_publishable_KQcBNfGCRaOMWzeZVNW9kw_NWDhYAdy"
+
+jobs:
+  build:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Install pipeline dependencies
+        run: pip install -r pipeline/requirements.txt
+
+      - name: Build the map and Tier 2
+        run: python pipeline/sync_artists.py --no-upload
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Check the site with the new map
+        working-directory: web
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run e2e
+
+      - name: Save every row for the apply job
+        uses: actions/upload-artifact@v4
+        with:
+          name: bands-sync
+          path: output/bands_sync.csv.gz
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Open a pull request with the new map
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git add web/public/map_points.json web/public/map_points_sphere.json pipeline/last_sync.json
+          if git diff --cached --quiet -- web/public; then
+            echo "The map did not change; nothing to do."
+            exit 0
+          fi
+          branch="sync/artists-$(date -u +%Y-%m)-${GITHUB_RUN_ID}"
+          tier1=$(jq .tier1 pipeline/last_sync.json)
+          tier2=$(jq .tier2 pipeline/last_sync.json)
+          dump=$(jq -r .dump pipeline/last_sync.json)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -q -m "Monthly artist sync: MusicBrainz dump $dump"
+          git push -q origin "$branch"
+          cat > "$RUNNER_TEMP/body.md" <<EOF
+          Monthly artist sync from MusicBrainz dump \`$dump\` ([run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})).
+
+          - Tier 1 (on the map): $tier1 artists
+          - Tier 2 (database only): $tier2 artists
+
+          The map is laid out afresh each month, so artists keep their neighbours but the map's overall shape changes. The run already passed lint, unit tests, the build and the smoke tests with the new map.
+
+          **Merging** deploys the new map and starts the apply job, which writes all rows to \`public.bands\`. The rows are kept as the \`bands-sync\` artifact for 30 days, so merge within that time.
+          EOF
+          gh pr create --base main --head "$branch" \
+            --title "Monthly artist sync ($(date -u +%Y-%m))" --body-file "$RUNNER_TEMP/body.md"
+
+  apply:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the run that built this map
+        id: source
+        run: |
+          run_id=$(jq -r '.run_id // empty' pipeline/last_sync.json)
+          if [ -z "$run_id" ]; then
+            echo "::error::pipeline/last_sync.json has no run_id (it was not written by the build job)"
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bands-sync
+          path: output
+          run-id: ${{ steps.source.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Install pipeline dependencies
+        run: pip install -r pipeline/requirements.txt
+
+      - name: Write the artists to Supabase
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Missing repository secret SUPABASE_DB_URL (see the comment at the top of this workflow)"
+            exit 1
+          fi
+          python pipeline/sync_artists.py --upload-from output/bands_sync.csv.gz
