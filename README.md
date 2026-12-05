@@ -1,6 +1,6 @@
 # Music Universe
 
-A 2D similarity map of the 75,000 most-tagged artists in MusicBrainz.
+A 2D similarity map of the roughly 75,000 most-tagged artists in MusicBrainz.
 
 ```
 data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_points.json   ──► web/public/ (static map data)
@@ -87,7 +87,10 @@ How the pipeline works:
 
 1. Streams `mbdump/artist` line by line from the xz tar without extracting it, and keeps
    a bounded min-heap of the top `--max-artists` artists by popularity (ties broken by
-   tag count). Special-purpose artists (`Various Artists`, `[unknown]`, …) are skipped.
+   tag count). Entries that aren't artists are skipped (`artist_filters.py`):
+   MusicBrainz special-purpose entries (`Various Artists`, `[unknown]`, the
+   `MusicBrainz Test Artist`, …) and anything whose main genre isn't music (rain and
+   white-noise channels, sound effects, ASMR, audio dramas, audiobooks, podcasts).
 2. Drops noise tags (`seen live`, `favorites`, …), net-downvoted tags, and
    self-referential tags (`carlozerulodj`, the artist's own name). Genres are weighted
    1.5× over free-form tags.
@@ -109,6 +112,12 @@ How the pipeline works:
    with a small bonus for better-known names.
 6. Writes `map_points.json` and `.json.gz` (compact points) plus `bands_metadata.csv`
    (Postgres-ready, with `tags` as a `text[]` literal).
+
+To apply a changed `artist_filters.py` without a full rebuild, run
+`python prune_map.py --dry-run` to list what would go, then `python prune_map.py`. It
+removes those entries from `web/public/map_points.json`, `map_points_sphere.json` and
+`output/bands_metadata.csv`, and prints the SQL that deletes them from Supabase
+(starred artists are kept).
 
 ### 3D globe (`--embedding sphere`)
 
