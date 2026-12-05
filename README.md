@@ -27,6 +27,9 @@ data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_point
 | `supabase/migrations/20261204000000_create_favourites.sql` | `favourites` table: each signed-in user's starred artists (RLS: own rows only) |
 | `supabase/migrations/20261205000000_add_band_wiki.sql` | `wikidata_id` and `wiki_title` columns (artist bios) |
 | `supabase/migrations/20261205010000_create_events.sql` | `events` table: anonymous usage events (insert-only) |
+| `pipeline/sync_artists.py` | Monthly two-tier sync: latest dump → map (Tier 1) + database-only Tier 2 → Supabase |
+| `pipeline/tier2_migration.sql` | `tier` / `synced_at` columns, `idx_bands_tier_xy`, `get_tier2_in_box` RPC |
+| `.github/workflows/sync-artists.yml` | Runs the sync monthly and opens a PR with the new map |
 | `build_wiki_links.py` | Links mapped artists to English Wikipedia through the dump's Wikidata ids |
 | `data/artist.tar.xz` | MusicBrainz JSON artist dump (ignored by git) |
 | `output/` | Generated files (ignored by git) |
@@ -200,6 +203,55 @@ sync an empty CSV.
 Security: `anon` and `authenticated` get `SELECT` on `bands` plus `EXECUTE` on
 `search_bands` and nothing else. RLS is enabled. Only the publishable/anon key ever
 reaches the browser.
+
+### Monthly artist sync (two tiers)
+
+`pipeline/sync_artists.py` rebuilds everything from the **latest** MusicBrainz dump:
+
+- **Tier 1:** the top 75,000 artists by popularity. They form the map, in `web/public/map_points.json` and `map_points_sphere.json`.
+- **Tier 2:** the next artists, up to 300,000 in total. They exist only in `public.bands`.
+
+It reuses `build_musicbrainz_map.py`, so the ranking, the filters, the genre families and the file formats are the same as above.
+
+How it lays the artists out:
+- **Tier 1** gets the usual exact-neighbour UMAP.
+- **Tier 2** is placed with `umap_model.transform()` in batches of 25,000. It uses Tier 1's tag vocabulary and IDF, plus an exact cosine neighbour search, and the same ±1000 frame. Tier 2 artists that share no tag with Tier 1 go near their genre family's centre.
+- **Similar artists** (`similar_ids`) are chosen from Tier 1 only, for both tiers, because those are the artists the app can show.
+
+```bash
+pip install -r pipeline/requirements.txt
+# quick local test with a dump you already have; writes to a temp folder, no database
+python pipeline/sync_artists.py --input data/artist.tar.xz --limit 2000 --tier1-size 500 --dry-run
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--tier1-size` / `--total-size` | 75000 / 300000 | Artists on the map / artists in the database |
+| `--limit` | none | Stop after N matching artists |
+| `--min-tags` | 1 | Fewest genres/tags an artist needs |
+| `--input` | download | Local `artist.tar.xz` (otherwise the latest dump is downloaded) |
+| `--dry-run` | off | Everything goes to a temp folder; the database isn't touched |
+| `--no-upload` | off | Write the files but don't touch the database (used by the workflow) |
+| `--upload-from` | none | Only upsert a `bands_sync.csv.gz` |
+| `--force` | off | Upload even if Tier 1 would shrink below 90% of today's |
+
+**Upload** (`--upload-from`, or a normal run without `--no-upload`):
+- `psycopg2` `execute_values` upserts in batches of 5,000, with `ON CONFLICT (id)` and a commit per batch. Every row gets `tier` and `synced_at`. `wikidata_id` and `wiki_title` are left alone.
+- Then rows this sync didn't write are deleted, except starred artists (the favourites foreign key is `RESTRICT`), which stay as Tier 2.
+
+**Automation** (`.github/workflows/sync-artists.yml`): on the 1st of each month at 03:00 UTC, or from *Run workflow*:
+1. The *build* job builds the map and checks the site with it (lint, unit tests, build, smoke tests).
+2. It saves every row as the `bands-sync` artifact (kept 30 days) and opens a pull request with the new map files.
+3. Merging that pull request deploys the map and starts the *apply* job, which upserts the artifact into Supabase.
+
+The map is laid out afresh each month. Artists keep their neighbours, but the overall shape can change.
+
+One-time setup:
+1. Run `pipeline/tier2_migration.sql` in the Supabase SQL Editor. It marks today's artists as Tier 1.
+2. Add the repository secret `SUPABASE_DB_URL` with the **Session pooler** connection string (GitHub runners have no IPv6).
+3. Settings → Actions → General → tick **Allow GitHub Actions to create and approve pull requests**.
+
+Not done yet: the map doesn't draw Tier 2 (`get_tier2_in_box` is ready for that), and new Tier 1 artists get Wikipedia links only after `build_wiki_links.py` runs.
 
 ### Sign-in and favourites
 

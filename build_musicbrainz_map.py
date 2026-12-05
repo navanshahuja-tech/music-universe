@@ -539,8 +539,31 @@ def genre_family(record: ArtistRecord) -> str:
     return max(scores, key=lambda family: (scores[family], family))
 
 
-def build_feature_matrix(records: list[ArtistRecord]) -> csr_matrix:
-    """Sound-focused TF-IDF matrix of artists x tags.
+class FeatureModel(NamedTuple):
+    """What build_feature_matrix learns from the mapped artists, so artists that are
+    not on the map (sync_artists.py's Tier 2) can be vectorised in the same space."""
+
+    document_frequency: dict[str, int]
+    musical: frozenset[str]
+    vectorizer: DictVectorizer
+    tfidf: TfidfTransformer
+
+
+def _feature_rows(model_df: dict[str, int], musical: frozenset[str], records: list[ArtistRecord]) -> list[dict[str, float]]:
+    def features(record: ArtistRecord) -> dict[str, float]:
+        kept = {
+            key: weight * (1.0 if key in musical else NON_MUSICAL_TAG_WEIGHT)
+            for key, weight in record.tag_weights.items()
+            if model_df.get(key, 0) >= MIN_TAG_ARTISTS
+        }
+        # Never leave an artist with an empty vector (cosine distance is undefined).
+        return kept or dict(record.tag_weights)
+
+    return [features(record) for record in records]
+
+
+def fit_feature_model(records: list[ArtistRecord]) -> tuple[FeatureModel, csr_matrix]:
+    """Sound-focused TF-IDF matrix of artists x tags, plus the model that made it.
 
     * Tags used by fewer than ``MIN_TAG_ARTISTS`` artists are dropped: their huge
       IDF would push each artist toward an arbitrary, unique direction.
@@ -555,22 +578,12 @@ def build_feature_matrix(records: list[ArtistRecord]) -> csr_matrix:
         for key in record.tag_weights:
             document_frequency[key] = document_frequency.get(key, 0) + 1
 
-    musical = {
+    musical = frozenset(
         key
         for key in document_frequency
         if key in genre_vocabulary or tag_family(key) is not None
-    }
-
-    def features(record: ArtistRecord) -> dict[str, float]:
-        kept = {
-            key: weight * (1.0 if key in musical else NON_MUSICAL_TAG_WEIGHT)
-            for key, weight in record.tag_weights.items()
-            if document_frequency[key] >= MIN_TAG_ARTISTS
-        }
-        # Never leave an artist with an empty vector (cosine distance is undefined).
-        return kept or dict(record.tag_weights)
-
-    rows = [features(record) for record in records]
+    )
+    rows = _feature_rows(document_frequency, musical, records)
     vectorizer = DictVectorizer(dtype=np.float32)
     count_matrix = vectorizer.fit_transform(rows)
     np.log1p(count_matrix.data, out=count_matrix.data)
@@ -580,18 +593,44 @@ def build_feature_matrix(records: list[ArtistRecord]) -> csr_matrix:
         sum(1 for key in vectorizer.feature_names_ if key in musical),
         MIN_TAG_ARTISTS,
     )
-    return TfidfTransformer(sublinear_tf=False).fit_transform(count_matrix)
+    tfidf = TfidfTransformer(sublinear_tf=False)
+    matrix = tfidf.fit_transform(count_matrix)
+    return FeatureModel(document_frequency, musical, vectorizer, tfidf), matrix
+
+
+def transform_features(model: FeatureModel, records: list[ArtistRecord]) -> csr_matrix:
+    """Vectorise more artists with a fitted model (same vocabulary, weights and IDF).
+
+    Tags the model has never seen are ignored, so an artist may get an empty row.
+    """
+    count_matrix = model.vectorizer.transform(
+        _feature_rows(model.document_frequency, model.musical, records)
+    )
+    np.log1p(count_matrix.data, out=count_matrix.data)
+    return model.tfidf.transform(count_matrix).tocsr()
+
+
+def build_feature_matrix(records: list[ArtistRecord]) -> csr_matrix:
+    """The TF-IDF matrix of fit_feature_model, for callers that need only the matrix."""
+    return fit_feature_model(records)[1]
+
+
+def coordinate_frame(coordinates: np.ndarray) -> tuple[np.ndarray, float]:
+    """(center, span) that normalize_coordinates uses, so other points can share it."""
+    minimum = coordinates.min(axis=0)
+    maximum = coordinates.max(axis=0)
+    return (minimum + maximum) / 2.0, float(np.max(maximum - minimum))
+
+
+def apply_frame(coordinates: np.ndarray, center: np.ndarray, span: float) -> np.ndarray:
+    if span <= 0:
+        return np.zeros_like(coordinates, dtype=np.float64)
+    return (coordinates - center) / span * 2000.0
 
 
 def normalize_coordinates(coordinates: np.ndarray) -> np.ndarray:
     """Center and scale uniformly into [-1000, 1000], preserving the aspect ratio."""
-    minimum = coordinates.min(axis=0)
-    maximum = coordinates.max(axis=0)
-    span = float(np.max(maximum - minimum))
-    if span <= 0:
-        return np.zeros_like(coordinates, dtype=np.float64)
-    center = (minimum + maximum) / 2.0
-    return (coordinates - center) / span * 2000.0
+    return apply_frame(coordinates, *coordinate_frame(coordinates))
 
 
 def unique_rows(matrix: csr_matrix) -> tuple[np.ndarray, np.ndarray]:
@@ -876,30 +915,86 @@ def similar_artists(
     records: list[ArtistRecord],
     count: int = SIMILAR_ARTISTS,
     chunk_size: int = 500,
+    candidate_count: Optional[int] = None,
 ) -> list[list[str]]:
     """Most similar artists by cosine similarity of the full TF-IDF tag vectors.
 
     The 2D map is a lossy projection, so the "similar artists" list is computed in
     the original tag space. Among the ``SIMILAR_CANDIDATES`` closest artists, a
     small popularity bonus favours recognisable names over obscure exact matches.
+
+    ``candidate_count``: only the first that many rows can be suggested (the mapped
+    artists, when sync_artists.py adds unmapped ones below them); default all.
     """
     matrix = normalize(tfidf_matrix).tocsr().astype(np.float32)
-    transposed = matrix.T.tocsc()
+    candidates_total = matrix.shape[0] if candidate_count is None else candidate_count
+    transposed = matrix[:candidates_total].T.tocsc()
     popularity_bonus = SIMILAR_POPULARITY_WEIGHT * np.log10(
-        np.array([record.popularity for record in records], dtype=np.float64) + 1.0
+        np.array(
+            [record.popularity for record in records[:candidates_total]], dtype=np.float64
+        )
+        + 1.0
     )
+    shortlist = min(SIMILAR_CANDIDATES, candidates_total - 1)
     results: list[list[str]] = []
     for start in tqdm(range(0, matrix.shape[0], chunk_size), desc="Similar artists", unit="chunk"):
         stop = min(start + chunk_size, matrix.shape[0])
         sims = np.asarray((matrix[start:stop] @ transposed).todense(), dtype=np.float64)
-        sims[np.arange(stop - start), np.arange(start, stop)] = -np.inf
-        candidates = np.argpartition(-sims, SIMILAR_CANDIDATES, axis=1)[:, :SIMILAR_CANDIDATES]
+        own = np.arange(start, stop)
+        inside = own < candidates_total
+        sims[np.arange(stop - start)[inside], own[inside]] = -np.inf
+        candidates = np.argpartition(-sims, shortlist, axis=1)[:, :shortlist]
         for row, columns in enumerate(candidates):
             columns = columns[sims[row, columns] > 0]
             scores = sims[row, columns] + popularity_bonus[columns]
             best = columns[np.argsort(-scores)[:count]]
             results.append([records[index].artist_id for index in best])
     return results
+
+
+def map_point(record: ArtistRecord, x: float, y: float) -> dict[str, Any]:
+    """One entry of web/public/map_points.json (keys documented at ARTIST_TYPE_CODES)."""
+    point: dict[str, Any] = {
+        "id": record.artist_id,
+        "name": record.name,
+        "x": x,
+        "y": y,
+        "g": primary_genre(record),
+        "f": genre_family(record),
+        "p": record.popularity,
+    }
+    if record.country:
+        point["c"] = record.country
+    type_code = ARTIST_TYPE_CODES.get(record.artist_type)
+    if type_code:
+        point["t"] = type_code
+    if record.ended:
+        point["d"] = 1
+    start_year, estimated = career_start(record)
+    if start_year is not None:
+        point["b"] = start_year
+        if estimated:
+            point["e"] = 1
+    return point
+
+
+def metadata_row(record: ArtistRecord, x: float, y: float, similar: list[str]) -> tuple[Any, ...]:
+    """One row of the metadata CSV, in CSV_COLUMNS order (public.bands columns)."""
+    return (
+        record.artist_id,
+        record.name,
+        record.artist_type,
+        record.country,
+        record.begin_year if record.begin_year is not None else "",
+        record.end_year if record.end_year is not None else "",
+        "true" if record.ended else "false",
+        primary_genre(record),
+        postgres_text_array(ordered_tags(record)),
+        x,
+        y,
+        record.popularity,
+        postgres_text_array(similar),
+    )
 
 
 def export_outputs(
@@ -924,52 +1019,13 @@ def export_outputs(
 
         for index, record in enumerate(records):
             x, y = float(coordinates[index, 0]), float(coordinates[index, 1])
-            genre = primary_genre(record)
-            tags = ordered_tags(record)
-            point = {
-                "id": record.artist_id,
-                "name": record.name,
-                "x": x,
-                "y": y,
-                "g": genre,
-                "f": genre_family(record),
-                "p": record.popularity,
-            }
-            if record.country:
-                point["c"] = record.country
-            type_code = ARTIST_TYPE_CODES.get(record.artist_type)
-            if type_code:
-                point["t"] = type_code
-            if record.ended:
-                point["d"] = 1
-            start_year, estimated = career_start(record)
-            if start_year is not None:
-                point["b"] = start_year
-                if estimated:
-                    point["e"] = 1
-            encoded = orjson.dumps(point)
+            encoded = orjson.dumps(map_point(record, x, y))
             if index:
                 json_file.write(b",")
                 gzip_file.write(b",")
             json_file.write(encoded)
             gzip_file.write(encoded)
-            csv_writer.writerow(
-                (
-                    record.artist_id,
-                    record.name,
-                    record.artist_type,
-                    record.country,
-                    record.begin_year if record.begin_year is not None else "",
-                    record.end_year if record.end_year is not None else "",
-                    "true" if record.ended else "false",
-                    genre,
-                    postgres_text_array(tags),
-                    x,
-                    y,
-                    record.popularity,
-                    postgres_text_array(similar[index]),
-                )
-            )
+            csv_writer.writerow(metadata_row(record, x, y, similar[index]))
 
         json_file.write(b"]")
         gzip_file.write(b"]")

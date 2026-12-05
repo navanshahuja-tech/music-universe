@@ -205,7 +205,11 @@ Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #2
 4. **Optional:** raise Wikipedia coverage for the top 10,000 with name-based Wikipedia matching (must avoid wrong-article matches).
 5. **Optional, paid:** Google brand verification (see "Known limitation" above).
 6. **Optional:** let users delete their account themselves. Today the privacy policy asks them to contact the support email on Google's sign-in screen.
-7. **Locally:** switch to the latest `main`:
+7. **Monthly artist sync (two tiers):** `pipeline/sync_artists.py` and `.github/workflows/sync-artists.yml` (README, "Monthly artist sync").
+   - One-time setup: run `pipeline/tier2_migration.sql`, add the `SUPABASE_DB_URL` secret (Session pooler URL), and allow Actions to create pull requests.
+   - Then start the workflow once by hand and watch its time and memory on the free runner.
+   - Follow-ups: draw Tier 2 on the map with `get_tier2_in_box`, and run `build_wiki_links.py` after a sync.
+8. **Locally:** switch to the latest `main`:
 
 ```bash
 git checkout main && git pull
