@@ -110,7 +110,9 @@
         are there next time you sign in. Only you can see your favourites. Unstarring an artist
         deletes it straight away. If you mark up to three favourites as all-time favourites for
         your taste centre, that mark is stored with them too. Your taste centre itself is worked out
-        in your browser from your favourites and isn't stored.
+        in your browser from your favourites and isn't stored. If you share your taste centre, the
+        link contains the IDs of your favourite artists (not your name or account), so anyone you
+        send it to can see them.
       </p>
 
       <h2>Where it's stored</h2>
@@ -143,8 +145,9 @@
           <strong>Feature events</strong>, stored with Supabase: when a visit starts, the map
           finishes loading (and how long it took), an artist panel opens, a search result, similar
           artist or preview is chosen, a bio is shown, a shared link is opened or copied, an
-          artist is starred, the Live tab is opened (with how long it took to load), or a taste
-          centre is shown for the first time (with how many favourites it uses). Each
+          artist is starred, the Live tab is opened (with how long it took to load), a taste
+          centre is shown for the first time (with how many favourites and centres it has), or a
+          taste centre link is shared or opened (with how many artists it has). Each
           event records only its name, the artist's MusicBrainz ID where there is one, and the
           time. It never includes your account, email or IP address, so it can't be linked to
           you.

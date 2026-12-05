@@ -209,7 +209,7 @@ Starring while signed out starts sign-in; the star is saved when they come back
 **Favourites** row under "All sounds" in the genre list that filters the map to them.
 Code: `web/src/lib/useAuth.ts`, `web/src/lib/useFavourites.ts`.
 
-### Taste centre (Release 3a)
+### Taste centre (Releases 3a and 3b)
 
 **Taste centre** in the top bar (or the T key) opens a panel built from the signed-in
 user's favourites; signed out, it explains sign-in and reopens after it. With 3 or more
@@ -224,6 +224,26 @@ favourites on the map it shows:
   twice (`favourites.top`);
 - the **10 nearest artists** that aren't favourites, with "Underground only" and "Still
   active" switches; ☆ stars one, which adds it to the centre.
+
+Release 3b adds:
+
+- **Separate centres (T2):** when the favourites form clearly separate groups (say
+  smooth jazz and melodic death metal), there is one marker per group, up to 3, instead
+  of one in the empty space between them. Weighted k-means with a fixed start, so the
+  same picks always give the same centres. A split needs at least 2 favourites per centre,
+  centres at least 300 map units apart, and the split must explain at least 80% of the
+  picks' spread (85% for 3). Tested on the real map: two or three distant tight groups
+  split about 96% of the time; one tight group never does. Chips in the panel choose which
+  centre's neighbours are listed.
+- **Taste spread (T4):** the weighted mean distance of the favourites from their centre,
+  on a 5-step scale (Focused, Close-knit, Varied, Wide-ranging, Explorer; cut-offs 60, 140,
+  230 and 320 map units, about the spread of a subgenre, a genre family and the map).
+- **Stretch picks (T6):** 3 artists from the favourites' `similar_ids` (loaded from
+  `bands` when the panel opens) in genre families none of the favourites are in, one per
+  family where possible.
+- **Share links (T8):** "Share" copies (or, on phones, shares) `/?taste=<id>,<id>*,…`,
+  where `*` marks an all-time favourite (up to 60 artists). Anyone opening it, signed in
+  or not, sees that taste centre read-only, with "Find your own" to switch to theirs.
 
 Opening a listed artist swaps in the artist panel; closing it returns to the taste
 centre. The maths is in `web/src/lib/taste.ts` (unit-tested), the panel in
@@ -291,7 +311,11 @@ never a user id
   `live`), `similar_clicked` (`rank`), and `map_ready` (`ms` since the page started
   loading, `view`).
 - `taste_centre_created` (migration `20261209000000_taste_centre.sql`): the first time a
-  browser shows a taste centre, with `picks`, `top` (all-time favourites) and `view`.
+  browser shows the user's own taste centre, with `picks`, `top` (all-time favourites),
+  `centres` and `view`.
+- Taste links reuse two events: `link_shared` with `kind: 'taste'` and `picks`, and
+  `deep_link_opened` with `kind: 'taste'`, `picks` (on the map) and `shared`; neither has
+  an artist id.
 
 `deep_link_opened` has `props.shared`: the Share button adds `&ref=share`, which is
 removed from the address on arrival. Reloads and back/forward steps aren't counted.

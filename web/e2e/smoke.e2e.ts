@@ -119,3 +119,19 @@ test('a signed-in user with three favourites gets a taste centre', async ({ page
   await page.getByRole('button', { name: 'Close artist details' }).click()
   await expect(panel).toBeVisible()
 })
+
+test('a shared taste link shows the same taste centre to a signed-out visitor', async ({ page }) => {
+  await stubServices(page, false)
+  const link = FAVOURITES.map((p, index) => `${p.id}${index === 0 ? '*' : ''}`).join(',')
+  await page.goto(`/?taste=${link}&view=2d`)
+  const panel = page.locator('.taste-panel')
+  await expect(panel.locator('h2')).toHaveText('A shared taste centre')
+  await expect(panel.locator('.taste-home')).toContainText('Their centre sits in Rock')
+  await expect(panel.locator('.taste-near-row')).toHaveCount(10)
+  await expect(panel.locator('.taste-spread-label')).toContainText('Taste spread')
+
+  // "Find your own" leaves the shared centre and drops it from the address.
+  await panel.getByRole('button', { name: 'Find your own' }).click()
+  await expect(panel.locator('h2')).toHaveText('Your taste centre')
+  await expect(page).not.toHaveURL(/taste=/)
+})

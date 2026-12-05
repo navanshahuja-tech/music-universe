@@ -68,13 +68,20 @@ type MapLayerOptions = {
     positionKey: string
   }
   /**
-   * Taste centre: the "You are here" marker (map position, or [lon, lat, altitude] on
-   * the globe; null while there is none) and the user's picks, which get a gold ring.
+   * Taste centre: its markers (map position, or [lon, lat, altitude] on the globe), up to
+   * 3 when the picks form separate groups, and the picks, which get a gold ring.
    */
   taste?: {
-    centre: [number, number] | [number, number, number] | null
+    centres: TasteMarker[]
     picks: MapPoint[]
   }
+}
+
+export type TasteMarker = {
+  position: [number, number] | [number, number, number]
+  label: string
+  /** The centre whose neighbours are listed: drawn larger. */
+  active: boolean
 }
 
 const TASTE_GOLD: RGB = [255, 214, 107]
@@ -354,19 +361,20 @@ export function createMapLayers({
   ]
 }
 
-type Position = [number, number] | [number, number, number]
-
-/** Gold rings round the picks, and the glowing "You are here" marker with its label. */
+/** Gold rings round the picks, and a glowing marker with a label for each centre. */
 function tasteLayers(
   taste: NonNullable<MapLayerOptions['taste']>,
-  positionOf: (band: MapPoint) => Position,
+  positionOf: (band: MapPoint) => [number, number] | [number, number, number],
   zoom: number,
   suffix: string,
   positionKey: string | number,
   overlay: object,
 ) {
-  const centre = taste.centre ? [taste.centre] : []
   const pickKey = taste.picks.map((band) => band.id).join(',')
+  const markerKey = taste.centres.map((marker) => `${marker.position.join(':')}:${marker.active}`).join('|')
+  // Inactive markers first, so the active one is drawn on top.
+  const markers = [...taste.centres].sort((a, b) => Number(a.active) - Number(b.active))
+  const glow = (marker: TasteMarker) => (marker.active ? 26 : 18)
   return [
     new ScatterplotLayer<MapPoint>({
       id: `taste-picks${suffix}`,
@@ -384,30 +392,31 @@ function tasteLayers(
       getLineColor: [...TASTE_GOLD, 235],
       updateTriggers: { getPosition: [positionKey, pickKey], getRadius: [zoom, pickKey] },
     }),
-    new ScatterplotLayer<Position>({
+    new ScatterplotLayer<TasteMarker>({
       id: `taste-glow${suffix}`,
       ...overlay,
-      data: centre,
+      data: markers,
       pickable: false,
-      getPosition: (position) => position,
+      getPosition: (marker) => marker.position,
       billboard: Boolean(suffix),
-      getRadius: 26,
+      getRadius: glow,
       radiusUnits: 'pixels',
       filled: true,
       stroked: true,
       lineWidthUnits: 'pixels',
       getLineWidth: 1,
-      getFillColor: [...TASTE_GOLD, 46],
-      getLineColor: [...TASTE_GOLD, 120],
+      getFillColor: (marker) => [...TASTE_GOLD, marker.active ? 46 : 30],
+      getLineColor: (marker) => [...TASTE_GOLD, marker.active ? 120 : 80],
+      updateTriggers: { getPosition: [markerKey], getRadius: [markerKey], getFillColor: [markerKey], getLineColor: [markerKey] },
     }),
-    new ScatterplotLayer<Position>({
+    new ScatterplotLayer<TasteMarker>({
       id: `taste-centre${suffix}`,
       ...overlay,
-      data: centre,
+      data: markers,
       pickable: false,
-      getPosition: (position) => position,
+      getPosition: (marker) => marker.position,
       billboard: Boolean(suffix),
-      getRadius: 7,
+      getRadius: (marker) => (marker.active ? 7 : 5),
       radiusUnits: 'pixels',
       filled: true,
       stroked: true,
@@ -415,26 +424,34 @@ function tasteLayers(
       getLineWidth: 2,
       getFillColor: [...TASTE_GOLD, 255],
       getLineColor: [255, 255, 255, 255],
+      updateTriggers: { getPosition: [markerKey], getRadius: [markerKey] },
     }),
-    new TextLayer<Position>({
+    new TextLayer<TasteMarker>({
       id: `taste-label${suffix}`,
       ...overlay,
-      data: centre,
+      data: markers,
       pickable: false,
-      getPosition: (position) => position,
-      getText: () => 'You are here',
-      getColor: [255, 232, 170, 255],
-      getSize: 13,
+      getPosition: (marker) => marker.position,
+      getText: (marker) => marker.label,
+      getColor: (marker) => (marker.active ? [255, 232, 170, 255] : [255, 232, 170, 200]),
+      getSize: (marker) => (marker.active ? 13 : 12),
       sizeUnits: 'pixels',
-      getPixelOffset: [0, 36],
+      getPixelOffset: (marker) => [0, glow(marker) + 10],
       getTextAnchor: 'middle',
       getAlignmentBaseline: 'center',
       fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
       fontWeight: 600,
-      characterSet: 'You arehY',
+      characterSet: 'auto',
       fontSettings: { sdf: true, fontSize: 32, buffer: 4, radius: 8 },
       outlineWidth: 1,
       outlineColor: [8, 12, 17, 255],
+      updateTriggers: {
+        getPosition: [markerKey],
+        getText: [markerKey, taste.centres.map((marker) => marker.label).join('|')],
+        getColor: [markerKey],
+        getSize: [markerKey],
+        getPixelOffset: [markerKey],
+      },
     }),
   ]
 }
