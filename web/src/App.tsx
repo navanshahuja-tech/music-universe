@@ -39,6 +39,7 @@ import { LabelGrid } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
+import { normalizeName, searchLocal, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { useDeckRecovery } from './lib/useDeckRecovery'
 import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
@@ -87,15 +88,6 @@ import {
   type GenreFilter,
 } from './genres'
 import './App.css'
-
-type SearchResult = {
-  id: string
-  name: string
-  primary_genre: string
-  x: number
-  y: number
-  popularity: number
-}
 
 type BandMetadata = {
   id: string
@@ -152,52 +144,12 @@ const FLIGHT_DURATION_MS = 1100
 /** Bright "stars" on screen at the initial zoom; ×4 per zoom level (constant density). */
 const STARS_AT_INITIAL_ZOOM = 2500
 
-function normalizeName(value: string): string {
-  return value
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLocaleLowerCase()
-    .trim()
-}
-
 /** Approximate 12px label width (cached; see lib/labelWidth.ts). */
 const estimateLabelWidth = labelTextWidth
 
 const SUBGENRES_PER_FAMILY = 12
 /** Similar artists listed in the panel and joined to the selection by map lines. */
 const SIMILAR_SHOWN = 5
-
-function toSearchResult(band: MapPoint): SearchResult {
-  return {
-    id: band.id,
-    name: band.name,
-    primary_genre: band.g,
-    x: band.x,
-    y: band.y,
-    popularity: band.p,
-  }
-}
-
-/** Static fallback search over map_points.json: prefix matches first, then substrings. */
-function searchLocal(
-  index: ReadonlyArray<readonly [string, MapPoint]>,
-  query: string,
-  limit: number,
-): SearchResult[] {
-  const needle = normalizeName(query)
-  if (!needle) return []
-  const prefix: MapPoint[] = []
-  const contains: MapPoint[] = []
-  for (const [name, band] of index) {
-    if (name.startsWith(needle)) {
-      prefix.push(band)
-      if (prefix.length >= limit) break
-    } else if (contains.length < limit && name.includes(needle)) {
-      contains.push(band)
-    }
-  }
-  return [...prefix, ...contains].slice(0, limit).map(toSearchResult)
-}
 
 function isSearchResult(value: unknown): value is SearchResult {
   if (!value || typeof value !== 'object') return false
