@@ -136,11 +136,18 @@
           uses no cookies and doesn't track you across sites.
         </li>
         <li>
-          <strong>Feature events</strong>, stored with Supabase: when an artist panel opens, a
-          bio is shown, a shared link is opened or copied, an artist is starred, or the Live tab
-          is opened (with how long it took to load). Each event
-          records only its name, the artist's MusicBrainz ID and the time. It never includes
-          your account, email or IP address, so it can't be linked to you.
+          <strong>Feature events</strong>, stored with Supabase: when a visit starts, the map
+          finishes loading (and how long it took), an artist panel opens, a search result, similar
+          artist or preview is chosen, a bio is shown, a shared link is opened or copied, an
+          artist is starred, or the Live tab is opened (with how long it took to load). Each
+          event records only its name, the artist's MusicBrainz ID where there is one, and the
+          time. It never includes your account, email or IP address, so it can't be linked to
+          you.
+        </li>
+        <li>
+          <strong>Return visits:</strong> your browser keeps the time of your last visit on your
+          own device, so a visit can be counted as new or returning (and how many days it has
+          been). That time is never sent; only "returning" and the number of days are.
         </li>
       </ul>
 

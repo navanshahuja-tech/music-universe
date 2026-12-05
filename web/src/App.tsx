@@ -40,6 +40,7 @@ import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint } from './mapLayers'
 import { takeReturn } from './lib/returnTo'
+import { isRepeatLoad, startVisit } from './lib/visit'
 import { normalizeName, searchLocal, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { useDeckRecovery } from './lib/useDeckRecovery'
@@ -378,7 +379,6 @@ function App() {
     if (favourites.ids.size === 1 && favourites.ids.has(bandId)) {
       setGenreFilter((current) => (current?.kind === 'favourites' ? null : current))
     }
-    if (!favourites.ids.has(bandId)) track('favourite_added', bandId)
     favourites.toggle(bandId)
   }
   const [festivals, setFestivals] = useState<Festival[]>([])
@@ -654,6 +654,29 @@ function App() {
         setGlobeError(error instanceof Error ? error.message : 'Could not load the globe.')
       })
   }, [bands, viewMode])
+
+  // Anonymous visit and load-time events (see web/src/lib/visit.ts).
+  useEffect(() => {
+    const visit = startVisit()
+    if (!visit) return
+    const props: Record<string, string | number | boolean> = {
+      returning: visit.returning,
+      link: new URLSearchParams(window.location.search).has('artist'),
+    }
+    if (visit.days_since_last !== undefined) props.days_since_last = visit.days_since_last
+    track('visit_started', undefined, props)
+  }, [])
+  /** The address (artist and view) has been applied; until then the view isn't final. */
+  const [urlApplied, setUrlApplied] = useState(false)
+  const mapReadyRef = useRef(false)
+  const mapDrawn =
+    urlApplied && !loading && !loadError && (viewMode === '2d' || globePositions !== null)
+  useEffect(() => {
+    if (!mapDrawn || mapReadyRef.current) return
+    mapReadyRef.current = true
+    // Time from the start of the page load until the first map is on screen.
+    track('map_ready', undefined, { ms: Math.round(performance.now()), view: viewMode })
+  }, [mapDrawn, viewMode])
 
   useEffect(() => {
     const query = searchQuery.trim()
@@ -1523,6 +1546,15 @@ function App() {
   const pendingUrlArtistRef = useRef<string | null>(null)
   const applyUrl = (fromHistory: boolean) => {
     const params = new URLSearchParams(window.location.search)
+    // `ref=share` marks links made by the Share button. Drop it from the address so a
+    // reload or a copied address isn't counted as another share landing.
+    const shared = params.get('ref') === 'share'
+    if (params.has('ref')) {
+      params.delete('ref')
+      const search = params.toString()
+      const { pathname, hash } = window.location
+      window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
+    }
     // The globe is the default; only `view=2d` asks for the flat map.
     const view = params.get('view') === '2d' ? '2d' : '3d'
     if (view !== viewMode) switchView(view)
@@ -1533,7 +1565,8 @@ function App() {
         pendingUrlArtistRef.current = band.id
         flyToBand(band)
       }
-      if (!fromHistory) track('deep_link_opened', band.id)
+      // Reloads and back/forward steps reopen a page; only a fresh open counts.
+      if (!fromHistory && !isRepeatLoad()) track('deep_link_opened', band.id, { shared })
     } else if (selectedBand) {
       closeDetails()
     }
@@ -1552,6 +1585,7 @@ function App() {
     if (restoring) window.history.replaceState(window.history.state, '', `${window.location.pathname}${saved}`)
     // A restored page isn't a shared link, so it isn't counted as one.
     applyUrlRef.current(restoring)
+    setUrlApplied(true)
   }, [auth.loading, bands.length, stageSize.width])
   useEffect(() => {
     const onPopState = () => applyUrlRef.current(true)
@@ -1611,7 +1645,7 @@ function App() {
     shareTimerRef.current = window.setTimeout(() => setShareNote(null), 2200)
   }
   const shareArtist = async (band: MapPoint) => {
-    const url = `${window.location.origin}/?artist=${encodeURIComponent(band.id)}`
+    const url = `${window.location.origin}/?artist=${encodeURIComponent(band.id)}&ref=share`
     track('link_shared', band.id)
     // Phones get the share sheet; desktops copy the link.
     if (isMobile && typeof navigator.share === 'function') {
@@ -1817,7 +1851,10 @@ function App() {
               const fresh = useLocalSearch || searchResultsQuery === query
               const result =
                 (fresh ? displayedResults[0] : undefined) ?? searchLocal(searchIndex, query, 1)[0]
-              if (result) flyToBand(resultToBand(result))
+              if (result) {
+                track('search_used', result.id, { how: 'enter' })
+                flyToBand(resultToBand(result))
+              }
             }
             if (event.key === 'Escape') setSearchOpen(false)
           }}
@@ -1838,7 +1875,10 @@ function App() {
                 className="search-result"
                 key={band.id}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => flyToBand(resultToBand(band))}
+                onClick={() => {
+                  track('search_used', band.id, { how: 'click' })
+                  flyToBand(resultToBand(band))
+                }}
               >
                 <span
                   className="result-dot"
@@ -2477,7 +2517,10 @@ function App() {
                       <button
                         className="neighbor-row"
                         key={band.id}
-                        onClick={() => flyToBand(band)}
+                        onClick={() => {
+                          track('similar_clicked', band.id, { rank: index + 1 })
+                          flyToBand(band)
+                        }}
                       >
                         <span className={`neighbor-rank rank-${index + 1}`}>
                           {String(index + 1).padStart(2, '0')}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchBandPreviews, type TrackPreview } from './itunes'
+import { track as trackEvent } from './track'
 
 export type PreviewPlayer = ReturnType<typeof usePreviewPlayer>
 
@@ -153,9 +154,9 @@ export function usePreviewPlayer() {
     [startTrack],
   )
 
-  /** Play/pause from a track row or the control bar. */
+  /** Play/pause from a track row, the control bar or the Live tab (`from`). */
   const togglePlay = useCallback(
-    (track?: TrackPreview) => {
+    (track?: TrackPreview, from: 'previews' | 'live' = 'previews') => {
       const audio = audioRef.current
       const target = track ?? currentTrack
       if (!audio || !target) return
@@ -168,6 +169,7 @@ export function usePreviewPlayer() {
       setAutoPlayEnabled(true)
       userChoseRef.current = true
       startTrack(target)
+      trackEvent('preview_played', undefined, { from })
     },
     [currentTrack, setAutoPlayEnabled, startTrack],
   )

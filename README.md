@@ -256,7 +256,19 @@ second, User-Agent `MusicUniverse/1.0 (https://www.mymusicuniverse.com)`), write
 `favourite_added` and `live_tab_opened` (`props`: `status`, `cached`, load time `ms`;
 migration `20261206000000_events_live.sql`), each with the artist id and a timestamp,
 never a user id
-(`web/src/lib/track.ts`). `anon` and `authenticated` can only insert; read it with the
+(`web/src/lib/track.ts`). Migration `20261208000000_events_more.sql` adds:
+
+- `visit_started`, once per browser tab session, with `returning`, `days_since_last` and
+  `link` (opened on an artist link). The browser keeps only its own last-visit time in
+  localStorage (`web/src/lib/visit.ts`).
+- `search_used` (`how`: `enter` or `click`), `preview_played` (`from`: `previews` or
+  `live`), `similar_clicked` (`rank`), and `map_ready` (`ms` since the page started
+  loading, `view`).
+
+`deep_link_opened` has `props.shared`: the Share button adds `&ref=share`, which is
+removed from the address on arrival. Reloads and back/forward steps aren't counted.
+`favourite_added` is sent only once the star is saved (`after_sign_in` when it was
+starred while signed out). `anon` and `authenticated` can only insert; read it with the
 service role or the SQL editor, for example:
 
 ```sql
