@@ -1,7 +1,8 @@
 # Monthly two-tier artist sync (pipeline/sync_artists.py).
 #
 # build (1st of each month, or Run workflow): downloads the latest MusicBrainz dump,
-#   rebuilds the map (Tier 1, web/public/map_points*.json) and places Tier 2, looks up
+#   rebuilds the map (Tier 1, web/public/map_points*.json) and places Tier 2 (its dust
+#   file web/public/tier2_dust.bin; the rows go to the database), looks up
 #   the map artists' Wikipedia articles (build_wiki_links.py, public APIs only), runs
 #   the web tests on the new map, saves every row and the links as the "bands-sync"
 #   artifact and opens a pull request with the new map files. The database is not
@@ -11,7 +12,7 @@
 #   of the new map.
 #
 # One-time setup (see README, "Monthly artist sync"):
-#   * pipeline/tier2_migration.sql run in Supabase.
+#   * pipeline/tier2_migration.sql, then pipeline/tier2_lookup_migration.sql, run in Supabase.
 #   * Repository secret SUPABASE_DB_URL: the Supabase *Session pooler* connection string
 #     (GitHub runners have no IPv6, so the direct db.<ref>.supabase.co host fails).
 #   * Settings -> Actions -> General: "Allow GitHub Actions to create and approve pull
@@ -110,7 +111,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add web/public/map_points.json web/public/map_points_sphere.json pipeline/last_sync.json
+          git add web/public/map_points.json web/public/map_points_sphere.json web/public/tier2_dust.bin pipeline/last_sync.json
           if git diff --cached --quiet -- web/public; then
             echo "The map did not change; nothing to do."
             exit 0

@@ -206,7 +206,7 @@ Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #2
 5. **Optional, paid:** Google brand verification (see "Known limitation" above).
 6. **Optional:** let users delete their account themselves. Today the privacy policy asks them to contact the support email on Google's sign-in screen.
 7. **Monthly artist sync (two tiers):** `pipeline/sync_artists.py` and `.github/workflows/sync-artists.yml` (README, "Monthly artist sync").
-   - One-time setup: run `pipeline/tier2_migration.sql`, add the `SUPABASE_DB_URL` secret (Session pooler URL), and allow Actions to create pull requests.
+   - One-time setup: run `pipeline/tier2_migration.sql` then `pipeline/tier2_lookup_migration.sql` (family column, spatial index for Tier 2), add the `SUPABASE_DB_URL` secret (Session pooler URL), and allow Actions to create pull requests.
    - Then start the workflow once by hand and watch its time and memory on the free runner.
    - Done 2026-12-05: setup, the first sync (#39: 75,000 + 197,466 artists) and Wikipedia links, which the workflow now refreshes too.
    - Follow-up: draw Tier 2 on the map with `get_tier2_in_box`.
