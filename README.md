@@ -240,9 +240,10 @@ python pipeline/sync_artists.py --input data/artist.tar.xz --limit 2000 --tier1-
 - Then rows this sync didn't write are deleted, except starred artists (the favourites foreign key is `RESTRICT`), which stay as Tier 2.
 
 **Automation** (`.github/workflows/sync-artists.yml`): on the 1st of each month at 03:00 UTC, or from *Run workflow*:
-1. The *build* job builds the map and checks the site with it (lint, unit tests, build, smoke tests).
-2. It saves every row as the `bands-sync` artifact (kept 30 days) and opens a pull request with the new map files.
-3. Merging that pull request deploys the map and starts the *apply* job, which upserts the artifact into Supabase.
+1. The *build* job builds the map and looks up the map artists' English Wikipedia articles with `build_wiki_links.py`, using the dump it just downloaded and only public APIs. If Wikidata is down, the map still ships and the database keeps last month's links.
+2. It checks the site with the new map (lint, unit tests, build, smoke tests).
+3. It saves every row and the links as the `bands-sync` artifact (kept 30 days) and opens a pull request with the new map files.
+4. Merging that pull request deploys the map and starts the *apply* job, which upserts the artifact into Supabase and then writes the Wikipedia links.
 
 The map is laid out afresh each month. Artists keep their neighbours, but the overall shape can change.
 
@@ -251,7 +252,9 @@ One-time setup:
 2. Add the repository secret `SUPABASE_DB_URL` with the **Session pooler** connection string (GitHub runners have no IPv6).
 3. Settings → Actions → General → tick **Allow GitHub Actions to create and approve pull requests**.
 
-Not done yet: the map doesn't draw Tier 2 (`get_tier2_in_box` is ready for that), and new Tier 1 artists get Wikipedia links only after `build_wiki_links.py` runs.
+Not done yet: the map doesn't draw Tier 2 (`get_tier2_in_box` is ready for that). Only map artists get Wikipedia links; the upload clears links for artists that leave the map.
+
+Other flags: `--keep-dump PATH` moves the downloaded dump to `PATH` instead of deleting it (the workflow passes it to `build_wiki_links.py`).
 
 ### Sign-in and favourites
 

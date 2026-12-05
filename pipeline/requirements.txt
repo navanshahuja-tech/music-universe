@@ -1,5 +1,6 @@
 # pipeline/sync_artists.py (monthly GitHub Actions sync). It imports
-# build_musicbrainz_map.py from the repository root.
+# build_musicbrainz_map.py from the repository root. The last two are for the
+# workflow's build_wiki_links.py --upload step.
 requests>=2.31
 numpy>=1.26
 scipy>=1.11
@@ -9,3 +10,5 @@ pynndescent==0.5.13
 orjson>=3.9
 tqdm>=4.66
 psycopg2-binary>=2.9
+psycopg[binary]>=3.2,<4
+python-dotenv>=1.0
