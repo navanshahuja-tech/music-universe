@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { isSheetMoving } from './useSheetDrag'
 
 type Named = { name: string }
 
@@ -56,7 +57,13 @@ export function useLabelCharacters(
     let cancel = () => {}
     const timer = window.setTimeout(
       () => {
-        cancel = idle(() => setWarmed((count) => count + CHUNK))
+        // Each chunk re-uploads the atlas texture: never in the middle of a sheet
+        // animation, which it would stall.
+        const warm = () => {
+          if (isSheetMoving()) cancel = idle(warm)
+          else setWarmed((count) => count + CHUNK)
+        }
+        cancel = idle(warm)
       },
       warmed === INITIAL ? START_DELAY_MS : 0,
     )
