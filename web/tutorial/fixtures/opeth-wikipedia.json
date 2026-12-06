@@ -1,0 +1,16 @@
+{
+ "type": "standard",
+ "title": "Opeth",
+ "description": "Swedish progressive metal band",
+ "thumbnail": {
+  "source": "https://upload.wikimedia.org/opeth-thumb.jpg",
+  "width": 330,
+  "height": 220
+ },
+ "content_urls": {
+  "desktop": {
+   "page": "https://en.wikipedia.org/wiki/Opeth"
+  }
+ },
+ "extract": "Opeth is a Swedish progressive metal band from Stockholm, formed in 1990. The band incorporates folk, blues, classical, and jazz elements into its usually lengthy compositions, as well as strong influences from death metal, especially in their early works. Most songs and compositions include acoustic guitar passages, Mellotrons, death growls, and strong dynamic shifts."
+}

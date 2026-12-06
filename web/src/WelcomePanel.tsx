@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Globe, Headphones, ListMusic, Search, Star, Ticket, X } from 'lucide-react'
+import { X } from 'lucide-react'
+import globeShot from './assets/tutorial/1-globe.webp'
+import searchShot from './assets/tutorial/2-search.webp'
+import favouriteShot from './assets/tutorial/3-favourite.webp'
+import previewsShot from './assets/tutorial/4-previews.webp'
+import liveShot from './assets/tutorial/5-live.webp'
+import setlistShot from './assets/tutorial/6-setlist.webp'
 
 type WelcomePanelProps = {
   onClose: () => void
@@ -7,7 +13,9 @@ type WelcomePanelProps = {
   isMobile: boolean
 }
 
-type Step = { icon: ReactNode; title: string; text: ReactNode }
+/** A screenshot of the map (made by tutorial/capture.spec.ts) and its size in pixels. */
+type Shot = { src: string; width: number; height: number; alt: string }
+type Step = { shot: Shot; title: string; text: ReactNode }
 
 /** First-visit tutorial: a short click-through of what you can do on the map. */
 export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelProps) {
@@ -17,7 +25,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
 
   const steps: Step[] = [
     {
-      icon: <Globe size={30} />,
+      shot: { src: globeShot, width: 1100, height: 688, alt: 'The 3D globe of artists, coloured by genre, with the genre list on the left' },
       title: 'Every dot is an artist',
       text: (
         <>
@@ -28,17 +36,17 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      icon: <Search size={30} />,
+      shot: { src: searchShot, width: 724, height: 452, alt: 'The search box with “opeth” typed and Opeth, Progressive Metal, as the first match' },
       title: 'Search for your artist',
       text: (
         <>
-          Start typing a name in the search box: matches appear from the first letter. Pick
+          Start typing a name in the search box, like Opeth here: matches appear from the first letter. Pick
           one to fly straight to them and see their 5 most similar artists.
         </>
       ),
     },
     {
-      icon: <Star size={30} />,
+      shot: { src: favouriteShot, width: 1100, height: 688, alt: 'Opeth’s panel with a gold star next to the name, beside Opeth’s dot and lines to similar artists' },
       title: 'Mark your favourites',
       text: (
         <>
@@ -48,7 +56,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      icon: <Headphones size={30} />,
+      shot: { src: previewsShot, width: 562, height: 720, alt: 'Top previews for Opeth with Ghost of Perdition playing in the player bar' },
       title: 'Listen to their top songs',
       text: (
         <>
@@ -58,7 +66,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      icon: <Ticket size={30} />,
+      shot: { src: liveShot, width: 528, height: 720, alt: 'Opeth’s Live tab listing recent concerts with dates, venues and song counts' },
       title: 'Check concerts and setlists',
       text: (
         <>
@@ -68,7 +76,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      icon: <ListMusic size={30} />,
+      shot: { src: setlistShot, width: 578, height: 720, alt: 'Opeth’s most-played live songs, with The Grand Conjuration preview playing' },
       title: 'Hear what they play live',
       text: (
         <>
@@ -82,6 +90,14 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   const last = steps.length - 1
   const step = steps[index]
   const go = useCallback((to: number) => setIndex(Math.max(0, Math.min(last, to))), [last])
+
+  // Load the next step's screenshot ahead of time, so Next shows it at once.
+  useEffect(() => {
+    const next = steps[index + 1]
+    if (next) new Image().src = next.shot.src
+    // steps is rebuilt each render, but its images never change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index])
 
   useEffect(() => {
     // preventScroll: on phones scrolling to the button would hide the step's text.
@@ -128,8 +144,14 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
 
         <div className="about-body tutorial-body">
           <div className="tutorial-step" key={index}>
-            <span className={`tutorial-art tutorial-art-${index + 1}`} aria-hidden="true">
-              {step.icon}
+            <span className={`tutorial-shot tutorial-shot-${index + 1}`}>
+              <img
+                src={step.shot.src}
+                width={step.shot.width}
+                height={step.shot.height}
+                alt={step.shot.alt}
+                decoding="async"
+              />
             </span>
             <h2 id="welcome-title">{step.title}</h2>
             <p>{step.text}</p>

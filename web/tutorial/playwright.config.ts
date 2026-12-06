@@ -1,0 +1,38 @@
+import { defineConfig } from '@playwright/test'
+
+/**
+ * Captures the tutorial's screenshots (tutorial/capture.spec.ts) from the production
+ * build, with Opeth's real data served from tutorial/fixtures. Kept apart from the e2e
+ * config so normal test runs skip it. Run after `npm run build`:
+ *   npx playwright test -c tutorial/playwright.config.ts
+ * Raw PNGs land in tutorial/out/; `python3 tutorial/encode.py` turns them into the WebP
+ * files in src/assets/tutorial/.
+ */
+export default defineConfig({
+  testDir: '.',
+  testMatch: 'capture.spec.ts',
+  timeout: 120_000,
+  workers: 1,
+  reporter: 'list',
+  use: {
+    baseURL: 'http://localhost:4173',
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 2,
+    trace: 'off',
+    launchOptions: {
+      args: [
+        '--use-gl=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--autoplay-policy=no-user-gesture-required',
+      ],
+      ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
+    },
+  },
+  webServer: {
+    command: 'npx vite preview --port 4173 --strictPort',
+    url: 'http://localhost:4173',
+    reuseExistingServer: true,
+    timeout: 30_000,
+    cwd: '..',
+  },
+})

@@ -1,0 +1,177 @@
+{
+ "status": "ok",
+ "total": 1445,
+ "sampleSize": 40,
+ "from": "2025-11-18",
+ "to": "2026-11-11",
+ "upcoming": [],
+ "recent": [
+  {
+   "date": "2026-11-11",
+   "venue": "Arena Ciudad de México",
+   "city": "Mexico City",
+   "country": "Mexico",
+   "countryCode": "MX",
+   "tour": "The Last Will and Testament",
+   "songs": 12,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/arena-ciudad-de-mexico-mexico-city-mexico-6b4bbe6a.html"
+  },
+  {
+   "date": "2026-11-06",
+   "venue": "Espaço Unimed",
+   "city": "São Paulo",
+   "country": "Brazil",
+   "countryCode": "BR",
+   "tour": "The Last Will and Testament",
+   "songs": 15,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/espaco-unimed-sao-paulo-brazil-3b4bbcb8.html"
+  },
+  {
+   "date": "2026-11-05",
+   "venue": "Ópera de Arame",
+   "city": "Curitiba",
+   "country": "Brazil",
+   "countryCode": "BR",
+   "tour": "The Last Will and Testament",
+   "songs": 14,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/opera-de-arame-curitiba-brazil-b70d186.html"
+  },
+  {
+   "date": "2026-11-03",
+   "venue": "Teatro Gran Rivadavia",
+   "city": "Buenos Aires",
+   "country": "Argentina",
+   "countryCode": "AR",
+   "tour": "The Last Will and Testament",
+   "songs": 12,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/teatro-gran-rivadavia-buenos-aires-argentina-7b4bbe7c.html"
+  },
+  {
+   "date": "2026-11-01",
+   "venue": "Santander Arena",
+   "city": "Santiago",
+   "country": "Chile",
+   "countryCode": "CL",
+   "tour": "The Last Will and Testament",
+   "songs": 14,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/santander-arena-santiago-chile-734a4291.html"
+  },
+  {
+   "date": "2026-10-04",
+   "venue": "Bhartiya Mall of Bengaluru",
+   "city": "Bangalore",
+   "country": "India",
+   "countryCode": "IN",
+   "tour": "The Last Will and Testament",
+   "songs": 12,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/bhartiya-mall-of-bengaluru-bangalore-india-4349d74f.html"
+  },
+  {
+   "date": "2026-10-03",
+   "venue": "The Lalit",
+   "city": "Mumbai",
+   "country": "India",
+   "countryCode": "IN",
+   "tour": "The Last Will and Testament",
+   "songs": 12,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/the-lalit-mumbai-india-5b49d754.html"
+  },
+  {
+   "date": "2026-08-29",
+   "venue": "Dalhalla",
+   "city": "Rättvik",
+   "country": "Sweden",
+   "countryCode": "SE",
+   "tour": "The Last Will and Testament - Exclusive Summer 2026 Concert Series",
+   "songs": 15,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/dalhalla-rattvik-sweden-3b4e1c40.html"
+  },
+  {
+   "date": "2026-08-08",
+   "venue": "Jäähalli",
+   "city": "Helsinki",
+   "country": "Finland",
+   "countryCode": "FI",
+   "tour": null,
+   "songs": 9,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/jaahalli-helsinki-finland-7b4912d8.html"
+  },
+  {
+   "date": "2026-08-07",
+   "venue": "Amphitheater Gelsenkirchen",
+   "city": "Gelsenkirchen",
+   "country": "Germany",
+   "countryCode": "DE",
+   "tour": "The Last Will and Testament - Exclusive Summer 2026 Concert Series",
+   "songs": 15,
+   "url": "https://www.setlist.fm/setlist/opeth/2026/amphitheater-gelsenkirchen-gelsenkirchen-germany-734c8ea1.html"
+  }
+ ],
+ "topSongs": [
+  {
+   "name": "§1",
+   "count": 40,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "§7",
+   "count": 40,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "The Grand Conjuration",
+   "count": 40,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "Deliverance",
+   "count": 40,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "The Devil's Orchard",
+   "count": 39,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "§3",
+   "count": 37,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "Demon of the Fall",
+   "count": 36,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "Godhead's Lament",
+   "count": 32,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "The Drapery Falls",
+   "count": 32,
+   "cover": false,
+   "coverOf": null
+  },
+  {
+   "name": "Master's Apprentices",
+   "count": 22,
+   "cover": false,
+   "coverOf": null
+  }
+ ],
+ "artistUrl": "https://www.setlist.fm/setlists/opeth-63d682c3.html",
+ "statsUrl": "https://www.setlist.fm/stats/opeth-63d682c3.html",
+ "cached": true,
+ "stale": false,
+ "fetchedAt": 1796565813958
+}

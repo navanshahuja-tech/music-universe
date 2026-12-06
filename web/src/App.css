@@ -1432,6 +1432,10 @@
   width: min(500px, 100%);
 }
 
+.welcome-panel.tutorial-panel {
+  width: min(580px, 100%);
+}
+
 .welcome-cta {
   padding: 9px 18px;
   border: 0;
@@ -1500,7 +1504,7 @@
 
 .tutorial-step {
   display: flex;
-  min-height: 236px;
+  min-height: 470px;
   flex-direction: column;
   align-items: center;
   text-align: center;
@@ -1508,7 +1512,7 @@
 }
 
 .tutorial-step h2 {
-  margin: 18px 0 8px;
+  margin: 16px 0 6px;
   color: #eef6f5;
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 24px;
@@ -1523,37 +1527,44 @@
   line-height: 1.6;
 }
 
-.tutorial-art {
+/* A real screenshot of the map (Opeth as the example), framed in the step's genre colour. */
+.tutorial-shot {
   --glow: 164, 245, 217;
-  display: grid;
-  width: 84px;
-  height: 84px;
-  place-items: center;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
   border: 1px solid rgba(var(--glow), 0.35);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(var(--glow), 0.28), rgba(var(--glow), 0.04) 70%);
-  box-shadow: 0 0 36px rgba(var(--glow), 0.22);
-  color: rgb(var(--glow));
+  border-radius: 10px;
+  background: #0d151e;
+  box-shadow: 0 0 32px rgba(var(--glow), 0.16);
+}
+
+.tutorial-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* A genre colour per step. */
-.tutorial-art-2 {
+.tutorial-shot-2 {
   --glow: 94, 168, 255;
 }
 
-.tutorial-art-3 {
+.tutorial-shot-3 {
   --glow: 255, 214, 107;
 }
 
-.tutorial-art-4 {
+.tutorial-shot-4 {
   --glow: 214, 132, 255;
 }
 
-.tutorial-art-5 {
+.tutorial-shot-5 {
   --glow: 255, 120, 110;
 }
 
-.tutorial-art-6 {
+.tutorial-shot-6 {
   --glow: 255, 168, 92;
 }
 
@@ -1628,8 +1639,28 @@
 }
 
 @media (max-width: 767px) {
+  .about-body.tutorial-body {
+    padding-top: 14px;
+  }
+
   .tutorial-step {
-    min-height: 260px;
+    min-height: 352px;
+  }
+
+  .tutorial-step h2 {
+    margin-top: 12px;
+  }
+
+  .tutorial-dots {
+    margin-top: 12px;
+  }
+
+  .tutorial-step h2 {
+    font-size: 21px;
+  }
+
+  .about-body .tutorial-step p {
+    font-size: 13.5px;
   }
 }
 
