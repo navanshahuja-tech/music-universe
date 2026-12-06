@@ -87,7 +87,7 @@ export function artistVertexShader(vs: string): string {
   }, vs)
 }
 
-export type ArtistPointsLayerProps<D> = ScatterplotLayerProps<D> & {
+type ArtistPointsExtraProps<D> = {
   /** Height in meters at fameScale 1, per dot. */
   getFameLift?: Accessor<D, number>
   /** The dot's size score if it can be dust, else -1. */
@@ -103,7 +103,10 @@ export type ArtistPointsLayerProps<D> = ScatterplotLayerProps<D> & {
   dustAlpha?: number
 }
 
+export type ArtistPointsLayerProps<D> = ScatterplotLayerProps<D> & ArtistPointsExtraProps<D>
+
 const defaultProps: DefaultProps<ArtistPointsLayerProps<unknown>> = {
+  ...ScatterplotLayer.defaultProps,
   getFameLift: { type: 'accessor', value: 0 },
   getDustScore: { type: 'accessor', value: -1 },
   baseLift: { type: 'number', value: 0 },
@@ -114,12 +117,11 @@ const defaultProps: DefaultProps<ArtistPointsLayerProps<unknown>> = {
 }
 
 type UniformProps = Required<
-  Pick<ArtistPointsLayerProps<unknown>, 'baseLift' | 'fameScale' | 'dustThreshold' | 'dustRadiusFactor' | 'dustAlpha'>
+  Pick<ArtistPointsExtraProps<unknown>, 'baseLift' | 'fameScale' | 'dustThreshold' | 'dustRadiusFactor' | 'dustAlpha'>
 >
 
-// deck.gl's typings do not let a subclass add props to ScatterplotLayer cleanly.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export class ArtistPointsLayer<D = any> extends ScatterplotLayer<D, any> {
+export class ArtistPointsLayer<D = any> extends ScatterplotLayer<D, ArtistPointsExtraProps<D>> {
   static layerName = 'ArtistPointsLayer'
   static defaultProps = defaultProps
 
