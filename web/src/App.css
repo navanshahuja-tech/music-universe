@@ -1643,8 +1643,17 @@
     padding-top: 14px;
   }
 
+  /* Phone screenshots are 4:3; the sheet may grow to fit them. */
+  .about-panel.tutorial-panel {
+    max-height: 96dvh;
+  }
+
+  .tutorial-shot {
+    aspect-ratio: 4 / 3;
+  }
+
   .tutorial-step {
-    min-height: 352px;
+    min-height: 394px;
   }
 
   .tutorial-step h2 {

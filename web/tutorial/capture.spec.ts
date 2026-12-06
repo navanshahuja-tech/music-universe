@@ -149,6 +149,9 @@ async function waitForMap(page: Page) {
   await expect(page.locator('.loading-state')).toHaveCount(0, { timeout: 60_000 })
 }
 
+test.describe('desktop', () => {
+  test.skip(({ isMobile }) => isMobile, 'desktop shots')
+
 test('1: the globe', async ({ page }) => {
   await stub(page, false)
   await page.goto('/')
@@ -209,4 +212,75 @@ test('3-6: favourite, previews and live', async ({ page }) => {
   const songs = await box(page, '.detail-panel.visible .live-song-list')
   const top6 = Math.max(card.y, songs.y - 60)
   await shot(page, '6-setlist', { x: card.x - 8, y: top6, width: card.width + 16, height: card.y + card.height + 8 - top6 })
+})
+})
+
+/** Scrolls the element's scrolling container so the element's top sits at `top` (CSS px). */
+async function scrollTo(page: Page, selector: string, top: number) {
+  await page.locator(selector).first().evaluate((element, wanted) => {
+    let parent = element.parentElement
+    while (parent && !(parent.scrollHeight > parent.clientHeight && getComputedStyle(parent).overflowY !== 'visible')) {
+      parent = parent.parentElement
+    }
+    if (parent) parent.scrollTop += element.getBoundingClientRect().top - wanted
+  }, top)
+  await page.waitForTimeout(500)
+}
+
+/**
+ * Phone shots (iPhone 13), shown by the tutorial on phones: each is the full screen width
+ * cut to 4:3 around what the step explains.
+ */
+test.describe('mobile', () => {
+  test.skip(({ isMobile }) => !isMobile, 'phone shots')
+
+  test('phone shots', async ({ page }) => {
+    const { width, height } = page.viewportSize()!
+    const cut = (y: number) => {
+      const h = Math.round(width * 0.75)
+      return { x: 0, y: Math.max(0, Math.min(height - h, y)), width, height: h }
+    }
+    await stub(page, true)
+    await page.goto('/')
+    await waitForMap(page)
+    await page.waitForTimeout(2500)
+    const globeTop = (await box(page, '.search-panel')).y
+    await shot(page, '1-globe-mobile', cut(globeTop + 70))
+
+    await page.getByLabel('Search artists').pressSequentially('opeth', { delay: 60 })
+    await expect(page.locator('.search-result').first()).toContainText('Opeth')
+    await page.waitForTimeout(800)
+    await shot(page, '2-search-mobile', cut(globeTop - 12))
+
+    // 3: the gold star in the peek sheet, below Opeth's dot on the map.
+    await page.locator('.search-result', { hasText: 'Opeth' }).first().click()
+    const panel = page.locator('.detail-panel.visible')
+    await expect(panel.locator('h2')).toHaveText('Opeth')
+    await expect(panel.locator('.preview-row').first()).toBeAttached()
+    await page.waitForTimeout(4000)
+    const name = await box(page, '.detail-panel.visible h2')
+    await shot(page, '3-favourite-mobile', cut(name.y + name.height + 2 - width * 0.75))
+
+    // 4: the expanded sheet's top previews above the player bar.
+    await page.getByRole('button', { name: 'Expand artist panel' }).click()
+    await page.waitForTimeout(1000)
+    await scrollTo(page, '.detail-panel.visible .preview-list', height - width * 0.75 + 36)
+    await shot(page, '4-previews-mobile', cut(height))
+
+    // 5: the Live tab's concerts, under the artist's name.
+    await panel.getByRole('tab', { name: /Live/ }).click()
+    await expect(panel.locator('.live-show').first()).toBeVisible()
+    await page.waitForTimeout(800)
+    await shot(page, '5-live-mobile', cut((await box(page, '.detail-panel.visible h2')).y - 14))
+
+    // 6: a most-played song's ▶ playing, above the player bar.
+    const play = panel.getByRole('button', { name: 'Play a preview of The Grand Conjuration' })
+    await scrollTo(page, '.detail-panel.visible .live-song-list', height - width * 0.75 + 36)
+    await play.click()
+    await expect(
+      panel.getByRole('button', { name: 'Pause a preview of The Grand Conjuration' }),
+    ).toBeVisible()
+    await page.waitForTimeout(3000)
+    await shot(page, '6-setlist-mobile', cut(height))
+  })
 })

@@ -1,11 +1,12 @@
-import { defineConfig } from '@playwright/test'
+import { defineConfig, devices } from '@playwright/test'
 
 /**
  * Captures the tutorial's screenshots (tutorial/capture.spec.ts) from the production
  * build, with Opeth's real data served from tutorial/fixtures. Kept apart from the e2e
  * config so normal test runs skip it. Run after `npm run build`:
  *   npx playwright test -c tutorial/playwright.config.ts
- * Raw PNGs land in tutorial/out/; `python3 tutorial/encode.py` turns them into the WebP
+ * It runs twice: on desktop (1280×800) and as an iPhone 13, whose shots the tutorial
+ * shows on phones. Raw PNGs land in tutorial/out/; `python3 tutorial/encode.py` turns them into the WebP
  * files in src/assets/tutorial/.
  */
 export default defineConfig({
@@ -16,8 +17,6 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:4173',
-    viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 2,
     trace: 'off',
     launchOptions: {
       args: [
@@ -28,6 +27,10 @@ export default defineConfig({
       ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
     },
   },
+  projects: [
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 } },
+    { name: 'mobile', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
+  ],
   webServer: {
     command: 'npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',

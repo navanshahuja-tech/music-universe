@@ -6,6 +6,12 @@ import favouriteShot from './assets/tutorial/3-favourite.webp'
 import previewsShot from './assets/tutorial/4-previews.webp'
 import liveShot from './assets/tutorial/5-live.webp'
 import setlistShot from './assets/tutorial/6-setlist.webp'
+import globePhone from './assets/tutorial/1-globe-mobile.webp'
+import searchPhone from './assets/tutorial/2-search-mobile.webp'
+import favouritePhone from './assets/tutorial/3-favourite-mobile.webp'
+import previewsPhone from './assets/tutorial/4-previews-mobile.webp'
+import livePhone from './assets/tutorial/5-live-mobile.webp'
+import setlistPhone from './assets/tutorial/6-setlist-mobile.webp'
 
 type WelcomePanelProps = {
   onClose: () => void
@@ -13,7 +19,10 @@ type WelcomePanelProps = {
   isMobile: boolean
 }
 
-/** A screenshot of the map (made by tutorial/capture.spec.ts) and its size in pixels. */
+/**
+ * A screenshot of the map (made by tutorial/capture.spec.ts) and its size in pixels.
+ * Phones get shots of the phone layout, all 958×720.
+ */
 type Shot = { src: string; width: number; height: number; alt: string }
 type Step = { shot: Shot; title: string; text: ReactNode }
 
@@ -22,10 +31,21 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   const [index, setIndex] = useState(0)
   const nextRef = useRef<HTMLButtonElement>(null)
   const tap = isMobile ? 'Tap' : 'Click'
+  const pick = (desktop: Shot, phone: string, phoneAlt = desktop.alt): Shot =>
+    isMobile ? { src: phone, width: 958, height: 720, alt: phoneAlt } : desktop
 
   const steps: Step[] = [
     {
-      shot: { src: globeShot, width: 1100, height: 688, alt: 'The 3D globe of artists, coloured by genre, with the genre list on the left' },
+      shot: pick(
+        {
+          src: globeShot,
+          width: 1100,
+          height: 688,
+          alt: 'The 3D globe of artists, coloured by genre, with the genre list on the left',
+        },
+        globePhone,
+        'The 3D globe of artists, coloured by genre',
+      ),
       title: 'Every dot is an artist',
       text: (
         <>
@@ -36,17 +56,35 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      shot: { src: searchShot, width: 724, height: 452, alt: 'The search box with “opeth” typed and Opeth, Progressive Metal, as the first match' },
+      shot: pick(
+        {
+          src: searchShot,
+          width: 724,
+          height: 452,
+          alt: 'The search box with “opeth” typed and Opeth, Progressive Metal, as the first match',
+        },
+        searchPhone,
+      ),
       title: 'Search for your artist',
       text: (
         <>
-          Start typing a name in the search box, like Opeth here: matches appear from the first letter. Pick
-          one to fly straight to them and see their 5 most similar artists.
+          Start typing a name in the search box, like Opeth here: matches appear from the
+          first letter. Pick one to fly straight to them and see their 5 most similar
+          artists.
         </>
       ),
     },
     {
-      shot: { src: favouriteShot, width: 1100, height: 688, alt: 'Opeth’s panel with a gold star next to the name, beside Opeth’s dot and lines to similar artists' },
+      shot: pick(
+        {
+          src: favouriteShot,
+          width: 1100,
+          height: 688,
+          alt: 'Opeth’s panel with a gold star next to the name, beside Opeth’s dot and lines to similar artists',
+        },
+        favouritePhone,
+        'Opeth’s dot on the map above its panel, with a gold star next to the name',
+      ),
       title: 'Mark your favourites',
       text: (
         <>
@@ -56,7 +94,15 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      shot: { src: previewsShot, width: 562, height: 720, alt: 'Top previews for Opeth with Ghost of Perdition playing in the player bar' },
+      shot: pick(
+        {
+          src: previewsShot,
+          width: 562,
+          height: 720,
+          alt: 'Top previews for Opeth with Ghost of Perdition playing in the player bar',
+        },
+        previewsPhone,
+      ),
       title: 'Listen to their top songs',
       text: (
         <>
@@ -66,7 +112,15 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      shot: { src: liveShot, width: 528, height: 720, alt: 'Opeth’s Live tab listing recent concerts with dates, venues and song counts' },
+      shot: pick(
+        {
+          src: liveShot,
+          width: 528,
+          height: 720,
+          alt: 'Opeth’s Live tab listing recent concerts with dates, venues and song counts',
+        },
+        livePhone,
+      ),
       title: 'Check concerts and setlists',
       text: (
         <>
@@ -76,7 +130,15 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
     {
-      shot: { src: setlistShot, width: 578, height: 720, alt: 'Opeth’s most-played live songs, with The Grand Conjuration preview playing' },
+      shot: pick(
+        {
+          src: setlistShot,
+          width: 578,
+          height: 720,
+          alt: 'Opeth’s most-played live songs, with The Grand Conjuration preview playing',
+        },
+        setlistPhone,
+      ),
       title: 'Hear what they play live',
       text: (
         <>
