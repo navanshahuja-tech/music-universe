@@ -179,7 +179,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 unusual ones, are placed less reliably.
               </li>
               <li>
-                Only artists with at least 3 genre tags are included, the 150,000 most popular
+                Only artists with at least 3 genre tags are included, the 155,000 most popular
                 of them, so every dot has enough to be placed by. Test
                 entries, things that aren’t music (such as rain-sound channels, audiobooks
                 and politicians’ speeches) and white-power hate music are left out.

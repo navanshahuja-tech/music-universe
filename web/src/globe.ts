@@ -330,7 +330,7 @@ export function placeGlobeLabels({
   ordered: MapPoint[]
   /**
    * Unit vectors aligned with `ordered` (x, y, z per artist; NaN when unplaced). A flat
-   * typed array keeps the per-frame visibility pre-check over 75k artists cheap enough
+   * typed array keeps the per-frame visibility pre-check over 155k artists cheap enough
    * for phones while the globe rotates.
    */
   orderedUnits: Float32Array
