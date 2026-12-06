@@ -3415,14 +3415,25 @@ a.live-show:hover {
   color: #ffffff;
 }
 
-.live-song-yt {
-  display: grid;
+/* Apple Music and YouTube icons at the end of each most-played song. */
+.live-song-links {
+  display: flex;
   flex: none;
+}
+
+.live-song-link-icon {
+  display: grid;
   width: 22px;
   height: 22px;
   place-items: center;
   border-radius: 6px;
   color: #6f7f89;
+}
+
+.live-song-am:hover,
+.live-song-am:focus-visible {
+  color: #fc3c44;
+  background: rgba(252, 60, 68, 0.1);
 }
 
 .live-song-yt:hover,
