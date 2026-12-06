@@ -1,6 +1,7 @@
 import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, type RGB } from './genres'
 import { GLOBE_OVERLAY_PROPS } from './globe'
+import { ArtistPointsLayer } from './lib/artistPointsLayer'
 
 export type MapPoint = {
   id: string
@@ -63,9 +64,21 @@ type MapLayerOptions = {
    * Omitted for the 2D map, whose layers and props are unchanged.
    */
   globe?: {
+    /** Lifted position, for the few labels, rings, arcs and taste markers. */
     position: (band: MapPoint) => [number, number, number]
-    /** Changes whenever positions change (zoom-dependent lift, fame height on/off). */
+    /** Changes whenever `position` changes (every zoom frame: the lift is continuous). */
     positionKey: string
+    /**
+     * The artist dots stay on the surface and are lifted on the GPU
+     * (lib/artistPointsLayer), so zooming never recomputes all of them.
+     */
+    surface: (band: MapPoint) => [number, number, number]
+    /** Changes (by identity) only when the globe positions themselves change. */
+    surfaceKey: object
+    /** Fame height in meters at full fame scale. */
+    fameLift: (band: MapPoint) => number
+    baseLift: number
+    fameScale: number
   }
   /**
    * Taste centre: its markers (map position, or [lon, lat, altitude] on the globe), up to
@@ -167,8 +180,10 @@ export function createMapLayers({
   const connectionKey = connections.map((band) => band.id).join(',')
   const activeFilter = matchKey
   const radiusScale = zoomScale(zoom)
-  const isDust = (band: MapPoint) =>
-    band.s <= starThreshold && !isEmphasized(band) && !(matches && matches(band))
+  // Dust is decided on the GPU (lib/artistPointsLayer): an artist's score is -1 when
+  // it can never be dust (highlighted, or matching the filters).
+  const dustScore = (band: MapPoint) =>
+    isEmphasized(band) || (matches && matches(band)) ? -1 : band.s
   const colorFor = (band: MapPoint): RGB =>
     familyOf(band.f).color
   const isEmphasized = (band: MapPoint) =>
@@ -260,14 +275,14 @@ export function createMapLayers({
         ]
       : []),
     ...connectionLayers,
-    new ScatterplotLayer<MapPoint>({
+    new ArtistPointsLayer<MapPoint>({
       id: `artist-points${suffix}`,
       ...overlay,
       data: bands,
       pickable: true,
-      getPosition: positionOf,
+      getPosition: globe ? globe.surface : positionOf,
       billboard: Boolean(globe),
-      getRadius: (band) => getRadius(band) * (isDust(band) ? DUST_RADIUS_FACTOR : 1),
+      getRadius,
       radiusScale,
       radiusUnits: 'pixels',
       radiusMinPixels: RADIUS_MIN_PIXELS,
@@ -283,17 +298,24 @@ export function createMapLayers({
         if (matches) {
           return [red, green, blue, matches(band) || isEmphasized(band) ? 232 : 22]
         }
-        return [red, green, blue, isDust(band) ? DUST_ALPHA : 235]
+        return [red, green, blue, 235]
       },
       getLineColor: (band) =>
-        isEmphasized(band)
-          ? [247, 252, 255, 255]
-          : [8, 12, 17, radiusScale < 0.8 || isDust(band) ? 0 : 210],
+        isEmphasized(band) ? [247, 252, 255, 255] : [8, 12, 17, radiusScale < 0.8 ? 0 : 210],
+      getFameLift: globe ? globe.fameLift : 0,
+      getDustScore: dustScore,
+      baseLift: globe?.baseLift ?? 0,
+      fameScale: globe?.fameScale ?? 0,
+      dustThreshold: starThreshold,
+      dustRadiusFactor: DUST_RADIUS_FACTOR,
+      // With a filter on, non-matching artists are already faint (alpha 22).
+      dustAlpha: matches ? -1 : DUST_ALPHA,
       updateTriggers: {
-        getPosition: [positionKey],
-        getFillColor: [activeFilter, starThreshold, selectedBandId, hoveredBandId, connectionKey],
-        getRadius: [activeFilter, starThreshold, selectedBandId, hoveredBandId, connectionKey],
-        getLineColor: [selectedBandId, hoveredBandId, radiusScale < 0.8, starThreshold, connectionKey],
+        getPosition: [globe?.surfaceKey ?? 0],
+        getFameLift: [globe?.surfaceKey ?? 0],
+        getDustScore: [activeFilter, selectedBandId, hoveredBandId, connectionKey],
+        getFillColor: [activeFilter, selectedBandId, hoveredBandId, connectionKey],
+        getLineColor: [selectedBandId, hoveredBandId, radiusScale < 0.8, connectionKey],
         getLineWidth: [selectedBandId, hoveredBandId, connectionKey],
       },
     }),
