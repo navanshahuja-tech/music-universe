@@ -13,7 +13,7 @@ export function TopPreviews({ player }: { player: PreviewPlayer }) {
   return (
     <div className="detail-section">
       <div className="section-title">
-        <span>TOP PREVIEWS</span>
+        <span>{previews[0]?.fromLive ? 'MOST PLAYED LIVE' : 'TOP PREVIEWS'}</span>
       </div>
       {previewsLoading ? (
         <div className="preview-list" aria-busy="true" aria-label="Loading previews">

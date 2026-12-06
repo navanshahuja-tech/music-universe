@@ -15,10 +15,14 @@ export type LiveState =
 
 /** Session cache: artist id -> summary from /api/live (errors are not cached). */
 const cache = new Map<string, LiveData>()
+/** Requests in flight, so the Live tab and the overview's fallback share one. */
+const pending = new Map<string, Promise<LiveData>>()
 /** Artists whose Live tab was already reported to analytics this visit. */
 const tracked = new Set<string>()
 
-async function load(mbid: string): Promise<LiveData> {
+type Fetched = { data: LiveData | null; cached: boolean; ms: number }
+
+async function request(mbid: string): Promise<Fetched> {
   const started = performance.now()
   const response = await fetch(`/api/live/${encodeURIComponent(mbid)}`, {
     headers: { accept: 'application/json' },
@@ -28,25 +32,56 @@ async function load(mbid: string): Promise<LiveData> {
     | { status: string }
     | null
   const ms = Math.round(performance.now() - started)
+  const cached = Boolean(body && 'cached' in body && body.cached)
   const ok = response.ok && (body?.status === 'ok' || body?.status === 'empty')
-  if (!tracked.has(mbid)) {
-    tracked.add(mbid)
-    track('live_tab_opened', mbid, {
-      status: ok ? body!.status : 'error',
-      cached: Boolean(body && 'cached' in body && body.cached),
-      ms,
-    })
-  }
-  if (!ok) throw new Error('Live data unavailable')
+  if (!ok) return { data: null, cached, ms }
   const data = body as LiveData
   // Browsers may still hold a copy from before `upcoming` existed.
-  if (data.status === 'ok' && !Array.isArray(data.upcoming)) return { ...data, upcoming: [] }
-  return data
+  return { data: data.status === 'ok' && !Array.isArray(data.upcoming) ? { ...data, upcoming: [] } : data, cached, ms }
+}
+
+/** Reports the first Live tab view of an artist this visit. */
+function reportTab(mbid: string, status: string, cached: boolean, ms: number) {
+  if (tracked.has(mbid)) return
+  tracked.add(mbid)
+  track('live_tab_opened', mbid, { status, cached, ms })
+}
+
+/**
+ * The artist's summary, from the session cache or /api/live. `fromTab`: the Live tab
+ * asked (reported to analytics); otherwise the overview needs songs to preview.
+ */
+export function loadLiveData(mbid: string, fromTab = false): Promise<LiveData> {
+  const known = cache.get(mbid)
+  if (known) {
+    if (fromTab) reportTab(mbid, known.status, true, 0)
+    return Promise.resolve(known)
+  }
+  let shared = pending.get(mbid)
+  if (!shared) {
+    shared = request(mbid)
+      .catch((): Fetched => ({ data: null, cached: false, ms: 0 }))
+      .then(({ data, cached, ms }) => {
+        if (data) cache.set(mbid, data)
+        if (fromTab) reportTab(mbid, data ? data.status : 'error', cached, ms)
+        if (!data) throw new Error('Live data unavailable')
+        return data
+      })
+      .finally(() => pending.delete(mbid))
+    pending.set(mbid, shared)
+  } else if (fromTab) {
+    void shared.then(
+      (data) => reportTab(mbid, data.status, true, 0),
+      () => reportTab(mbid, 'error', false, 0),
+    )
+  }
+  return shared
 }
 
 /**
  * setlist.fm summary for an artist, fetched only once `enabled` is true (the Live tab is
- * open), so no setlist.fm request is made for panels where nobody looks at it.
+ * open), so no setlist.fm request is made for panels where nobody looks at it. (The
+ * overview also loads it, through loadLiveData, for artists iTunes has no previews for.)
  */
 export function useLiveData(mbid: string | null, enabled: boolean) {
   const [attempt, setAttempt] = useState(0)
@@ -55,11 +90,14 @@ export function useLiveData(mbid: string | null, enabled: boolean) {
 
   const cached = mbid ? cache.get(mbid) : undefined
   useEffect(() => {
-    if (!mbid || !enabled || cache.has(mbid)) return
+    if (!mbid || !enabled) return
+    if (cache.has(mbid)) {
+      void loadLiveData(mbid, true) // only reports the tab view
+      return
+    }
     let current = true
-    load(mbid).then(
-      (data) => {
-        cache.set(mbid, data)
+    loadLiveData(mbid, true).then(
+      () => {
         // The cache is outside React state; bump a counter so this hook re-renders.
         if (current) setLoadedCount((n) => n + 1)
       },

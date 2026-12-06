@@ -5,6 +5,8 @@
 
 export type TrackPreview = {
   trackId: number
+  /** Found through the artist's most-played live songs (the overview's fallback). */
+  fromLive?: boolean
   trackName: string
   collectionName: string
   previewUrl: string
@@ -172,4 +174,31 @@ export async function fetchSongPreview(
     : null
   songCache.set(key, preview)
   return preview
+}
+
+/** Most-played live songs tried when an artist has no previews of its own. */
+const LIVE_SONGS_TRIED = 5
+
+/**
+ * Previews of an artist's most-played live songs, in setlist order, for when
+ * fetchBandPreviews finds none (its top results can all belong to someone else, as
+ * with Steven Wilson and a "Steven Wilson Remix" album). At most 3. Aborts are rethrown.
+ */
+export async function fetchLivePreviews(
+  bandName: string,
+  songNames: readonly string[],
+  signal?: AbortSignal,
+): Promise<TrackPreview[]> {
+  const found = await Promise.all(
+    songNames.slice(0, LIVE_SONGS_TRIED).map((name) => fetchSongPreview(bandName, name, signal)),
+  )
+  const seen = new Set<string>()
+  const previews: TrackPreview[] = []
+  for (const track of found) {
+    if (!track || seen.has(track.previewUrl)) continue
+    seen.add(track.previewUrl)
+    previews.push({ ...track, fromLive: true })
+    if (previews.length >= MAX_PREVIEWS) break
+  }
+  return previews
 }

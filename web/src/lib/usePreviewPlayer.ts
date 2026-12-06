@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchBandPreviews, type TrackPreview } from './itunes'
+import { fetchBandPreviews, fetchLivePreviews, type TrackPreview } from './itunes'
+import { loadLiveData } from './useLiveData'
 import { track as trackEvent } from './track'
 
 export type PreviewPlayer = ReturnType<typeof usePreviewPlayer>
@@ -123,9 +124,12 @@ export function usePreviewPlayer() {
     audio.play().catch(() => setIsPlaying(false))
   }, [])
 
-  /** Fetch previews for a newly selected band; auto-play if enabled. */
+  /**
+   * Fetch previews for a newly selected band; auto-play if enabled. With no previews
+   * of its own, its most-played live songs (by artist id, from setlist.fm) are tried.
+   */
   const loadBand = useCallback(
-    async (bandName: string) => {
+    async (bandName: string, artistId?: string) => {
       requestRef.current?.abort()
       const controller = new AbortController()
       requestRef.current = controller
@@ -138,8 +142,15 @@ export function usePreviewPlayer() {
       setPreviews([])
       setPreviewsLoading(true)
       try {
-        const tracks = await fetchBandPreviews(bandName, controller.signal)
+        let tracks = await fetchBandPreviews(bandName, controller.signal)
         if (requestRef.current !== controller) return
+        if (!tracks.length && artistId) {
+          const live = await loadLiveData(artistId).catch(() => null)
+          if (requestRef.current !== controller) return
+          const songs = live?.status === 'ok' ? live.topSongs.map((song) => song.name) : []
+          if (songs.length) tracks = await fetchLivePreviews(bandName, songs, controller.signal)
+          if (requestRef.current !== controller) return
+        }
         setPreviews(tracks)
         setPreviewsLoading(false)
         if (tracks.length && !userChoseRef.current) {
