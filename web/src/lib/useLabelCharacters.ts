@@ -30,10 +30,15 @@ const idle = (callback: () => void): (() => void) => {
  *
  * Instead the atlas starts with the most common characters and the rest are added in
  * small chunks while the browser is idle, so it is complete within a few seconds and
- * never changes during interaction. Characters of the labels on screen are always
- * included, so nothing renders blank before warming finishes.
+ * never changes during interaction. Warming pauses while `paused` (the camera is
+ * moving), since each chunk re-uploads the whole atlas texture. Characters of the labels
+ * on screen are always included, so nothing renders blank before warming finishes.
  */
-export function useLabelCharacters(all: readonly Named[], visible: readonly Named[]): string {
+export function useLabelCharacters(
+  all: readonly Named[],
+  visible: readonly Named[],
+  paused = false,
+): string {
   const ordered = useMemo(() => {
     const counts = new Map<string, number>()
     for (const { name } of all) {
@@ -47,7 +52,7 @@ export function useLabelCharacters(all: readonly Named[], visible: readonly Name
   const [warmed, setWarmed] = useState(INITIAL)
 
   useEffect(() => {
-    if (!ordered.length || warmed >= ordered.length) return
+    if (paused || !ordered.length || warmed >= ordered.length) return
     let cancel = () => {}
     const timer = window.setTimeout(
       () => {
@@ -59,7 +64,7 @@ export function useLabelCharacters(all: readonly Named[], visible: readonly Name
       window.clearTimeout(timer)
       cancel()
     }
-  }, [ordered, warmed])
+  }, [ordered, paused, warmed])
 
   const base = useMemo(() => ordered.slice(0, warmed), [ordered, warmed])
   const baseSet = useMemo(() => new Set(base), [base])

@@ -163,6 +163,18 @@ export function dotRadiusPixels(band: MapPoint, zoom: number): number {
   )
 }
 
+/** A dot's radius before zoom scaling (see dotRadiusAt). */
+export const baseDotRadius = getRadius
+
+/**
+ * dotRadiusPixels for a precomputed baseDotRadius, with the zoom scale worked out
+ * once: label placement asks for thousands of radii per pass.
+ */
+export function dotRadiusAt(zoom: number): (base: number) => number {
+  const scale = zoomScale(zoom)
+  return (base) => Math.min(RADIUS_MAX_PIXELS, Math.max(RADIUS_MIN_PIXELS, base * scale))
+}
+
 export function createMapLayers({
   bands,
   visibleLabels,
@@ -209,9 +221,13 @@ export function createMapLayers({
     isEmphasized(band) || favouriteIds.has(band.id) || (matches && matches(band)) ? -1 : band.s
   const colorFor = (band: MapPoint): RGB =>
     familyOf(band.f).color
+  // The selection and its similar artists. The hovered artist is drawn by its own
+  // small layer (hovered-dot) instead: a hover change then never recomputes the
+  // attributes of all 155k dots, which made fast globe drags stutter.
   const isEmphasized = (band: MapPoint) =>
-    connectedIds.has(band.id) ||
-    band.id === selectedBandId || band.id === hoveredBandId
+    connectedIds.has(band.id) || band.id === selectedBandId
+  const hoveredDot =
+    hoveredBand && hoveredBand.id === hoveredBandId && !isEmphasized(hoveredBand) ? [hoveredBand] : []
 
   const connectionData = selectedBand ? connections : []
   const connectionLayers = globe
@@ -351,10 +367,33 @@ export function createMapLayers({
       updateTriggers: {
         getPosition: [globe?.surfaceKey ?? 0],
         getFameLift: [globe?.surfaceKey ?? 0],
-        getDustScore: [activeFilter, selectedBandId, hoveredBandId, connectionKey, favouriteKey],
-        getFillColor: [activeFilter, selectedBandId, hoveredBandId, connectionKey],
-        getLineColor: [selectedBandId, hoveredBandId, radiusScale < 0.8, connectionKey],
-        getLineWidth: [selectedBandId, hoveredBandId, connectionKey],
+        getDustScore: [activeFilter, selectedBandId, connectionKey, favouriteKey],
+        getFillColor: [activeFilter, selectedBandId, connectionKey],
+        getLineColor: [selectedBandId, radiusScale < 0.8, connectionKey],
+        getLineWidth: [selectedBandId, connectionKey],
+      },
+    }),
+    // The hovered artist, drawn over its own dot at full colour with a white outline
+    // (as an emphasized dot looks in artist-points), even when it is dust or filtered out.
+    new ScatterplotLayer<MapPoint>({
+      id: `hovered-dot${suffix}`,
+      ...overlay,
+      data: hoveredDot,
+      pickable: false,
+      getPosition: positionOf,
+      billboard: Boolean(globe),
+      getRadius: (band) => dotRadiusPixels(band, zoom),
+      radiusUnits: 'pixels',
+      filled: true,
+      stroked: true,
+      lineWidthUnits: 'pixels',
+      getLineWidth: 1.5,
+      getFillColor: (band) => [...colorFor(band), matches ? 232 : 235],
+      getLineColor: [247, 252, 255, 255],
+      updateTriggers: {
+        getPosition: [positionKey],
+        getRadius: [zoom],
+        getFillColor: [activeFilter],
       },
     }),
     ...(favourites?.bands.length
