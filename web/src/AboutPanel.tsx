@@ -69,7 +69,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
               </li>
               <li>
                 <b>Listen as you go</b>: 30-second previews of top songs and setlist songs,
-                and a link to Apple Music for each, to build your playlists.
+                with links to Apple Music and YouTube for each, to build your playlists.
               </li>
             </ul>
           </section>
@@ -144,13 +144,13 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             <ul>
               <li>
                 Opening an artist plays 30-second previews of their top songs; each one opens
-                in Apple Music, so you can add it to your playlists. If none are found, their
-                most-played live songs are used.
+                in Apple Music or YouTube, so you can add it to your playlists. If none are
+                found, their most-played live songs are used.
               </li>
               <li>
                 The <b>Live</b> tab lists upcoming shows and recent concerts, each opening its
                 full setlist, and the songs the artist plays most, each with a <b>▶</b> to hear
-                a preview.
+                a preview and a YouTube link.
               </li>
             </ul>
           </section>

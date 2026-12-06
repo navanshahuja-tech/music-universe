@@ -1,5 +1,6 @@
 import { ExternalLink, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import type { PreviewPlayer } from './lib/usePreviewPlayer'
+import { youTubeSearchUrl } from './lib/youtube'
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
@@ -7,8 +8,11 @@ function formatTime(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
-/** "Top previews" list: skeleton while loading, up to 3 playable tracks. */
-export function TopPreviews({ player }: { player: PreviewPlayer }) {
+/**
+ * "Top previews" list: skeleton while loading, up to 3 playable tracks, each with links
+ * to Apple Music and a YouTube search.
+ */
+export function TopPreviews({ player, bandName }: { player: PreviewPlayer; bandName: string }) {
   const { previews, previewsLoading, currentTrack, isPlaying, togglePlay } = player
   return (
     <div className="detail-section">
@@ -47,17 +51,28 @@ export function TopPreviews({ player }: { player: PreviewPlayer }) {
                   <strong>{track.trackName}</strong>
                   <span>{track.collectionName}</span>
                 </span>
-                {track.trackViewUrl && (
+                <span className="preview-links">
+                  {track.trackViewUrl && (
+                    <a
+                      className="preview-link"
+                      href={track.trackViewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Open in Apple Music"
+                    >
+                      Apple Music <ExternalLink size={10} />
+                    </a>
+                  )}
                   <a
                     className="preview-link"
-                    href={track.trackViewUrl}
+                    href={youTubeSearchUrl(bandName, track.trackName)}
                     target="_blank"
-                    rel="noreferrer"
-                    title="Open in Apple Music"
+                    rel="noopener noreferrer"
+                    title={`Search YouTube for ${track.trackName}`}
                   >
-                    Apple Music <ExternalLink size={10} />
+                    YouTube <ExternalLink size={10} />
                   </a>
-                )}
+                </span>
               </div>
             )
           })}

@@ -29,7 +29,7 @@ const MAX_PREVIEWS = 3
 const cache = new Map<string, TrackPreview[]>()
 
 /** Unicode hyphens (map names use U+2010, e.g. "blink‐182") become "-". */
-function normalizeHyphens(value: string): string {
+export function normalizeHyphens(value: string): string {
   return value.replace(/[‐-―−]/g, '-')
 }
 

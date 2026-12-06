@@ -357,7 +357,7 @@ export function ArtistPanel({
             </>
           )}
 
-          <TopPreviews player={player} />
+          <TopPreviews player={player} bandName={band.name} />
 
           <div className="neighbor-section">
             <div className="section-title neighbor-title">

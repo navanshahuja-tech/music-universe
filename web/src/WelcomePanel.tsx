@@ -108,7 +108,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       text: (
         <>
           Opening an artist plays 30-second previews of their top songs. {tap} any song to
-          play it, or open it in Apple Music to add it to your playlists.
+          play it, or open it in Apple Music or YouTube to add it to your playlists.
         </>
       ),
     },
