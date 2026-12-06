@@ -151,9 +151,35 @@ test('a first visit shows the tutorial once', async ({ page }) => {
   await expect(dialog.locator('h2')).toHaveText('Search for your artist')
   await dialog.getByRole('button', { name: 'Back' }).click()
   await expect(dialog.locator('h2')).toHaveText('Every dot is an artist')
-  for (let step = 0; step < 5; step += 1) await dialog.getByRole('button', { name: 'Next' }).click()
+  // The arrows on the screenshot move like Back and Next.
+  await dialog.getByRole('button', { name: 'Next step' }).click()
+  await expect(dialog.locator('h2')).toHaveText('Search for your artist')
+  await dialog.getByRole('button', { name: 'Previous step' }).click()
+  await expect(dialog.locator('h2')).toHaveText('Every dot is an artist')
+  // At 1440×900 the whole card fits on screen, with nothing to scroll.
+  await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeInViewport({ ratio: 1 })
+  const body = dialog.locator('.tutorial-body')
+  expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
+  for (let step = 0; step < 5; step += 1) await dialog.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(dialog.locator('h2')).toHaveText('Hear what they play live')
   await dialog.getByRole('button', { name: 'Start exploring' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('Skip tutorial closes it for good', async ({ page }) => {
+  await stubServices(page, false)
+  await page.addInitScript(() => {
+    if (window.sessionStorage.getItem('tutorial-test')) return
+    window.sessionStorage.setItem('tutorial-test', '1')
+    window.localStorage.removeItem('mu-welcome-seen')
+  })
+  await page.goto('/?view=2d')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('h2')).toHaveText('Every dot is an artist')
+  await dialog.getByRole('button', { name: 'Skip tutorial' }).click()
   await expect(dialog).toHaveCount(0)
   await page.reload()
   await expect(page.locator('canvas').first()).toBeVisible()
