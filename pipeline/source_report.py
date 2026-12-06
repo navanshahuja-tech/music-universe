@@ -52,10 +52,7 @@ from build_musicbrainz_map import (
 logger = logging.getLogger("source_report")
 
 DUMP_BASE = "https://data.metabrainz.org/pub/musicbrainz/data/json-dumps"
-DISCOGS_BASES = (
-    "https://discogs-data-dumps.s3-us-west-2.amazonaws.com",
-    "https://data.discogs.com",
-)
+DISCOGS_DOWNLOAD = "https://data.discogs.com/?download=data%2F{year}%2Fdiscogs_{date}_masters.xml.gz"
 USER_AGENT = "MyMusicUniverse-sync/1.0 (+https://www.mymusicuniverse.com)"
 CHUNK = 8 * 1024 * 1024
 DISCOGS_ARTIST = re.compile(r"discogs\.com/(?:[a-z]{2}/)?artist/(\d+)")
@@ -86,14 +83,14 @@ def latest_discogs_masters(session: requests.Session) -> str:
     for back in range(4):
         month = (today.month - 1 - back) % 12 + 1
         year = today.year + (today.month - 1 - back) // 12
-        for base in DISCOGS_BASES:
-            url = f"{base}/data/{year}/discogs_{year}{month:02d}01_masters.xml.gz"
-            try:
-                found = session.head(url, timeout=60, allow_redirects=True).ok
-            except requests.RequestException:
-                found = False
-            if found:
-                return url
+        url = DISCOGS_DOWNLOAD.format(year=year, date=f"{year}{month:02d}01")
+        try:
+            with session.get(url, stream=True, timeout=60) as response:
+                found = response.ok and "html" not in response.headers.get("Content-Type", "")
+        except requests.RequestException:
+            found = False
+        if found:
+            return url
     raise SystemExit("No Discogs masters dump found for the last 4 months")
 
 
@@ -165,6 +162,9 @@ def main() -> None:
     if not (args.artist and args.release_group):
         dump = session.get(f"{DUMP_BASE}/LATEST", timeout=60).text.strip()
 
+    masters_url = None if args.discogs_masters else latest_discogs_masters(session)
+    if masters_url:
+        logger.info("Discogs masters: %s", masters_url)
     genres: set[str] = set()
 
     # 1. Artists: own tags, popularity, Discogs ids. Every artist that passes the
@@ -229,7 +229,7 @@ def main() -> None:
 
     # 3. Discogs masters: genres and styles count for linked MusicBrainz artists.
     masters_path = args.discogs_masters or download(
-        session, latest_discogs_masters(session), work / "masters.xml.gz"
+        session, masters_url, work / "masters.xml.gz"
     )
     discogs_styles: dict[str, set[str]] = {}
     discogs_vocabulary: set[str] = set()
