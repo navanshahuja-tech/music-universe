@@ -10,7 +10,7 @@ import { track } from './lib/track'
 import { cachedLiveTotal, useLiveData } from './lib/useLiveData'
 import { ArtistPanel, type BandMetadata, type PanelTab } from './ArtistPanel'
 import { TastePanel } from './TastePanel'
-import { decodeTaste, encodeTaste, MAX_TOP, type NearFilters } from './lib/taste'
+import { decodeTaste, encodeTaste, type NearFilters } from './lib/taste'
 import { useTaste } from './lib/useTaste'
 import {
   ArrowDownRight,
@@ -316,7 +316,7 @@ function urlArtistId(): string | null {
   return new URLSearchParams(window.location.search).get('artist')
 }
 
-/** A shared taste centre link (`?taste=<id>,<id>*,…`) is open. */
+/** A shared taste centre link (`?taste=<id>,<id>,…`) is open. */
 function urlHasTaste(): boolean {
   return new URLSearchParams(window.location.search).has('taste')
 }
@@ -399,7 +399,7 @@ function App() {
   const [tasteOpen, setTasteOpen] = useState(takeTasteReturn)
   const [nearFilters, setNearFilters] = useState<NearFilters>({ underground: false, active: false })
   /** A taste centre opened from a shared `?taste=` link (shown instead of the user's own). */
-  const [sharedTaste, setSharedTaste] = useState<{ ids: string[]; top: Set<string> } | null>(null)
+  const [sharedTaste, setSharedTaste] = useState<{ ids: string[] } | null>(null)
   /** Which centre's neighbours are listed, when the picks form separate groups. */
   const [tasteActive, setTasteActive] = useState(0)
   /** Fly the camera to all the picks or to one centre; a new nonce flies again. */
@@ -798,9 +798,8 @@ function App() {
   const favouriteRings = useMemo(
     () => ({
       bands: [...favourites.ids].flatMap((id) => bandsById.get(id) ?? []),
-      top: favourites.top,
     }),
-    [bandsById, favourites.ids, favourites.top],
+    [bandsById, favourites.ids],
   )
 
   const ownTasteIds = useMemo(() => [...favourites.ids], [favourites.ids])
@@ -808,7 +807,6 @@ function App() {
     bands,
     bandsById,
     ids: sharedTaste?.ids ?? ownTasteIds,
-    top: sharedTaste?.top ?? favourites.top,
     globePositions,
     filters: nearFilters,
     activeCentre: tasteActive,
@@ -1474,11 +1472,10 @@ function App() {
     }
     track('taste_centre_created', undefined, {
       picks: tastePicks.length,
-      top: tastePicks.filter((band) => favourites.top.has(band.id)).length,
       centres: tasteCentres.length,
       view: viewMode,
     })
-  }, [favourites.top, sharedTaste, tasteCentres, tastePicks, tasteShown, viewMode])
+  }, [sharedTaste, tasteCentres, tastePicks, tasteShown, viewMode])
 
   const globeLabels = useMemo(() => {
     if (viewMode !== '3d' || !globePositions || !globeViewState) return []
@@ -1776,7 +1773,7 @@ function App() {
   }
   /** T8: a link that shows this taste centre to anyone, signed in or not. */
   const shareTaste = async () => {
-    const value = encodeTaste(tastePicks.map((band) => ({ id: band.id, top: favourites.top.has(band.id) })))
+    const value = encodeTaste(tastePicks.map((band) => band.id))
     const url = `${window.location.origin}/?taste=${value}&ref=share`
     track('link_shared', undefined, { kind: 'taste', picks: tastePicks.length })
     if (isMobile && typeof navigator.share === 'function') {
@@ -1809,11 +1806,6 @@ function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  const toggleTop = (bandId: string) => {
-    const on = !favourites.top.has(bandId)
-    if (on && favourites.top.size >= MAX_TOP) return
-    favourites.setTop(bandId, on)
-  }
 
   // Deep links: `?artist=<MusicBrainz id>` (plus `&view=2d`) mirrors the selection, so
   // a link opens the same artist and the back button steps through artists.
@@ -1838,10 +1830,10 @@ function App() {
     // The globe is the default; only `view=2d` asks for the flat map.
     const view = params.get('view') === '2d' ? '2d' : '3d'
     if (view !== viewMode) switchView(view)
-    // A shared taste centre (`?taste=<id>,<id>*,…`) opens in the taste panel.
+    // A shared taste centre (`?taste=<id>,<id>,…`) opens in the taste panel.
     const tasteParam = params.get('taste')
     if (tasteParam !== null) {
-      const sharedPicks = decodeTaste(tasteParam)
+      const sharedPicks = { ids: decodeTaste(tasteParam) }
       setSharedTaste(sharedPicks)
       setTasteActive(0)
       setTasteOpen(true)
@@ -2663,8 +2655,6 @@ function App() {
             loaded={favourites.loaded}
             error={favourites.error}
             picks={tastePicks}
-            top={tasteView.top}
-            onToggleTop={toggleTop}
             centres={tasteCentres.map((centre) => ({ home: centre.home, count: centre.members.length }))}
             activeCentre={activeCentre}
             onChooseCentre={(index) => {

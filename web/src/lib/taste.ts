@@ -6,9 +6,6 @@ import { FAME_TIERS } from '../popularity'
 
 /** Fewest favourites that make a taste centre. */
 export const MIN_PICKS = 3
-/** Picks the user can mark as an all-time favourite; each counts twice. */
-export const MAX_TOP = 3
-export const TOP_WEIGHT = 2
 /** Artists listed under "Near your centre". */
 export const NEAR_COUNT = 10
 /** Artists around the centre that decide its home genre. */
@@ -286,26 +283,22 @@ export function stretchPicks<T extends { id: string; f: string; p: number }>(
 export const MAX_SHARED_PICKS = 60
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-/** `?taste=` value: pick ids separated by commas, all-time favourites ending in `*`. */
-export function encodeTaste(picks: ReadonlyArray<{ id: string; top: boolean }>): string {
-  return picks
-    .slice(0, MAX_SHARED_PICKS)
-    .map((pick) => `${pick.id}${pick.top ? '*' : ''}`)
-    .join(',')
+/** `?taste=` value: pick ids separated by commas. */
+export function encodeTaste(ids: readonly string[]): string {
+  return ids.slice(0, MAX_SHARED_PICKS).join(',')
 }
 
-/** Reads a `?taste=` value; ignores anything that isn't a MusicBrainz id. */
-export function decodeTaste(value: string): { ids: string[]; top: Set<string> } {
+/**
+ * Reads a `?taste=` value; ignores anything that isn't a MusicBrainz id. Older links
+ * marked all-time favourites with a trailing `*`, which is now ignored.
+ */
+export function decodeTaste(value: string): string[] {
   const ids: string[] = []
-  const top = new Set<string>()
   for (const part of value.split(',')) {
-    const raw = part.trim().toLowerCase()
-    const isTop = raw.endsWith('*')
-    const id = isTop ? raw.slice(0, -1) : raw
+    const id = part.trim().toLowerCase().replace(/\*$/, '')
     if (!MBID.test(id) || ids.includes(id)) continue
     if (ids.length >= MAX_SHARED_PICKS) break
     ids.push(id)
-    if (isTop && top.size < MAX_TOP) top.add(id)
   }
-  return { ids, top }
+  return ids
 }

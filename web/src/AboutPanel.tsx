@@ -7,7 +7,7 @@ type AboutPanelProps = {
   onShowGuide?: () => void
 }
 
-/** Plain-language explanation of how the map is built and how to read it. */
+/** What the map is for, how to use it and how to read it. */
 export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -32,7 +32,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
         <div className="about-header">
           <div>
             <span className="about-kicker">ABOUT THIS MAP</span>
-            <h2 id="about-title">How the universe is drawn</h2>
+            <h2 id="about-title">What you can do here</h2>
           </div>
           <button ref={closeRef} className="panel-close" aria-label="Close" onClick={onClose}>
             <X size={17} />
@@ -44,146 +44,113 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             <p className="about-guide">
               New here?{' '}
               <button className="welcome-link" onClick={onShowGuide}>
-                Show the quick guide
+                Show the tutorial
               </button>
             </p>
           )}
           <section>
-            <h3>Where an artist sits</h3>
-            <p>
-              Position comes from one thing only: <b>tags</b>, genres such as “thrash
-              metal”, “bhangra” or “shoegaze”. They come from what MusicBrainz listeners have
-              given each artist and their albums, and from the genres and styles Discogs files
-              their releases under. No audio, sales or streaming data is used.
-            </p>
-            <ol>
-              <li>
-                Each artist’s tags become a profile. The artist’s own tags count most, album
-                and Discogs tags fill the gaps. Curated genres count more, while
-                non-musical tags (“british”, “female vocalist”), spam and self-name tags
-                count less or are removed.
-              </li>
-              <li>
-                Rare tags carry more weight than common ones: sharing “shoegaze” says more
-                than sharing “rock”.
-              </li>
-              <li>Every artist is compared with every other, and its 15 closest matches are found.</li>
-              <li>
-                A layout algorithm (UMAP) pulls each artist towards those matches and pushes
-                unrelated ones apart, until similar scenes settle into clusters.
-              </li>
-            </ol>
-          </section>
-
-          <section>
-            <h3>How to read it</h3>
+            <h3>Why use it</h3>
             <ul>
               <li>
-                <b>Close together = similar sound tags.</b> This is the most reliable thing
-                the map shows.
+                <b>Explore the genres you love</b>, down to subgenres, and discover the artists
+                that sound like the ones you already know.
               </li>
               <li>
-                <b>Directions mean nothing.</b> Left, right, up or down are not genres or
-                moods, and distances between far-apart clusters are only rough.
+                <b>Mark your favourites</b> and find your <b>taste centre</b>: where your taste
+                sits on the map and who lives nearby.
               </li>
               <li>
-                <b>Colour</b> is the genre family (Metal, Rock, Hip Hop…). The legend can
-                isolate a family or one of its subgenres.
+                <b>Plan festivals</b>: see who is announced for the big 2027 festivals and
+                discover the acts you don’t know yet.
               </li>
               <li>
-                <b>Size</b> is how big the artist is within its own genre, from underground
-                (small) to legend (large). Popularity is a spam-filtered count of
-                MusicBrainz tag and rating votes, so “underground” means few listeners have
-                tagged the artist, not necessarily that it is new.
+                <b>See what artists play live</b>: upcoming shows, recent concerts with full
+                setlists and their most-played songs.
               </li>
               <li>
-                <b>Lines</b> from a selected artist go to its 5 most similar artists,
-                measured on the full tag profiles rather than on the map.
+                <b>Listen as you go</b>: 30-second previews of top songs and setlist songs,
+                and a link to Apple Music for each, to build your playlists.
               </li>
             </ul>
           </section>
 
           <section>
-            <h3>The 3D globe</h3>
-            <p>
-              The globe is the same map wrapped around a sphere: the centre of the flat map
-              faces you and its edges meet at the back, so neighbourhoods are identical in
-              both views. Each genre’s legends float above the globe and underground artists
-              stay on its surface.
-            </p>
-          </section>
-
-          <section>
-            <h3>Fame &amp; Era</h3>
-            <p>
-              <b>Fame</b> ranks each artist within its own genre by spam-filtered MusicBrainz
-              tag and rating votes: <b>Legend</b> (top 2%), <b>Established</b> (top 2–15%),{' '}
-              <b>Known</b> (15–40%), <b>Cult</b> (40–70%) and <b>Underground</b> (bottom 30%).
-              It measures how widely an artist is tagged, not sales or streams.
-            </p>
-            <p>
-              <b>Era</b> is when the act started: the formation year for bands, and for
-              solo artists an estimate of birth year + 20 (MusicBrainz stores birth years).
-              About a third of artists have no year and appear as <b>Unknown</b>. The two
-              filters combine with each other and with genres or festivals, so
-              “Underground + 2020s+” shows genuinely new acts.
-            </p>
-          </section>
-
-          <section>
-            <h3>Explore</h3>
-            <p>
-              The <b>Explore</b> panel filters by where artists are from (region, then
-              country), whether they are still <b>active</b> or have <b>ended</b> (a band that
-              split up, or an artist who has died), and the kind of act (bands, solo artists,
-              orchestras &amp; choirs, virtual acts and characters). Country and type come from
-              MusicBrainz; 13% of artists have no country.
-            </p>
-          </section>
-
-          <section>
-            <h3>Festivals</h3>
-            <p>
-              The <b>Festivals</b> list in the legend highlights the acts announced for the
-              2027 editions of six major European metal festivals. Lineups are collected
-              from each festival’s official line-up page (the card shows the date) and can
-              lag behind new announcements. Acts that aren’t among the map’s artists
-              are listed as “not on the map”.
-            </p>
-          </section>
-
-          <section>
-            <h3>Audio previews</h3>
-            <p>
-              Selecting an artist plays a 30-second preview of its top tracks, with album
-              artwork. Audio previews and artwork are courtesy of Apple (iTunes Search API);
-              each track links to Apple Music. Pausing turns auto-play off for the next
-              artists you select, and pressing Play turns it back on. When iTunes finds no
-              tracks under an artist's name, the songs they play most often live (from
-              setlist.fm) are tried instead. Some artists still have no previews.
-            </p>
-          </section>
-
-          <section>
-            <h3>Limits</h3>
+            <h3>Reading the map</h3>
             <ul>
               <li>
-                A flat map can’t keep every relationship. On average about 4 in 10 of an
-                artist’s closest matches are among its 15 nearest dots.
+                <b>Every dot is an artist.</b>
               </li>
               <li>
-                Artists spanning many styles get pulled several ways and can land between
-                scenes. Their lines show where their closest matches really are.
+                <b>Close together = similar sound.</b> Neighbourhoods are scenes: wander
+                around an artist you like to find more. Directions mean nothing: left,
+                right, up and down aren’t genres or moods.
               </li>
               <li>
-                Positions are only as good as the tags: artists with only a few tags, or
-                unusual ones, are placed less reliably.
+                <b>Colour</b> is the genre family (Metal, Rock, Hip Hop…).
               </li>
               <li>
-                Only artists with at least 3 genre tags are included, the 155,000 most popular
-                of them, so every dot has enough to be placed by. Test
-                entries, things that aren’t music (such as rain-sound channels, audiobooks
-                and politicians’ speeches) and white-power hate music are left out.
+                <b>Size</b> is how big the artist is within their own genre: <b>Legend</b>{' '}
+                (top 2%), <b>Established</b>, <b>Known</b>, <b>Cult</b> and{' '}
+                <b>Underground</b> (smallest dots).
+              </li>
+              <li>
+                <b>Lines</b> from a selected artist go to their 5 most similar artists.
+              </li>
+              <li>
+                <b>The 3D globe</b> is the same map wrapped around a sphere. Each genre’s
+                legends float above it, underground artists sit on its surface, and dots
+                fade toward the edge. Switch between 2D and 3D in the top bar.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h3>Finding artists</h3>
+            <ul>
+              <li>
+                <b>Search</b>: start typing a name and matches appear from the first letter.
+              </li>
+              <li>
+                <b>Genres</b>: click a genre in the legend to show only that genre, or open it
+                for its subgenres.
+              </li>
+              <li>
+                <b>Fame &amp; Era</b>: show only legends or underground acts, or artists from a
+                decade. Combine them: “Underground + 2020s+” finds genuinely new acts.
+              </li>
+              <li>
+                <b>Explore</b>: filter by region and country, by acts that are still active or
+                have ended, and by bands, solo artists, orchestras and more.
+              </li>
+              <li>
+                <b>Festivals 2027</b>: highlight a festival’s announced lineup on the map; acts
+                that aren’t on the map are listed below it.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h3>Favourites &amp; your taste centre</h3>
+            <p>
+              Sign in with Google and tap the <b>☆</b> next to an artist’s name to save them.
+              Favourites get a gold ring on the map. Star at least 3 and the{' '}
+              <b>Taste centre</b> shows where your taste sits, the artists closest to it,
+              stretch picks from other genres, and a link to share it with friends.
+            </p>
+          </section>
+
+          <section>
+            <h3>Listening &amp; live</h3>
+            <ul>
+              <li>
+                Opening an artist plays 30-second previews of their top songs; each one opens
+                in Apple Music, so you can add it to your playlists. If none are found, their
+                most-played live songs are used.
+              </li>
+              <li>
+                The <b>Live</b> tab lists upcoming shows and recent concerts, each opening its
+                full setlist, and the songs the artist plays most, each with a <b>▶</b> to hear
+                a preview.
               </li>
             </ul>
           </section>
@@ -193,17 +160,19 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
           </p>
 
           <p className="about-source">
-            Data from{' '}
+            Artist data from{' '}
             <a href="https://musicbrainz.org" target="_blank" rel="noreferrer">
               MusicBrainz
-            </a>
-            : core artist data CC0; tags and ratings CC BY-NC-SA 3.0. Release genres and
-            styles from{' '}
+            </a>{' '}
+            (CC0; tags and ratings CC BY-NC-SA 3.0) and{' '}
             <a href="https://data.discogs.com" target="_blank" rel="noreferrer">
               Discogs
             </a>{' '}
-            data dumps (CC0). Built with TF-IDF tag
-            profiles, exact cosine neighbours and UMAP.
+            (CC0). Concerts and setlists from{' '}
+            <a href="https://www.setlist.fm" target="_blank" rel="noreferrer">
+              setlist.fm
+            </a>
+            . Previews and artwork courtesy of Apple.
           </p>
 
           <p className="about-source">

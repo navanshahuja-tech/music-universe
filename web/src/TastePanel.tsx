@@ -1,8 +1,8 @@
-import { ArrowUpRight, Crosshair, Heart, Link as LinkIcon, Star, X } from 'lucide-react'
+import { ArrowUpRight, Crosshair, Link as LinkIcon, Star, X } from 'lucide-react'
 import { familyOf, rgb } from './genres'
 import type { MapPoint } from './mapLayers'
 import { popularityTier } from './popularity'
-import { MAX_TOP, MIN_PICKS, SPREAD_STEPS, type HomeGenre, type NearFilters } from './lib/taste'
+import { MIN_PICKS, SPREAD_STEPS, type HomeGenre, type NearFilters } from './lib/taste'
 
 type TastePanelProps = {
   isMobile: boolean
@@ -24,8 +24,6 @@ type TastePanelProps = {
   error: string
   /** Picks that are on the map, by name. */
   picks: MapPoint[]
-  top: ReadonlySet<string>
-  onToggleTop: (bandId: string) => void
   /** One per centre (T2); empty below MIN_PICKS. */
   centres: Array<{ home: HomeGenre | null; count: number }>
   activeCentre: number
@@ -114,8 +112,6 @@ export function TastePanel({
   loaded,
   error,
   picks,
-  top,
-  onToggleTop,
   centres,
   activeCentre,
   onChooseCentre,
@@ -132,7 +128,6 @@ export function TastePanel({
 }: TastePanelProps) {
   const own = mode === 'own'
   const hasCentre = centres.length > 0
-  const topFull = top.size >= MAX_TOP
   const active = centres[activeCentre]
   const nameOf = (id: string) => picks.find((band) => band.id === id)?.name ?? ''
 
@@ -283,51 +278,13 @@ export function TastePanel({
               {own ? 'YOUR' : 'THEIR'} PICKS · {picks.length}
             </span>
           </div>
-          {own && (
-            <p className="taste-hint">
-              <Heart size={10} fill="currentColor" /> marks an all-time favourite: it counts twice
-              (up to {MAX_TOP}).
-            </p>
-          )}
           <div className="taste-picks">
-            {picks.map((band) => {
-              const isTop = top.has(band.id)
-              return (
-                <span key={band.id} className={`taste-pick ${isTop ? 'is-top' : ''}`}>
-                  <button className="taste-pick-open" onClick={() => onOpenArtist(band)}>
-                    <span
-                      className="neighbor-signal"
-                      style={{ backgroundColor: rgb(familyOf(band.f).color) }}
-                    />
-                    <span className="taste-pick-name">{band.name}</span>
-                  </button>
-                  {own ? (
-                    <button
-                      className="taste-top"
-                      aria-pressed={isTop}
-                      disabled={!isTop && topFull}
-                      aria-label={`${isTop ? 'Unmark' : 'Mark'} ${band.name} as an all-time favourite`}
-                      title={
-                        isTop
-                          ? 'All-time favourite (counts twice)'
-                          : topFull
-                            ? `You already have ${MAX_TOP} all-time favourites`
-                            : 'Mark as an all-time favourite'
-                      }
-                      onClick={() => onToggleTop(band.id)}
-                    >
-                      <Heart size={12} fill={isTop ? 'currentColor' : 'none'} />
-                    </button>
-                  ) : (
-                    isTop && (
-                      <span className="taste-top" aria-label="All-time favourite" title="All-time favourite">
-                        <Heart size={12} fill="currentColor" />
-                      </span>
-                    )
-                  )}
-                </span>
-              )
-            })}
+            {picks.map((band) => (
+              <button key={band.id} className="taste-pick" onClick={() => onOpenArtist(band)}>
+                <span className="neighbor-signal" style={{ backgroundColor: rgb(familyOf(band.f).color) }} />
+                <span className="taste-pick-name">{band.name}</span>
+              </button>
+            ))}
           </div>
         </div>
 

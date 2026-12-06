@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { Globe, MousePointerClick, Move, Search, SlidersHorizontal, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Globe, Headphones, ListMusic, Search, Star, Ticket, X } from 'lucide-react'
 
 type WelcomePanelProps = {
   onClose: () => void
@@ -7,103 +7,162 @@ type WelcomePanelProps = {
   isMobile: boolean
 }
 
-type Step = { icon: ReactNode; title: string; text: string }
+type Step = { icon: ReactNode; title: string; text: ReactNode }
 
-/** Short first-visit intro: what the map is and how to use it. */
+/** First-visit tutorial: a short click-through of what you can do on the map. */
 export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelProps) {
-  const startRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    // preventScroll: on phones the button sits below the fold, and scrolling to it
-    // would hide the intro text at the top.
-    startRef.current?.focus({ preventScroll: true })
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const [index, setIndex] = useState(0)
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const tap = isMobile ? 'Tap' : 'Click'
 
   const steps: Step[] = [
     {
-      icon: <Search size={16} />,
-      title: 'Find an artist',
-      text: 'Type a name in the search box to fly straight to them.',
+      icon: <Globe size={30} />,
+      title: 'Every dot is an artist',
+      text: (
+        <>
+          Colour shows the genre, size shows how big they are in it, and neighbours sound
+          alike. {isMobile ? 'Drag and pinch' : 'Drag and scroll'} to explore, and switch
+          between the 3D globe and a flat 2D map in the top bar.
+        </>
+      ),
     },
     {
-      icon: <MousePointerClick size={16} />,
-      title: isMobile ? 'Tap a dot' : 'Click a dot',
-      text: 'See who the artist is, hear a 30-second preview and follow lines to their 5 most similar artists.',
+      icon: <Search size={30} />,
+      title: 'Search for your artist',
+      text: (
+        <>
+          Start typing a name in the search box: matches appear from the first letter. Pick
+          one to fly straight to them and see their 5 most similar artists.
+        </>
+      ),
     },
     {
-      icon: <Move size={16} />,
-      title: isMobile ? 'Drag and pinch' : 'Drag and scroll',
-      text: isMobile
-        ? 'Drag to move around and pinch to zoom in on a scene.'
-        : 'Drag to move around and scroll to zoom in on a scene.',
+      icon: <Star size={30} />,
+      title: 'Mark your favourites',
+      text: (
+        <>
+          {tap} the <b>☆</b> next to an artist’s name to save them (sign in with Google).
+          Favourites get a gold ring on the map and build your <b>taste centre</b>.
+        </>
+      ),
     },
     {
-      icon: <SlidersHorizontal size={16} />,
-      title: 'Filter',
-      text: isMobile
-        ? 'Use the Filters button to show only a genre, fame level, era, country or festival lineup for 2027.'
-        : 'Use the legend and Explore panels to show only a genre, fame level, era, country or festival lineup for 2027.',
+      icon: <Headphones size={30} />,
+      title: 'Listen to their top songs',
+      text: (
+        <>
+          Opening an artist plays 30-second previews of their top songs. {tap} any song to
+          play it, or open it in Apple Music to add it to your playlists.
+        </>
+      ),
     },
     {
-      icon: <Globe size={16} />,
-      title: 'Switch 2D / 3D',
-      text: 'Use the toggle in the top bar to switch between the globe and a flat map.',
+      icon: <Ticket size={30} />,
+      title: 'Check concerts and setlists',
+      text: (
+        <>
+          The <b>Live</b> tab shows upcoming shows and recent concerts with their full
+          setlists. Use <b>Festivals 2027</b> to see who’s playing and plan your summer.
+        </>
+      ),
+    },
+    {
+      icon: <ListMusic size={30} />,
+      title: 'Hear what they play live',
+      text: (
+        <>
+          In the Live tab, the songs an artist plays most each have a <b>▶</b>: {tap.toLowerCase()} it
+          to hear a preview of the setlist.
+        </>
+      ),
     },
   ]
+
+  const last = steps.length - 1
+  const step = steps[index]
+  const go = useCallback((to: number) => setIndex(Math.max(0, Math.min(last, to))), [last])
+
+  useEffect(() => {
+    // preventScroll: on phones scrolling to the button would hide the step's text.
+    nextRef.current?.focus({ preventScroll: true })
+  }, [index])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+      else if (event.key === 'ArrowRight') setIndex((current) => Math.min(last, current + 1))
+      else if (event.key === 'ArrowLeft') setIndex((current) => Math.max(0, current - 1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [last, onClose])
 
   return (
     <div className="about-backdrop" onMouseDown={onClose}>
       <div
-        className="about-panel welcome-panel"
+        className="about-panel welcome-panel tutorial-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="welcome-title"
-        aria-describedby="welcome-pitch"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="about-header">
           <div>
-            <span className="about-kicker">WELCOME</span>
-            <h2 id="welcome-title">My Music Universe</h2>
+            <span className="about-kicker">WELCOME TO MY MUSIC UNIVERSE</span>
+            <span className="tutorial-count" aria-live="polite">
+              Step {index + 1} of {steps.length}
+            </span>
           </div>
-          <button className="panel-close" aria-label="Close" onClick={onClose}>
-            <X size={17} />
-          </button>
+          <div className="tutorial-header-actions">
+            {index < last && (
+              <button className="welcome-link tutorial-skip" onClick={onClose}>
+                Skip
+              </button>
+            )}
+            <button className="panel-close" aria-label="Close" onClick={onClose}>
+              <X size={17} />
+            </button>
+          </div>
         </div>
 
-        <div className="about-body">
-          <p id="welcome-pitch" className="welcome-pitch">
-            Every dot is an artist. Artists with similar sound sit close together. Explore
-            and discover new music from neighborhood genres and scenes.
-          </p>
+        <div className="about-body tutorial-body">
+          <div className="tutorial-step" key={index}>
+            <span className={`tutorial-art tutorial-art-${index + 1}`} aria-hidden="true">
+              {step.icon}
+            </span>
+            <h2 id="welcome-title">{step.title}</h2>
+            <p>{step.text}</p>
+          </div>
 
-          <section>
-            <h3>How to use it</h3>
-            <ol className="welcome-steps">
-              {steps.map((step) => (
-                <li key={step.title}>
-                  <span className="welcome-step-icon" aria-hidden="true">
-                    {step.icon}
-                  </span>
-                  <span>
-                    <b>{step.title}.</b> {step.text}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
+          <div className="tutorial-dots" role="group" aria-label="Tutorial steps">
+            {steps.map((item, dot) => (
+              <button
+                key={item.title}
+                className={dot === index ? 'active' : ''}
+                aria-label={`Step ${dot + 1}: ${item.title}`}
+                aria-current={dot === index ? 'step' : undefined}
+                onClick={() => go(dot)}
+              />
+            ))}
+          </div>
 
-          <div className="welcome-actions">
-            <button ref={startRef} className="welcome-cta" onClick={onClose}>
-              Start exploring
-            </button>
-            <button className="welcome-link" onClick={onOpenAbout}>
-              How the map is built →
+          <div className="tutorial-nav">
+            {index > 0 ? (
+              <button className="tutorial-back" onClick={() => go(index - 1)}>
+                Back
+              </button>
+            ) : (
+              <button className="welcome-link" onClick={onOpenAbout}>
+                More about this map →
+              </button>
+            )}
+            <button
+              ref={nextRef}
+              className="welcome-cta"
+              onClick={() => (index === last ? onClose() : go(index + 1))}
+            >
+              {index === last ? 'Start exploring' : 'Next'}
             </button>
           </div>
         </div>
