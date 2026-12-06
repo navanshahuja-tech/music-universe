@@ -1370,12 +1370,21 @@ function App() {
     (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
     [fameScale],
   )
+  // Lifted positions for the few labels, rings and arcs; the artist dots use the
+  // surface position and are lifted on the GPU (lib/artistPointsLayer).
   const globePosition = useCallback(
     (band: MapPoint): [number, number, number] => {
       const position = globePositions?.get(band.id)
       return position ? [position[0], position[1], globeLift + liftOf(band)] : [0, 0, -1e7]
     },
     [globeLift, globePositions, liftOf],
+  )
+  const globeSurface = useCallback(
+    (band: MapPoint): [number, number, number] => {
+      const position = globePositions?.get(band.id)
+      return position ? [position[0], position[1], 0] : [0, 0, -1e7]
+    },
+    [globePositions],
   )
 
   const tasteLayer2d = useMemo(
@@ -1657,7 +1666,15 @@ function App() {
             zoom: globeSizeZoom,
             labelCharacters,
             starThreshold,
-            globe: { position: globePosition, positionKey: `${globeLift}|${fameScale}` },
+            globe: {
+              position: globePosition,
+              positionKey: `${globeLift}|${fameScale}`,
+              surface: globeSurface,
+              surfaceKey: globePositions,
+              fameLift: (band: MapPoint) => fameLiftMeters(band.s),
+              baseLift: globeLift,
+              fameScale,
+            },
             taste: tasteLayerGlobe,
           })
         : [],
@@ -1670,6 +1687,7 @@ function App() {
       globeLabels,
       globeLift,
       globePosition,
+      globeSurface,
       labelCharacters,
       globePositions,
       globeSizeZoom,

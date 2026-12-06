@@ -160,12 +160,12 @@ const LIFT_PIXELS = 8
  * globe surface. It is a fixed number of screen pixels, not meters: a fixed 150 km
  * lift was right for the whole-globe view, but at deep zoom the camera is only
  * ~200 km above the surface, so the artists were magnified ~4× by perspective.
- * Quantised to half zoom levels to limit position updates. All artists share it,
- * so it acts like a slightly larger sphere (no relative distortion).
+ * It follows the zoom continuously (the artist dots apply it on the GPU, see
+ * lib/artistPointsLayer). All artists share it, so it acts like a slightly larger
+ * sphere (no relative distortion).
  */
 export function globeAltitude(zoom: number): number {
-  const step = Math.round(zoom * 2) / 2
-  return (LIFT_PIXELS * EARTH_RADIUS_METERS) / pixelsPerRadian(step)
+  return (LIFT_PIXELS * EARTH_RADIUS_METERS) / pixelsPerRadian(zoom)
 }
 
 /**
@@ -195,8 +195,7 @@ const FAME_FADE_START = 0.75 // zoom levels above the whole-globe view
 const FAME_FADE_LEVELS = 3
 
 export function fameLiftScale(zoom: number, wholeGlobeZoom: number): number {
-  const step = Math.round(zoom * 2) / 2
-  const progress = (step - wholeGlobeZoom - FAME_FADE_START) / FAME_FADE_LEVELS
+  const progress = (zoom - wholeGlobeZoom - FAME_FADE_START) / FAME_FADE_LEVELS
   const clamped = Math.min(1, Math.max(0, progress))
   // Smoothstep, so the flattening starts and ends gently.
   return 1 - clamped * clamped * (3 - 2 * clamped)
