@@ -39,6 +39,8 @@ export type MapPoint = {
 type MapLayerOptions = {
   bands: MapPoint[]
   visibleLabels: MapPoint[]
+  /** Labels drawn left of their dot (the right side was taken). */
+  leftLabelIds?: ReadonlySet<string>
   /** Active filters (genre/festival, fame, era) as one predicate; null = no filter. */
   matches: ((band: MapPoint) => boolean) | null
   /** Changes whenever `matches` changes meaning (for deck.gl update triggers). */
@@ -128,6 +130,8 @@ const SURFACE_SHADING = [new GlobeShading({ mode: 'surface' })]
 const ATMOSPHERE_SHADING = [new GlobeShading({ mode: 'atmosphere' })]
 const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDepthFade()]
 
+const NO_IDS: ReadonlySet<string> = new Set()
+
 const RADIUS_MIN_PIXELS = 0.7
 const DUST_RADIUS_FACTOR = 0.5
 const DUST_ALPHA = 70
@@ -147,12 +151,19 @@ function getRadius(band: MapPoint): number {
   return MIN_BASE_RADIUS + LEGEND_EXTRA_RADIUS * band.s ** SIZE_CURVE
 }
 
+/** Zoom (2D, or the globe's equivalent) past which dots grow again, to DEEP_SCALE. */
+const DEEP_ZOOM = 6
+const DEEP_SCALE = 2.2
+
 /**
  * Dots shrink when zoomed out (so the universe reads as scattered stars) and grow
- * much slower than the map when zoomed in (capped at 1.5×), so neighbours visibly separate.
+ * much slower than the map when zoomed in (held at 1.5×), so neighbours visibly
+ * separate. Zoomed right in, where neighbours are already far apart, they grow a
+ * little more (up to 2.2×) so the smallest dots are big enough to see and tap.
  */
 export function zoomScale(zoom: number): number {
-  return Math.min(1.5, Math.max(0.42, 2 ** (zoom * 0.35)))
+  const base = Math.min(1.5, Math.max(0.42, 2 ** (zoom * 0.35)))
+  return zoom > DEEP_ZOOM ? Math.min(DEEP_SCALE, base * 2 ** ((zoom - DEEP_ZOOM) * 0.18)) : base
 }
 
 /** On-screen dot radius, clamped exactly as the scatterplot layer clamps it. */
@@ -178,6 +189,7 @@ export function dotRadiusAt(zoom: number): (base: number) => number {
 export function createMapLayers({
   bands,
   visibleLabels,
+  leftLabelIds = NO_IDS,
   matches,
   matchKey,
   selectedBandId,
@@ -468,10 +480,14 @@ export function createMapLayers({
       sizeUnits: 'pixels',
       sizeMinPixels: 9,
       sizeMaxPixels: 15,
-      // Start the label just right of its dot so the name never covers the point.
-      // Favourites leave room for their gold ring.
-      getPixelOffset: (band) => [dotRadiusPixels(band, zoom) + (favouriteIds.has(band.id) ? 6 : 4), 0],
-      getTextAnchor: 'start',
+      // Start the label just beside its dot (right, or left when the placement chose
+      // that side) so the name never covers the point. Favourites leave room for
+      // their gold ring.
+      getPixelOffset: (band) => {
+        const gap = dotRadiusPixels(band, zoom) + (favouriteIds.has(band.id) ? 6 : 4)
+        return [leftLabelIds.has(band.id) ? -gap : gap, 0]
+      },
+      getTextAnchor: (band) => (leftLabelIds.has(band.id) ? 'end' : 'start'),
       getAlignmentBaseline: 'center',
       fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
       // 32 px SDF glyphs (labels draw at ≤15 px): the full atlas is ~1024×4096 instead
@@ -485,7 +501,8 @@ export function createMapLayers({
         // deck.gl only re-reads characterSet when the text is updated.
         getText: [labelCharacters],
         getColor: [activeFilter],
-        getPixelOffset: [zoom, favouriteKey],
+        getPixelOffset: [zoom, favouriteKey, leftLabelIds],
+        getTextAnchor: [leftLabelIds],
       },
     }),
   ]

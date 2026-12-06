@@ -37,7 +37,7 @@ import { dataSize, dataUrl } from './dataUrl'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
-import { LabelGrid } from './lib/labelGrid'
+import { besideBox, LabelGrid, type PlacedLabels } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { baseDotRadius, createMapLayers, dotRadiusAt, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
@@ -128,6 +128,7 @@ const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
+const NO_LABELS: PlacedLabels<MapPoint> = { labels: [], left: new Set() }
 /** How often globe labels are re-placed while the camera moves. */
 const LABEL_HOLD_MS = 150
 /** Bright "stars" on screen at the initial zoom; ×4 per zoom level (constant density). */
@@ -602,7 +603,7 @@ function App() {
     target: [0, 0, 0],
     zoom: INITIAL_ZOOM,
     minZoom: -2.5,
-    maxZoom: 9,
+    maxZoom: 11,
   })
 
   useEffect(() => {
@@ -963,8 +964,8 @@ function App() {
   // while the user keeps typing it only re-checks the previous letter's matches.
   const searchArtists = useMemo(() => createSearcher(buildSearchIndex(bandsByPopularity)), [bandsByPopularity])
 
-  const visibleLabels = useMemo(() => {
-    if (!stageSize.width || !stageSize.height) return []
+  const visibleLabels = useMemo((): PlacedLabels<MapPoint> => {
+    if (!stageSize.width || !stageSize.height) return NO_LABELS
     const targetX = viewState.target?.[0] ?? 0
     const targetY = viewState.target?.[1] ?? 0
     const zoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
@@ -982,6 +983,7 @@ function App() {
       }
     }
     const labels: MapPoint[] = []
+    const left = new Set<string>()
 
     // The selection and its connected similar artists are placed first so they are
     // always labelled; then everything else by popularity.
@@ -1000,13 +1002,13 @@ function App() {
       const y = stageSize.height / 2 - (band.y - targetY) * scale
       if (x < 0 || y < 9 || x > stageSize.width || y > stageSize.height - 9) continue
       const width = Math.max(26, estimateLabelWidth(band.name))
-      const left = x + dotRadiusPixels(band, zoom) + 4
-      const box = { left, top: y - 9, right: left + width, bottom: y + 9 }
-      if (box.right > stageSize.width || grid.collides(box)) continue
-      grid.add(box)
+      const slot = besideBox(grid, x, y, dotRadiusPixels(band, zoom) + 4, width, stageSize.width)
+      if (!slot) continue
+      grid.add(slot.box)
       labels.push(band)
+      if (slot.onLeft) left.add(band.id)
     }
-    return labels
+    return { labels, left }
   }, [
     bandsByPopularity,
     matchesAll,
@@ -1504,8 +1506,8 @@ function App() {
   // instead of on every frame (see useHeldWhileMoving).
   const labelView = useHeldWhileMoving(globeViewState, cameraMoving, LABEL_HOLD_MS)
   const globeLabels = useMemo(() => {
-    if (viewMode !== '3d' || !globePositions || !labelView) return []
-    if (!stageSize.width || !stageSize.height) return []
+    if (viewMode !== '3d' || !globePositions || !labelView) return NO_LABELS
+    if (!stageSize.width || !stageSize.height) return NO_LABELS
     const project = makeGlobeProjector(labelView, stageSize.width, stageSize.height)
     // Sizes and fame lift from the held view too: they drift with latitude while the
     // globe turns, and following them live would re-place labels every frame.
@@ -1640,7 +1642,7 @@ function App() {
     },
   })
 
-  const shownLabels = viewMode === '3d' ? globeLabels : visibleLabels
+  const shownLabels = (viewMode === '3d' ? globeLabels : visibleLabels).labels
   const labelCharacters = useLabelCharacters(bands, shownLabels, cameraMoving)
 
   // A recovery rebuild (deckEpoch) mounts a new DeckGL, so the layers must be new too.
@@ -1650,7 +1652,8 @@ function App() {
       deckEpoch >= 0 && viewMode === '3d' && globePositions
         ? createMapLayers({
             bands: bandsDrawOrder,
-            visibleLabels: globeLabels,
+            visibleLabels: globeLabels.labels,
+            leftLabelIds: globeLabels.left,
             matches: anyFilterActive ? matchesAll : null,
             matchKey,
             selectedBandId,
@@ -1711,7 +1714,8 @@ function App() {
         ? []
         : createMapLayers({
         bands: bandsDrawOrder,
-        visibleLabels,
+        visibleLabels: visibleLabels.labels,
+        leftLabelIds: visibleLabels.left,
         matches: anyFilterActive ? matchesAll : null,
         matchKey,
         selectedBandId,
@@ -2452,6 +2456,9 @@ function App() {
             views={viewMode === '3d' ? GLOBE_VIEW : MAP_VIEW}
             layers={viewMode === '3d' ? globeLayers : layers}
             viewState={viewMode === '3d' && globeViewState ? globeViewState : viewState}
+            // A fingertip covers far more than a small dot: on touch screens a tap
+            // selects the nearest artist within this many pixels.
+            pickingRadius={isMobile ? 16 : 3}
             onHover={(info) => {
               // No new hover while the globe or map is moving: each one re-renders the
               // map, which made fast drags stutter. The card returns on the next pointer
