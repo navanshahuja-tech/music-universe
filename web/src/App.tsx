@@ -2712,7 +2712,7 @@ function App() {
         <div className="arrival-note" role="status">
           <span>
             {arrivalNote === 'welcome'
-              ? 'My Music Universe maps about 150,000 artists by how they sound: similar artists sit close together.'
+              ? 'My Music Universe maps about 155,000 artists by how they sound: similar artists sit close together.'
               : 'That artist link isn’t on the map. Try searching for the name instead.'}
           </span>
           {arrivalNote === 'welcome' && (

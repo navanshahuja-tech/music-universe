@@ -1,6 +1,6 @@
 # Music Universe
 
-A 2D similarity map of the roughly 150,000 best-tagged artists in MusicBrainz.
+A 2D similarity map of the roughly 155,000 best-tagged artists in MusicBrainz.
 
 ```
 data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_points.json   ──► web/public/ (static map data)
@@ -208,7 +208,7 @@ reaches the browser.
 
 ### Monthly artist sync
 
-`pipeline/sync_artists.py` rebuilds the map from the **latest** dumps. The map holds the top artists (`--map-size`, default 150,000), most popular first, that have **at least 3 music tags**. Artists below that bar aren't on the map or in the database, so every dot has enough data to sit near similar artists.
+`pipeline/sync_artists.py` rebuilds the map from the **latest** dumps. The map holds the top artists (`--map-size`, default 155,000), most popular first, that have **at least 3 music tags**. Artists below that bar aren't on the map or in the database, so every dot has enough data to sit near similar artists.
 
 Tags come from three free sources (`pipeline/tag_sources.py`):
 - the artist's own MusicBrainz tags and genres (`artist.tar.xz`);
@@ -231,7 +231,7 @@ python pipeline/sync_artists.py --input data/artist.tar.xz --no-extra-tags --lim
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--map-size` | 150000 | Most artists on the map (the map file must stay under Cloudflare's 25 MiB) |
+| `--map-size` | 155000 | Most artists on the map (the map file must stay under Cloudflare's 25 MiB) |
 | `--min-music-tags` | 3 | Fewest music tags an artist needs |
 | `--limit` | none | Stop after N artists |
 | `--input` | download | Local `artist.tar.xz` (otherwise the latest dump is downloaded) |

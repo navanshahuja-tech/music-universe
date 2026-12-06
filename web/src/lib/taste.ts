@@ -36,7 +36,7 @@ export function weightedCentre(picks: ReadonlyArray<Placed & { weight: number }>
 
 /**
  * The `count` items nearest to `centre` that pass `keep`, nearest first. A single pass
- * with a small sorted buffer: fast enough over all 75k artists on every pick.
+ * with a small sorted buffer: fast enough over all 155k artists on every pick.
  */
 export function nearestTo<T extends Placed>(
   items: readonly T[],

@@ -300,7 +300,7 @@ export function createMapLayers({
     new ScatterplotLayer<MapPoint>({
       id: `selected-ring${suffix}`,
       ...overlay,
-      // The few highlighted artists, looked up directly instead of scanning all 75k
+      // The few highlighted artists, looked up directly instead of scanning all 155k
       // every frame; sorted into the same order as the draw order (`bands`).
       data: emphasizedBands,
       pickable: false,

@@ -1,6 +1,6 @@
 """Monthly artist sync from the latest MusicBrainz JSON dump.
 
-The map is the top ``--map-size`` artists (default 150,000) that have at least
+The map is the top ``--map-size`` artists (default 155,000) that have at least
 ``--min-music-tags`` music tags (default 3), most popular first. Tags come from:
 
 * the artist's own MusicBrainz tags and genres;
@@ -597,7 +597,7 @@ def upload(csv_path: Path, database_url: str, force: bool) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--map-size", type=int, default=150_000, help="Most artists on the map.")
+    parser.add_argument("--map-size", type=int, default=155_000, help="Most artists on the map.")
     parser.add_argument(
         "--min-music-tags", type=int, default=3, help="Fewest music tags an artist needs."
     )
