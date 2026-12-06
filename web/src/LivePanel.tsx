@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Pause, Play, RotateCw } from 'lucide-react'
+import { AppleMusicIcon } from './AppleMusicIcon'
 import { YouTubeIcon } from './YouTubeIcon'
 import { youTubeSearchUrl } from './lib/youtube'
 import { countryFlag } from './places'
@@ -141,16 +142,28 @@ function SongRow({
       <span className="live-song-count">
         {song.count} of {sampleSize} <i>({share}%)</i>
       </span>
-      <a
-        className="live-song-yt"
-        href={youTubeSearchUrl(bandName, song.name)}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`Search YouTube for ${song.name}`}
-        title={`Search YouTube for ${song.name}`}
-      >
-        <YouTubeIcon size={14} />
-      </a>
+      <span className="live-song-links">
+        <a
+          className="live-song-link-icon live-song-am"
+          href={appleMusicUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${song.name} in Apple Music`}
+          title={`Open ${song.name} in Apple Music`}
+        >
+          <AppleMusicIcon size={14} />
+        </a>
+        <a
+          className="live-song-link-icon live-song-yt"
+          href={youTubeSearchUrl(bandName, song.name)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Search YouTube for ${song.name}`}
+          title={`Search YouTube for ${song.name}`}
+        >
+          <YouTubeIcon size={14} />
+        </a>
+      </span>
     </div>
   )
 }

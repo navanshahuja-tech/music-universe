@@ -93,7 +93,24 @@ async function stubServices(page: Page, signedIn: boolean) {
       : []
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ results }) })
   })
-  await page.route(/wikipedia\.org|audio-ssl\.itunes|\/api\/live\//, (route) => route.abort())
+  await page.route(/\/api\/live\//, (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        status: 'ok',
+        total: 1,
+        sampleSize: 1,
+        from: '2026-01-01',
+        to: '2026-01-01',
+        upcoming: [],
+        recent: [],
+        topSongs: [{ name: 'Idioteque', count: 1, cover: false, coverOf: null }],
+        artistUrl: 'https://www.setlist.fm/',
+        statsUrl: 'https://www.setlist.fm/',
+      }),
+    }),
+  )
+  await page.route(/wikipedia\.org|audio-ssl\.itunes/, (route) => route.abort())
   await page.addInitScript(
     ([session, signedIn]) => {
       window.localStorage.setItem('mu-welcome-seen', '1')
@@ -124,6 +141,21 @@ test('the map loads and search opens an artist', async ({ page }) => {
   await expect(row.getByRole('link', { name: /YouTube/ })).toHaveAttribute(
     'href',
     'https://www.youtube.com/results?search_query=Radiohead%20Paranoid%20Android',
+  )
+
+  // Each most-played live song shows an Apple Music icon, then a YouTube icon.
+  await page.getByRole('tab', { name: /Live/ }).click()
+  const icons = page.locator('.live-song', { hasText: 'Idioteque' }).locator('.live-song-links a')
+  await expect(icons).toHaveCount(2)
+  await expect(icons.nth(0)).toHaveAccessibleName('Open Idioteque in Apple Music')
+  await expect(icons.nth(0)).toHaveAttribute(
+    'href',
+    'https://music.apple.com/search?term=Radiohead%20Idioteque',
+  )
+  await expect(icons.nth(1)).toHaveAccessibleName('Search YouTube for Idioteque')
+  await expect(icons.nth(1)).toHaveAttribute(
+    'href',
+    'https://www.youtube.com/results?search_query=Radiohead%20Idioteque',
   )
   expect(errors).toEqual([])
 })
