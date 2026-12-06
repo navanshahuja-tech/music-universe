@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 /** Movement before a press on the sheet counts as a drag (so taps stay taps). */
 const DRAG_START_PX = 6
@@ -23,6 +23,10 @@ type Drag = {
 }
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3
+
+let sheetMoving = false
+/** True while a sheet is dragged or settling: background work should wait. */
+export const isSheetMoving = () => sheetMoving
 
 /**
  * Phone bottom sheet that follows the finger: dragging changes its height between the
@@ -51,6 +55,9 @@ export function useSheetDrag({
   const dragRef = useRef<Drag | null>(null)
   const frameRef = useRef<number | null>(null)
   const suppressClickRef = useRef(false)
+  /** Inline styles to clear once the new expanded state has been committed. */
+  const clearOnCommitRef = useRef(false)
+  const expandedRef = useRef(expanded)
 
   const stopAnimation = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
@@ -58,11 +65,21 @@ export function useSheetDrag({
   }, [])
 
   const clearInline = useCallback((panel: HTMLElement) => {
+    sheetMoving = false
     panel.classList.remove('is-moving')
     for (const property of ['height', 'max-height', 'transform', 'transition', '--sheet-progress']) {
       panel.style.removeProperty(property)
     }
   }, [])
+
+  // The state flips only once the sheet has settled (see settle); hand back to the CSS
+  // states in the same commit, before paint, so the switch is invisible.
+  useLayoutEffect(() => {
+    expandedRef.current = expanded
+    if (!clearOnCommitRef.current) return
+    clearOnCommitRef.current = false
+    if (panelRef.current && frameRef.current === null && !dragRef.current) clearInline(panelRef.current)
+  }, [clearInline, expanded, panelRef])
 
   useEffect(() => stopAnimation, [stopAnimation])
   // Closing or leaving the phone layout mid-animation: hand back to the CSS states.
@@ -77,6 +94,7 @@ export function useSheetDrag({
   const measure = useCallback((panel: HTMLElement) => {
     const current = panel.getBoundingClientRect().height
     const peek = Number.parseFloat(getComputedStyle(panel).getPropertyValue('--peek-height')) || 240
+    sheetMoving = true
     panel.classList.add('is-moving')
     panel.style.setProperty('--sheet-progress', '1')
     panel.style.maxHeight = 'none'
@@ -99,16 +117,22 @@ export function useSheetDrag({
     [],
   )
 
-  /** Animate from where the sheet is to a resting state, then hand back to CSS. */
+  /**
+   * Animate from where the sheet is to a resting state, then hand back to CSS.
+   *
+   * The expanded state changes only at the end: flipping it re-renders the whole app
+   * (panel measurements, map labels), and doing that as the animation started blocked
+   * its first frames on phones, so the sheet seemed to jump into place. The clock also
+   * starts at the first drawn frame, so a late frame never skips the motion.
+   */
   const settle = useCallback(
     (panel: HTMLElement, from: { height: number; below: number }, to: number, peek: number, expandedHeight: number) => {
       stopAnimation()
       const toExpanded = to > peek
-      // Switch the state now: the inline height keeps the motion smooth meanwhile.
-      setExpanded(toExpanded)
       const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      const start = performance.now()
+      let start: number | null = null
       const step = (now: number) => {
+        start ??= now
         const t = reduce ? 1 : Math.min(1, (now - start) / SETTLE_MS)
         const k = easeOut(t)
         apply(
@@ -120,9 +144,14 @@ export function useSheetDrag({
         )
         if (t < 1) {
           frameRef.current = requestAnimationFrame(step)
-        } else {
-          frameRef.current = null
+          return
+        }
+        frameRef.current = null
+        if (toExpanded === expandedRef.current) {
           clearInline(panel)
+        } else {
+          clearOnCommitRef.current = true
+          setExpanded(toExpanded)
         }
       }
       frameRef.current = requestAnimationFrame(step)
