@@ -1394,13 +1394,18 @@ function App() {
         ? { ...tasteView.overall, members: tastePicks }
         : tasteCentres[tasteFocus.target]
     const wide = stageSize.width >= 900
-    // The visible map: left of the taste panel on desktop, above the taste sheet on phones.
+    // On desktop the centre ("You are here") goes in the middle of the screen, which is
+    // also the middle of the globe; the framing stays clear of the taste panel on the
+    // right. On phones it goes in the middle of the map above the taste sheet.
     const visible = isMobile
       ? { width: stageSize.width - 32, height: stageSize.height * 0.5 - mobilePad().top - 48 }
-      : { width: stageSize.width - (wide ? 400 : 0), height: stageSize.height - 140 }
+      : {
+          width: wide ? Math.max(0, stageSize.width - 2 * 400) : stageSize.width,
+          height: stageSize.height - 140,
+        }
     const [dx, dy] = isMobile
       ? [0, (mobilePad().top + stageSize.height * 0.5 - 24) / 2 - stageSize.height / 2]
-      : [(stageSize.width - (wide ? 400 : 0)) / 2 - stageSize.width / 2, 0]
+      : [0, 0]
     const box = Math.max(160, Math.min(visible.width, visible.height)) * 0.8
     // Most of the picks; all of them when framing several centres, so each is in view.
     const spreadOf = (distances: number[]) => {
