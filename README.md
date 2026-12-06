@@ -215,7 +215,7 @@ It reuses `build_musicbrainz_map.py`, so the ranking, the filters, the genre fam
 
 How it lays the artists out:
 - **Tier 1** gets the usual exact-neighbour UMAP.
-- **Tier 2** is placed with `umap_model.transform()` in batches of 25,000. It uses Tier 1's tag vocabulary and IDF, plus an exact cosine neighbour search, and the same ±1000 frame. Tier 2 artists that share no tag with Tier 1 go near their genre family's centre. Afterwards, Tier 2 artists closer than 0.2 units are pushed apart, from each other and from Tier 1 dots (Tier 1 doesn't move).
+- **Tier 2** is placed with `umap_model.transform()` in batches of 25,000. It uses Tier 1's tag vocabulary and IDF, plus an exact cosine neighbour search, and the same ±1000 frame. Tier 2 artists that share no tag with Tier 1 go near their genre family's centre. Afterwards, Tier 2 artists closer than 0.2 units are pushed apart, from each other and from Tier 1 dots (Tier 1 doesn’t move). Artists stacked on the same spot (identical tags, up to ~12,000 at once) are first scattered into a soft random cloud around the stack’s most popular artist.
 - **Similar artists** (`similar_ids`) are chosen from Tier 1 only, for both tiers, because those are the artists the app can show.
 
 ```bash
@@ -254,7 +254,7 @@ One-time setup:
 
 **On the 2D map** (`web/src/tier2.ts`, `web/src/lib/useTier2.ts`):
 - Tier 2 is drawn as faint dust from `tier2_dust.bin`, loaded after the map. Phones take the more popular half.
-- From zoom 3, the visible area is fetched in tiles with `get_tier2_in_box`: up to 1,000 artists per tile, most popular first, at most 4 requests at a time, 240 tiles cached. The tiles become clickable dots, and the dust fades out by zoom 6.
+- From zoom 3, the visible area is fetched in tiles of 256–512 px on screen with `get_tier2_in_box`: up to 1,000 artists per tile, most popular first, at most 6 requests at a time, 400 tiles cached. The tiles become clickable dots, and the dust fades out between zoom 5 and 7.5, once the small tiles cover what it showed.
 - Tier 2 names join the labels from zoom 5.
 - Links to a Tier 2 artist (`?artist=<id>`) look the artist up in `bands`.
 - Filters: genre and family filters apply, and Tier 2 counts as underground for fame. Era, place, status and type filters hide Tier 2, because those fields aren't loaded.

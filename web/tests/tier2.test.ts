@@ -76,22 +76,22 @@ describe('parseDust', () => {
 })
 
 describe('tiles', () => {
-  it('picks a level from the zoom, within 3–7', () => {
-    expect(tileLevel(3.9)).toBe(3)
-    expect(tileLevel(5.2)).toBe(5)
-    expect(tileLevel(9)).toBe(7)
+  it('picks a level from the zoom, within 4–9', () => {
+    expect(tileLevel(3.9)).toBe(4)
+    expect(tileLevel(5.2)).toBe(6)
+    expect(tileLevel(9)).toBe(9)
   })
 
   it('covers the view, nearest the centre first', () => {
     const tiles = tilesForView([10, 10], 4, 1200, 800)
-    // 32-unit tiles; the view is 75 × 50 units.
-    expect(tiles[0].key).toBe('4/0/0')
+    // 16-unit tiles; the view is 75 × 50 units.
+    expect(tiles[0].key).toBe('5/0/0')
     const boxes = tiles.map(tileBox)
     expect(Math.min(...boxes.map((box) => box.minX))).toBeLessThanOrEqual(10 - 37.5)
     expect(Math.max(...boxes.map((box) => box.maxX))).toBeGreaterThanOrEqual(10 + 37.5)
     expect(Math.min(...boxes.map((box) => box.minY))).toBeLessThanOrEqual(10 - 25)
     expect(Math.max(...boxes.map((box) => box.maxY))).toBeGreaterThanOrEqual(10 + 25)
-    expect(tiles.length).toBeLessThanOrEqual(12)
+    expect(tiles.length).toBeLessThanOrEqual(35)
   })
 
   it('finds the parent tile, also for negative indexes', () => {
@@ -105,8 +105,8 @@ describe('fading', () => {
     expect(dotOpacity(5)).toBe(1)
     expect(dustOpacity(-1.5)).toBeGreaterThan(0)
     expect(dustOpacity(3)).toBeGreaterThan(dustOpacity(-1.5))
-    expect(dustOpacity(5)).toBeLessThan(dustOpacity(4))
-    expect(dustOpacity(6)).toBe(0)
+    expect(dustOpacity(6)).toBeLessThan(dustOpacity(5))
+    expect(dustOpacity(7.5)).toBe(0)
   })
 })
 
@@ -146,7 +146,7 @@ describe('Tier2TileLoader', () => {
   const point = (id: string, x: number, y: number, p: number) =>
     tier2Point({ id, name: id, primary_genre: 'rock', family: 'rock', x, y, popularity: p }) as MapPoint
 
-  it('loads wanted tiles at most 4 at a time and returns their artists by popularity', async () => {
+  it('loads wanted tiles at most 6 at a time and returns their artists by popularity', async () => {
     const requested: string[] = []
     let changes = 0
     const loader = new Tier2TileLoader(
@@ -160,9 +160,9 @@ describe('Tier2TileLoader', () => {
       },
     )
     const tiles = tilesForView([0, 0], 3, 2400, 1600)
-    expect(tiles.length).toBeGreaterThan(4)
+    expect(tiles.length).toBeGreaterThan(6)
     loader.want(tiles)
-    expect(requested.length).toBe(4)
+    expect(requested.length).toBe(6)
     await new Promise((resolve) => setTimeout(resolve, 0))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(requested.length).toBe(tiles.length)
@@ -175,13 +175,13 @@ describe('Tier2TileLoader', () => {
 
   it('shows a loaded parent tile, clipped, while a child loads', async () => {
     const loader = new Tier2TileLoader(
-      async (tile) => (tile.level === 3 ? [point('in', 1, 1, 5), point('out', 40, 40, 5)] : new Promise(() => undefined)),
+      async (tile) => (tile.level === 4 ? [point('in', 1, 1, 5), point('out', 40, 40, 5)] : new Promise(() => undefined)),
       () => undefined,
     )
-    const parent = { level: 3, i: 0, j: 0, key: '3/0/0' }
+    const parent = { level: 4, i: 0, j: 0, key: '4/0/0' }
     loader.want([parent])
     await new Promise((resolve) => setTimeout(resolve, 0))
-    const child = { level: 4, i: 0, j: 0, key: '4/0/0' }
+    const child = { level: 5, i: 0, j: 0, key: '5/0/0' }
     loader.want([child])
     expect(loader.points([child]).map((band) => band.id)).toEqual(['in'])
   })

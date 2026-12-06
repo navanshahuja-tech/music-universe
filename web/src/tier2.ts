@@ -77,8 +77,8 @@ export function parseDust(buffer: ArrayBuffer): Tier2Dust | null {
 export const TIER2_DOT_ZOOM = 3
 const DOT_FADE = 0.75
 /** Dust fades out between these zooms, once the dots carry the detail. */
-const DUST_FADE_START = 4
-const DUST_FADE_END = 6
+const DUST_FADE_START = 5
+const DUST_FADE_END = 7.5
 const DUST_OPACITY_FAR = 0.22
 const DUST_OPACITY_NEAR = 0.45
 
@@ -99,15 +99,19 @@ export function dotOpacity(zoom: number): number {
 /** Tier 2 names join the labels from this zoom. */
 export const TIER2_LABEL_ZOOM = 5
 
-/** Tile levels: tile side = TILE_BASE / 2^level map units, level = floor(zoom). */
+/**
+ * Tile levels: tile side = TILE_BASE / 2^level map units, level = floor(zoom) + 1, so
+ * each tile is 256–512 px on screen. Small tiles keep dense areas under the per-tile
+ * row cap, so the dots cover what the dust showed before it fades.
+ */
 const TILE_BASE = 512
-const MIN_LEVEL = TIER2_DOT_ZOOM
-const MAX_LEVEL = 7
+const MIN_LEVEL = TIER2_DOT_ZOOM + 1
+const MAX_LEVEL = 9
 
 export type Tile = { level: number; i: number; j: number; key: string }
 
 export function tileLevel(zoom: number): number {
-  return Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.floor(zoom)))
+  return Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.floor(zoom) + 1))
 }
 
 export function tileSize(level: number): number {
@@ -125,8 +129,8 @@ function tile(level: number, i: number, j: number): Tile {
 
 /**
  * Tiles covering the view (target is the map point at the centre of a width × height
- * px view at `zoom`), nearest the centre first. Each tile is 512–1024 px on screen,
- * so a view needs about 4–12.
+ * px view at `zoom`), nearest the centre first. Each tile is 256–512 px on screen,
+ * so a view needs about 12–35.
  */
 export function tilesForView(target: [number, number], zoom: number, width: number, height: number): Tile[] {
   const level = tileLevel(zoom)
