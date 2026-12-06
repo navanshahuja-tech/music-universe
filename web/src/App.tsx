@@ -2447,6 +2447,10 @@ function App() {
                 interactionState.isPanning ||
                 interactionState.isZooming ||
                 interactionState.isRotating
+              // The map moved under the pointer (a trackpad scroll or a camera flight
+              // fires no pointer move), so the hover card would point at the wrong
+              // place: hide it until the pointer moves again.
+              setHoveredBand((current) => (current ? null : current))
               if (userInput) {
                 // A real pan/zoom takes over from an in-progress camera flight.
                 cancelFlight()
