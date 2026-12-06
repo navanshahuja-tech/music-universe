@@ -12,9 +12,12 @@ data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_point
 - **Map data** (`id`, `name`, `x`, `y`, `g` = primary genre, `f` = genre family,
   `p` = popularity) ships as a
   static asset, so the map renders with no backend at all.
-- **Search and full metadata** (type, country, years, all tags) come from Supabase via the
-  `search_bands` RPC and the `bands` table. If Supabase isn't configured or fails, the
-  frontend searches the static map data offline.
+- **Search** runs in the browser over the map data (`web/src/lib/search.ts`), on every
+  keystroke: exact names, then names or words starting with the query, then names
+  containing it, and near-misses for typos; popularity orders each group. While the user
+  types, only the previous letter's matches are searched again. (The `search_bands` RPC
+  is no longer called.)
+- **Full metadata** (type, country, years, all tags) comes from Supabase's `bands` table.
 
 ## Layout
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import DeckGL from '@deck.gl/react'
 import { OrthographicView } from '@deck.gl/core'
 import { supabase } from './lib/supabase'
@@ -44,7 +44,7 @@ import { createMapLayers, dotRadiusPixels, type MapPoint, type TasteMarker } fro
 import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
 import { isRepeatLoad, startVisit } from './lib/visit'
-import { normalizeName, searchLocal, type SearchResult } from './lib/search'
+import { buildSearchIndex, createSearcher, matchRange, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { useDeckRecovery } from './lib/useDeckRecovery'
 import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
@@ -120,7 +120,7 @@ const MAP_VIEW = new OrthographicView({
   flipY: false,
 })
 
-const SEARCH_LIMIT = 6
+const SEARCH_LIMIT = 8
 const MAX_LABELS = 320
 const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
@@ -136,16 +136,17 @@ const SUBGENRES_PER_FAMILY = 12
 /** Similar artists listed in the panel and joined to the selection by map lines. */
 const SIMILAR_SHOWN = 5
 
-function isSearchResult(value: unknown): value is SearchResult {
-  if (!value || typeof value !== 'object') return false
-  const row = value as Record<string, unknown>
+/** An artist name with the part that matched the search in bold. */
+function HighlightedName({ name, query }: { name: string; query: string }) {
+  const range = matchRange(name, query)
+  if (!range) return <>{name}</>
+  const [start, end] = range
   return (
-    typeof row.id === 'string' &&
-    typeof row.name === 'string' &&
-    typeof row.primary_genre === 'string' &&
-    typeof row.x === 'number' &&
-    typeof row.y === 'number' &&
-    typeof row.popularity === 'number'
+    <>
+      {name.slice(0, start)}
+      <mark className="search-match">{name.slice(start, end)}</mark>
+      {name.slice(end)}
+    </>
   )
 }
 
@@ -364,11 +365,8 @@ function App() {
   const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
-  /** The query `searchResults` belong to: Enter must never open a previous query's hit. */
-  const [searchResultsQuery, setSearchResultsQuery] = useState('')
-  const [searchBusy, setSearchBusy] = useState(false)
-  const [searchError, setSearchError] = useState('')
+  /** Result highlighted with the arrow keys (Enter opens it). */
+  const [searchActive, setSearchActive] = useState(0)
   const [selectedBand, setSelectedBand] = useState<MapPoint | null>(null)
   const [selectedMetadata, setSelectedMetadata] = useState<BandMetadata | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -713,48 +711,6 @@ function App() {
     track('map_ready', undefined, { ms: Math.round(performance.now()), view: viewMode })
   }, [mapDrawn, viewMode])
 
-  useEffect(() => {
-    const query = searchQuery.trim()
-    if (!searchOpen || !query) return
-    if (!supabase) return
-
-    const client = supabase
-    let active = true
-    const timeout = window.setTimeout(async () => {
-      setSearchResults([])
-      setSearchResultsQuery('')
-      setSearchBusy(true)
-      setSearchError('')
-      try {
-        const { data, error } = await client.rpc('search_bands', {
-          query_text: query,
-          max_results: SEARCH_LIMIT,
-        })
-        if (!active) return
-        if (error) {
-          setSearchResults([])
-          setSearchError(error.message)
-        } else {
-          setSearchResults(Array.isArray(data) ? data.filter(isSearchResult) : [])
-          setSearchResultsQuery(query)
-        }
-      } catch (error: unknown) {
-        if (!active) return
-        setSearchResults([])
-        setSearchError(
-          error instanceof Error ? error.message : 'The artist search request failed.',
-        )
-      } finally {
-        if (active) setSearchBusy(false)
-      }
-    }, 220)
-
-    return () => {
-      active = false
-      window.clearTimeout(timeout)
-    }
-  }, [searchOpen, searchQuery])
-
   // Audio previews (iTunes): one shared <audio>, auto-play with a sticky pause.
   const player = usePreviewPlayer()
   const { loadBand: loadPreviews, stop: stopPreviews } = player
@@ -1001,10 +957,9 @@ function App() {
   )
   // Least popular first, so the big "legend" dots are drawn on top.
   const bandsDrawOrder = useMemo(() => [...bandsByPopularity].reverse(), [bandsByPopularity])
-  const searchIndex = useMemo(
-    () => bandsByPopularity.map((band) => [normalizeName(band.name), band] as const),
-    [bandsByPopularity],
-  )
+  // Search runs in the browser over the whole map on every keystroke (lib/search);
+  // while the user keeps typing it only re-checks the previous letter's matches.
+  const searchArtists = useMemo(() => createSearcher(buildSearchIndex(bandsByPopularity)), [bandsByPopularity])
 
   const visibleLabels = useMemo(() => {
     if (!stageSize.width || !stageSize.height) return []
@@ -1064,14 +1019,12 @@ function App() {
     viewState.zoom,
   ])
 
-  // Without Supabase (or when it fails) search falls back to the static map data.
-  const useLocalSearch = !supabase || Boolean(searchError)
-  const trimmedQuery = searchQuery.trim()
-  const localResults = useMemo(
-    () => (useLocalSearch && trimmedQuery ? searchLocal(searchIndex, trimmedQuery, SEARCH_LIMIT) : []),
-    [searchIndex, trimmedQuery, useLocalSearch],
+  // Deferred, so a fast typist never waits for the list; it catches up within a frame.
+  const deferredQuery = useDeferredValue(searchQuery.trim())
+  const displayedResults = useMemo(
+    () => (deferredQuery ? searchArtists(deferredQuery, SEARCH_LIMIT) : []),
+    [deferredQuery, searchArtists],
   )
-  const displayedResults = useLocalSearch ? localResults : searchResults
 
   // Camera flights are animated here rather than with deck.gl view-state transitions,
   // which report the final zoom immediately and stall when React re-renders mid-flight.
@@ -2188,19 +2141,34 @@ function App() {
           aria-label="Search artists"
           placeholder="Find an artist..."
           value={searchQuery}
+          role="combobox"
+          aria-expanded={searchOpen && displayedResults.length > 0}
+          aria-controls="search-results"
+          aria-autocomplete="list"
+          aria-activedescendant={
+            searchOpen && displayedResults[searchActive] ? `search-result-${searchActive}` : undefined
+          }
+          autoComplete="off"
+          spellCheck={false}
           onChange={(event) => {
             setSearchQuery(event.target.value)
+            setSearchActive(0)
             setSearchOpen(true)
           }}
           onFocus={() => setSearchOpen(true)}
           onKeyDown={(event) => {
+            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && displayedResults.length) {
+              event.preventDefault()
+              setSearchOpen(true)
+              const step = event.key === 'ArrowDown' ? 1 : -1
+              setSearchActive((index) => (index + step + displayedResults.length) % displayedResults.length)
+            }
             if (event.key === 'Enter' && searchQuery.trim()) {
-              // Supabase results may still be in flight; the offline index answers
-              // instantly, so Enter always goes somewhere.
+              // The list may lag one keystroke behind (deferred); Enter always answers
+              // the query as typed.
               const query = searchQuery.trim()
-              const fresh = useLocalSearch || searchResultsQuery === query
-              const result =
-                (fresh ? displayedResults[0] : undefined) ?? searchLocal(searchIndex, query, 1)[0]
+              const current = deferredQuery === query ? displayedResults : searchArtists(query, SEARCH_LIMIT)
+              const result = current[searchActive] ?? current[0]
               if (result) {
                 track('search_used', result.id, { how: 'enter' })
                 flyToBand(resultToBand(result))
@@ -2218,12 +2186,16 @@ function App() {
         )}
       </div>
       {searchOpen && searchQuery.trim() && (
-        <div className="search-results">
+        <div className="search-results" id="search-results" role="listbox">
           {displayedResults.length ? (
-            displayedResults.map((band) => (
+            displayedResults.map((band, index) => (
               <button
-                className="search-result"
+                className={`search-result ${index === searchActive ? 'active' : ''}`}
                 key={band.id}
+                id={`search-result-${index}`}
+                role="option"
+                aria-selected={index === searchActive}
+                onMouseEnter={() => setSearchActive(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   track('search_used', band.id, { how: 'click' })
@@ -2237,7 +2209,9 @@ function App() {
                   }}
                 />
                 <span className="result-copy">
-                  <strong>{band.name}</strong>
+                  <strong>
+                    <HighlightedName name={band.name} query={deferredQuery} />
+                  </strong>
                   <span>{band.primary_genre}</span>
                 </span>
                 {bandsById.get(band.id) && (
@@ -2253,8 +2227,6 @@ function App() {
                 <ArrowUpRight size={14} className="result-arrow" />
               </button>
             ))
-          ) : searchBusy && !useLocalSearch ? (
-            <div className="no-results">Searching…</div>
           ) : (
             <div className="no-results">No artists found. Try another spelling.</div>
           )}
