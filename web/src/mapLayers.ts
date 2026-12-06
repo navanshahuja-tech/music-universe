@@ -80,6 +80,11 @@ type MapLayerOptions = {
     baseLift: number
     fameScale: number
   }
+  /** The signed-in user's favourites, ringed in gold; `top` are their starred top picks. */
+  favourites?: {
+    bands: MapPoint[]
+    top: ReadonlySet<string>
+  }
   /**
    * Taste centre: its markers (map position, or [lon, lat, altitude] on the globe), up to
    * 3 when the picks form separate groups, and the picks, which get a gold ring.
@@ -98,6 +103,8 @@ export type TasteMarker = {
 }
 
 const TASTE_GOLD: RGB = [255, 214, 107]
+/** Same gold as the favourite star in the artist panel. */
+const FAVOURITE_GOLD: RGB = TASTE_GOLD
 
 /** Dark sphere drawn under the artists so the far side of the globe is hidden. */
 const GLOBE_SURFACE: Array<Array<[number, number]>> = [
@@ -160,6 +167,7 @@ export function createMapLayers({
   labelCharacters,
   starThreshold,
   globe,
+  favourites,
   taste,
 }: MapLayerOptions) {
   const positionOf = globe
@@ -182,8 +190,13 @@ export function createMapLayers({
   const radiusScale = zoomScale(zoom)
   // Dust is decided on the GPU (lib/artistPointsLayer): an artist's score is -1 when
   // it can never be dust (highlighted, or matching the filters).
+  const favouriteIds = new Set(favourites?.bands.map((band) => band.id))
+  const favouriteKey = favourites
+    ? `${favourites.bands.map((band) => band.id).join(',')}|${[...favourites.top].join(',')}`
+    : ''
+  // Favourites are never dust, so their gold ring always has a dot inside.
   const dustScore = (band: MapPoint) =>
-    isEmphasized(band) || (matches && matches(band)) ? -1 : band.s
+    isEmphasized(band) || favouriteIds.has(band.id) || (matches && matches(band)) ? -1 : band.s
   const colorFor = (band: MapPoint): RGB =>
     familyOf(band.f).color
   const isEmphasized = (band: MapPoint) =>
@@ -313,12 +326,42 @@ export function createMapLayers({
       updateTriggers: {
         getPosition: [globe?.surfaceKey ?? 0],
         getFameLift: [globe?.surfaceKey ?? 0],
-        getDustScore: [activeFilter, selectedBandId, hoveredBandId, connectionKey],
+        getDustScore: [activeFilter, selectedBandId, hoveredBandId, connectionKey, favouriteKey],
         getFillColor: [activeFilter, selectedBandId, hoveredBandId, connectionKey],
         getLineColor: [selectedBandId, hoveredBandId, radiusScale < 0.8, connectionKey],
         getLineWidth: [selectedBandId, hoveredBandId, connectionKey],
       },
     }),
+    ...(favourites?.bands.length
+      ? [
+          // A thin gold ring, just clear of the dot, marks the user's favourites; their
+          // top picks get a slightly bolder one. Faint when a filter hides the artist.
+          new ScatterplotLayer<MapPoint>({
+            id: `favourite-rings${suffix}`,
+            ...overlay,
+            data: favourites.bands,
+            pickable: false,
+            getPosition: positionOf,
+            billboard: Boolean(globe),
+            getRadius: (band) => dotRadiusPixels(band, zoom) + 2.5,
+            radiusUnits: 'pixels',
+            filled: false,
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: (band) => (favourites.top.has(band.id) ? 1.6 : 1),
+            getLineColor: (band) => [
+              ...FAVOURITE_GOLD,
+              matches && !matches(band) ? 60 : favourites.top.has(band.id) ? 235 : 180,
+            ],
+            updateTriggers: {
+              getPosition: [positionKey],
+              getRadius: [zoom],
+              getLineWidth: [favouriteKey],
+              getLineColor: [favouriteKey, activeFilter],
+            },
+          }),
+        ]
+      : []),
     new ScatterplotLayer<MapPoint>({
       id: `selected-ring${suffix}`,
       ...overlay,
@@ -362,7 +405,8 @@ export function createMapLayers({
       sizeMinPixels: 9,
       sizeMaxPixels: 15,
       // Start the label just right of its dot so the name never covers the point.
-      getPixelOffset: (band) => [dotRadiusPixels(band, zoom) + 4, 0],
+      // Favourites leave room for their gold ring.
+      getPixelOffset: (band) => [dotRadiusPixels(band, zoom) + (favouriteIds.has(band.id) ? 6 : 4), 0],
       getTextAnchor: 'start',
       getAlignmentBaseline: 'center',
       fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
@@ -377,7 +421,7 @@ export function createMapLayers({
         // deck.gl only re-reads characterSet when the text is updated.
         getText: [labelCharacters],
         getColor: [activeFilter],
-        getPixelOffset: [zoom],
+        getPixelOffset: [zoom, favouriteKey],
       },
     }),
   ]
