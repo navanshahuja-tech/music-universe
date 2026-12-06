@@ -65,3 +65,35 @@ export class LabelGrid {
     return false
   }
 }
+
+/** Labels that were placed, and the ids of those that sit left of their dot. */
+export type PlacedLabels<T> = { labels: T[]; left: Set<string> }
+
+/**
+ * A free slot for a label beside its dot at (x, y): right of the dot when there is
+ * room, else left of it (on narrow phone screens the right side is often taken by a
+ * neighbour's name). `offset` is the gap from the dot's centre to the text.
+ * The box is not added to the grid.
+ */
+export function besideBox(
+  grid: LabelGrid,
+  x: number,
+  y: number,
+  offset: number,
+  labelWidth: number,
+  stageWidth: number,
+): { box: Rect; onLeft: boolean } | null {
+  const top = y - 9
+  const bottom = y + 9
+  const start = x + offset
+  if (start + labelWidth <= stageWidth) {
+    const box = { left: start, top, right: start + labelWidth, bottom }
+    if (!grid.collides(box)) return { box, onLeft: false }
+  }
+  const end = x - offset
+  if (end - labelWidth >= 0) {
+    const box = { left: end - labelWidth, top, right: end, bottom }
+    if (!grid.collides(box)) return { box, onLeft: true }
+  }
+  return null
+}

@@ -1,5 +1,5 @@
 import { labelTextWidth } from './lib/labelWidth'
-import { LabelGrid } from './lib/labelGrid'
+import { besideBox, LabelGrid, type PlacedLabels } from './lib/labelGrid'
 import {
   _GlobeController as GlobeController,
   _GlobeView as GlobeView,
@@ -306,7 +306,7 @@ export function fameLiftScale(zoom: number, wholeGlobeZoom: number): number {
  * one radian spans about 81.5·2^z px, so zoom 8.3 puts neighbours ≥ 15 px apart.
  */
 export const GLOBE_FOCUS_ZOOM = 8.3
-export const GLOBE_MAX_ZOOM = 10
+export const GLOBE_MAX_ZOOM = 12
 
 /** Pixels per radian of great-circle distance at a given globe zoom. */
 export function pixelsPerRadian(zoom: number): number {
@@ -481,9 +481,10 @@ export function placeGlobeLabels({
   obstacles: Rect[]
   include: (band: MapPoint) => boolean
   maxLabels: number
-}): MapPoint[] {
+}): PlacedLabels<MapPoint> {
   const grid = new LabelGrid(obstacles)
   const labels: MapPoint[] = []
+  const left = new Set<string>()
   // Anything further from the view centre than the screen's half-diagonal (plus a
   // margin) cannot be on screen: skip it with one dot product instead of projecting.
   const [cx, cy, cz] = unitVector(view.longitude, view.latitude)
@@ -500,11 +501,11 @@ export function placeGlobeLabels({
     if (!screen) return
     const [x, y] = screen
     if (x < 0 || y < 9 || x > width || y > height - 9) return
-    const left = x + radiusAt(baseRadiusOf(band)) + 4
-    const box = { left, top: y - 9, right: left + estimateLabelWidth(band.name), bottom: y + 9 }
-    if (box.right > width || grid.collides(box)) return
-    grid.add(box)
+    const slot = besideBox(grid, x, y, radiusAt(baseRadiusOf(band)) + 4, estimateLabelWidth(band.name), width)
+    if (!slot) return
+    grid.add(slot.box)
     labels.push(band)
+    if (slot.onLeft) left.add(band.id)
   }
 
   const priorityIds = new Set(priority.map((band) => band.id))
@@ -545,18 +546,16 @@ export function placeGlobeLabels({
     const x = (m[0] * wx + m[4] * wy + m[8] * wz + m[12]) / w
     const y = (m[1] * wx + m[5] * wy + m[9] * wz + m[13]) / w
     if (x < 0 || y < 9 || x > width || y > height - 9) continue
-    const left = x + radiusAt(baseRadius[index]) + 4
-    const right = left + labelWidth[index]
-    if (right > width) continue
     // Cheapest tests first: this runs for every artist facing the camera.
-    const box = { left, top: y - 9, right, bottom: y + 9 }
-    if (grid.collides(box)) continue
+    const slot = besideBox(grid, x, y, radiusAt(baseRadius[index]) + 4, labelWidth[index], width)
+    if (!slot) continue
     const band = ordered[index]
     if (priorityIds.has(band.id) || !include(band)) continue
-    grid.add(box)
+    grid.add(slot.box)
     labels.push(band)
+    if (slot.onLeft) left.add(band.id)
   }
-  return labels
+  return { labels, left }
 }
 
 /**
