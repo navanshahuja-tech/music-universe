@@ -1,4 +1,4 @@
-"""Turns the PNGs from capture.spec.ts (tutorial/out/) into the tutorial's WebP images.
+"""Turns the PNGs from capture.e2e.ts (tutorial/out/) into the tutorial's WebP images.
 
 Run from web/: python3 tutorial/encode.py  (needs Pillow)
 """
