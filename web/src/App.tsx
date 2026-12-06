@@ -718,7 +718,7 @@ function App() {
   const selectBand = useCallback(async (band: MapPoint) => {
     const requestId = ++detailRequestRef.current
     // Previews load in parallel with the Supabase metadata request below.
-    void loadPreviews(band.name)
+    void loadPreviews(band.name, band.id)
     setSelectedBand(band)
     setSelectedMetadata(null)
     setDetailLoading(true)

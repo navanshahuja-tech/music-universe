@@ -158,8 +158,9 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
               Selecting an artist plays a 30-second preview of its top tracks, with album
               artwork. Audio previews and artwork are courtesy of Apple (iTunes Search API);
               each track links to Apple Music. Pausing turns auto-play off for the next
-              artists you select, and pressing Play turns it back on. Some artists have no
-              previews, or share a name with others on iTunes, in which case none are shown.
+              artists you select, and pressing Play turns it back on. When iTunes finds no
+              tracks under an artist's name, the songs they play most often live (from
+              setlist.fm) are tried instead. Some artists still have no previews.
             </p>
           </section>
 
