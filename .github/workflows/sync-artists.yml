@@ -1,8 +1,8 @@
-# Monthly two-tier artist sync (pipeline/sync_artists.py).
+# Monthly artist sync (pipeline/sync_artists.py).
 #
-# build (1st of each month, or Run workflow): downloads the latest MusicBrainz dump,
-#   rebuilds the map (Tier 1, web/public/map_points*.json) and places Tier 2 (its dust
-#   file web/public/tier2_dust.bin; the rows go to the database), looks up
+# build (1st of each month, or Run workflow): downloads the latest MusicBrainz artist
+#   and release-group dumps and the Discogs masters dump, rebuilds the map
+#   (web/public/map_points*.json: the top artists with at least 3 music tags), looks up
 #   the map artists' Wikipedia articles (build_wiki_links.py, public APIs only), runs
 #   the web tests on the new map, saves every row and the links as the "bands-sync"
 #   artifact and opens a pull request with the new map files. The database is not
@@ -12,7 +12,7 @@
 #   of the new map.
 #
 # One-time setup (see README, "Monthly artist sync"):
-#   * pipeline/tier2_migration.sql, then pipeline/tier2_lookup_migration.sql, run in Supabase.
+#   * pipeline/tier2_migration.sql, run in Supabase (adds the tier and synced_at columns).
 #   * Repository secret SUPABASE_DB_URL: the Supabase *Session pooler* connection string
 #     (GitHub runners have no IPv6, so the direct db.<ref>.supabase.co host fails).
 #   * Settings -> Actions -> General: "Allow GitHub Actions to create and approve pull
@@ -27,9 +27,13 @@ on:
   workflow_dispatch:
     inputs:
       report_only:
-        description: "Only count how many artists pass each quality bar (no map, no PR, no database)"
+        description: "Only count how many artists qualify, per map size (no map, no PR, no database)"
         type: boolean
         default: false
+      map_size:
+        description: "Most artists on the map (empty: the script's default)"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths:
@@ -49,8 +53,8 @@ env:
   VITE_SUPABASE_ANON_KEY: "sb_publishable_KQcBNfGCRaOMWzeZVNW9kw_NWDhYAdy"
 
 jobs:
-  # Run workflow with "report_only": downloads the dump and writes a table of artist
-  # counts per quality bar to the run's summary page. Changes nothing.
+  # Run workflow with "report_only": downloads the dumps and writes a table of how many
+  # artists qualify, per map size, to the run's summary page. Changes nothing.
   report:
     if: github.event_name == 'workflow_dispatch' && inputs.report_only
     runs-on: ubuntu-latest
@@ -67,11 +71,8 @@ jobs:
       - name: Install pipeline dependencies
         run: pip install -r pipeline/requirements.txt
 
-      - name: Count artists per quality bar
+      - name: Count artists per map size
         run: python pipeline/sync_artists.py --report
-
-      - name: Count artists per tag source (album tags, Discogs styles)
-        run: python pipeline/source_report.py
 
   build:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.report_only)
@@ -89,8 +90,10 @@ jobs:
       - name: Install pipeline dependencies
         run: pip install -r pipeline/requirements.txt
 
-      - name: Build the map and Tier 2
-        run: python pipeline/sync_artists.py --no-upload --keep-dump output/artist.tar.xz
+      - name: Build the map
+        env:
+          MAP_SIZE: ${{ inputs.map_size }}
+        run: python pipeline/sync_artists.py --no-upload --keep-dump output/artist.tar.xz ${MAP_SIZE:+--map-size "$MAP_SIZE"}
 
       # Bios are a bonus: if Wikidata is down, the map still ships and apply keeps the
       # links already in the database. The dump is deleted either way (next step).
@@ -140,14 +143,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add web/public/map_points.json web/public/map_points_sphere.json web/public/tier2_dust.bin pipeline/last_sync.json
+          git add web/public/map_points.json web/public/map_points_sphere.json pipeline/last_sync.json
           if git diff --cached --quiet -- web/public; then
             echo "The map did not change; nothing to do."
             exit 0
           fi
           branch="sync/artists-$(date -u +%Y-%m)-${GITHUB_RUN_ID}"
-          tier1=$(jq .tier1 pipeline/last_sync.json)
-          tier2=$(jq .tier2 pipeline/last_sync.json)
+          artists=$(jq .artists pipeline/last_sync.json)
+          qualifying=$(jq .qualifying pipeline/last_sync.json)
+          neighbours=$(jq '.quality.neighbours_same_family * 100 | round' pipeline/last_sync.json)
+          clumps=$(jq '.quality.in_clumps * 100 | round' pipeline/last_sync.json)
           dump=$(jq -r .dump pipeline/last_sync.json)
           if [ -s output/wiki_links.csv ]; then
             wiki="$(python -c 'import csv; print(sum(1 for row in csv.DictReader(open("output/wiki_links.csv")) if row["wiki_title"]))') map artists have an English article"
@@ -162,8 +167,8 @@ jobs:
           cat > "$RUNNER_TEMP/body.md" <<EOF
           Monthly artist sync from MusicBrainz dump \`$dump\` ([run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})).
 
-          - Tier 1 (on the map): $tier1 artists
-          - Tier 2 (database only): $tier2 artists
+          - On the map: $artists artists (of $qualifying with at least 3 music tags)
+          - Quality: ${neighbours}% of each artist's nearest dots share its genre family; ${clumps}% sit in clumps of identical tag sets (details on the run page)
 
           - Wikipedia: $wiki
 

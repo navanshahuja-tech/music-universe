@@ -33,8 +33,6 @@ export type MapPoint = {
   rg: string
   /** Artist type group id (places.ts ARTIST_TYPES). */
   ty: string
-  /** 2 for Tier 2 artists (tier2.ts), which are not in map_points.json. */
-  tier?: 2
 }
 
 type MapLayerOptions = {
@@ -77,23 +75,6 @@ type MapLayerOptions = {
     centres: TasteMarker[]
     picks: MapPoint[]
   }
-  /** 2D only: Tier 2 as faint dust and, zoomed in, as clickable dots (tier2.ts). */
-  tier2?: Tier2Layers
-}
-
-export type Tier2Layers = {
-  /** Every Tier 2 artist as binary attributes; colours carry the family filter. */
-  dust: {
-    length: number
-    positions: Float32Array
-    colors: Uint8Array
-    /** Changes whenever `colors` changes. */
-    colorKey: string
-    opacity: number
-  } | null
-  /** Loaded Tier 2 artists that match the filters. */
-  dots: MapPoint[]
-  dotOpacity: number
 }
 
 export type TasteMarker = {
@@ -123,9 +104,6 @@ const DUST_ALPHA = 70
 const RADIUS_MAX_PIXELS = 15
 
 const MIN_BASE_RADIUS = 1.3
-const TIER2_RADIUS = 1.1
-const TIER2_ALPHA = 200
-const DUST_RADIUS_PIXELS = 0.85
 const LEGEND_EXTRA_RADIUS = 7.4
 const SIZE_CURVE = 8
 
@@ -170,7 +148,6 @@ export function createMapLayers({
   starThreshold,
   globe,
   taste,
-  tier2,
 }: MapLayerOptions) {
   const positionOf = globe
     ? globe.position
@@ -282,7 +259,6 @@ export function createMapLayers({
           }),
         ]
       : []),
-    ...(tier2 ? tier2Layers(tier2, radiusScale, colorFor) : []),
     ...connectionLayers,
     new ScatterplotLayer<MapPoint>({
       id: `artist-points${suffix}`,
@@ -383,58 +359,6 @@ export function createMapLayers({
       },
     }),
   ]
-}
-
-/** Tier 2 dust (static file, not pickable) and the clickable Tier 2 dots above it. */
-function tier2Layers(tier2: Tier2Layers, radiusScale: number, colorFor: (band: MapPoint) => RGB) {
-  const layers = []
-  const { dust } = tier2
-  if (dust && dust.length > 0 && dust.opacity > 0) {
-    layers.push(
-      new ScatterplotLayer({
-        id: 'tier2-dust',
-        data: {
-          length: dust.length,
-          attributes: {
-            getPosition: { value: dust.positions, size: 2 },
-            getFillColor: { value: dust.colors, size: 4, normalized: true },
-          },
-        },
-        pickable: false,
-        opacity: dust.opacity,
-        getRadius: DUST_RADIUS_PIXELS,
-        radiusUnits: 'pixels',
-        radiusMinPixels: 0.6,
-        filled: true,
-        stroked: false,
-        updateTriggers: { getFillColor: [dust.colorKey] },
-      }),
-    )
-  }
-  if (tier2.dots.length > 0 && tier2.dotOpacity > 0) {
-    layers.push(
-      new ScatterplotLayer<MapPoint>({
-        id: 'tier2-points',
-        data: tier2.dots,
-        pickable: true,
-        opacity: tier2.dotOpacity,
-        getPosition: (band) => [band.x, band.y],
-        getRadius: TIER2_RADIUS,
-        radiusScale,
-        radiusUnits: 'pixels',
-        radiusMinPixels: RADIUS_MIN_PIXELS,
-        filled: true,
-        stroked: true,
-        lineWidthUnits: 'pixels',
-        getLineWidth: 0.6,
-        lineWidthMaxPixels: 1,
-        getFillColor: (band) => [...colorFor(band), TIER2_ALPHA],
-        getLineColor: [8, 12, 17, radiusScale < 0.8 ? 0 : 170],
-        updateTriggers: { getLineColor: [radiusScale < 0.8] },
-      }),
-    )
-  }
-  return layers
 }
 
 /** Gold rings round the picks, and a glowing marker with a label for each centre. */
