@@ -1,6 +1,6 @@
 import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, type RGB } from './genres'
-import { GLOBE_OVERLAY_PROPS } from './globe'
+import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
 
 export type MapPoint = {
@@ -79,6 +79,8 @@ type MapLayerOptions = {
     fameLift: (band: MapPoint) => number
     baseLift: number
     fameScale: number
+    /** Strength of the atmosphere glow (0–1): full over the whole globe, gone up close. */
+    atmosphere: number
   }
   /** The signed-in user's favourites, ringed in gold; `top` are their starred top picks. */
   favourites?: {
@@ -117,6 +119,15 @@ const GLOBE_SURFACE: Array<Array<[number, number]>> = [
     [-180, -90],
   ],
 ]
+
+/** A shell just above the globe for the atmosphere glow (globe.ts GlobeShading). */
+const EARTH_RADIUS_METERS = 6_371_000
+const ATMOSPHERE_SHELL: Array<Array<[number, number, number]>> = GLOBE_SURFACE.map((ring) =>
+  ring.map(([lon, lat]): [number, number, number] => [lon, lat, ATMOSPHERE_HEIGHT * EARTH_RADIUS_METERS]),
+)
+const SURFACE_SHADING = [new GlobeShading({ mode: 'surface' })]
+const ATMOSPHERE_SHADING = [new GlobeShading({ mode: 'atmosphere' })]
+const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDepthFade()]
 
 const RADIUS_MIN_PIXELS = 0.7
 const DUST_RADIUS_FACTOR = 0.5
@@ -283,7 +294,21 @@ export function createMapLayers({
             data: GLOBE_SURFACE,
             getPolygon: (polygon) => polygon,
             filled: true,
-            getFillColor: [10, 16, 22, 255],
+            getFillColor: [12, 19, 27, 255],
+            extensions: SURFACE_SHADING,
+          }),
+          new SolidPolygonLayer<Array<[number, number, number]>>({
+            id: 'globe-atmosphere',
+            data: ATMOSPHERE_SHELL,
+            getPolygon: (polygon) => polygon,
+            filled: true,
+            getFillColor: [96, 214, 236, 150],
+            opacity: globe.atmosphere,
+            visible: globe.atmosphere > 0.01,
+            pickable: false,
+            extensions: ATMOSPHERE_SHADING,
+            // Hidden behind the globe, never hiding what is drawn after it.
+            parameters: { depthWriteEnabled: false },
           }),
         ]
       : []),
@@ -291,6 +316,7 @@ export function createMapLayers({
     new ArtistPointsLayer<MapPoint>({
       id: `artist-points${suffix}`,
       ...overlay,
+      ...(globe ? { extensions: ARTIST_GLOBE_EXTENSIONS } : {}),
       data: bands,
       pickable: true,
       getPosition: globe ? globe.surface : positionOf,

@@ -36,5 +36,13 @@ export async function fetchJsonWithProgress<T>(
     offset += chunk.byteLength
   }
   onProgress(1)
+  // Let the browser paint the full bar before parsing blocks the page for a moment.
+  await nextPaint()
   return JSON.parse(new TextDecoder().decode(bytes)) as T
+}
+
+/** Resolves after the next frame is painted (immediately where there are no frames). */
+function nextPaint(): Promise<void> {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve()
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
 }

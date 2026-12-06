@@ -145,6 +145,105 @@ export class GlobeBackfaceCull extends LayerExtension {
   }
 }
 
+// Shared shader code for GlobeShading and GlobeDepthFade. In globe mode deck.gl's
+// common space has the globe's centre at the origin and the camera at
+// project.cameraPosition, so a point's position is also its outward normal.
+const GLOBE_VIEW_DECLARATIONS = `
+out vec3 vGlobeNormal;
+out vec3 vGlobeView;
+out vec3 vGlobeLight;
+`
+const GLOBE_VIEW_VARYINGS = `
+in vec3 vGlobeNormal;
+in vec3 vGlobeView;
+in vec3 vGlobeLight;
+`
+const GLOBE_VIEW_COMPUTE = `
+  {
+    vec3 p = geometry.position.xyz;
+    vGlobeNormal = p;
+    vGlobeView = project.cameraPosition - p;
+    // Screen right and up in common space are the gradients of clip x and y.
+    mat4 m = project.viewProjectionMatrix;
+    vec3 toCamera = normalize(project.cameraPosition);
+    vec3 right = vec3(m[0][0], m[1][0], m[2][0]);
+    vec3 up = vec3(m[0][1], m[1][1], m[2][1]);
+    right = normalize(right - dot(right, toCamera) * toCamera);
+    up = normalize(up - dot(up, toCamera) * toCamera);
+    // A key light above and to the left of the camera, fixed on screen as the globe turns.
+    vGlobeLight = normalize(toCamera * 0.85 + up * 0.6 - right * 0.45);
+  }
+`
+
+/**
+ * Makes the globe read as a ball rather than a flat disc.
+ *
+ * - `surface`: soft lighting from the upper left, darker toward the far edge, with a
+ *   faint teal rim where the surface turns away.
+ * - `atmosphere`: for a slightly larger shell drawn over the surface; it shows only
+ *   near the shell's own edge, as a glow just inside and outside the globe's rim.
+ */
+export class GlobeShading extends LayerExtension<{ mode: 'surface' | 'atmosphere' }> {
+  static extensionName = 'GlobeShading'
+
+  getShaders(this: unknown, extension: GlobeShading) {
+    const color =
+      extension.opts.mode === 'surface'
+        ? `
+          float diffuse = max(dot(n, normalize(vGlobeLight)), 0.0);
+          float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 3.0);
+          float sheen = pow(diffuse, 14.0);
+          color.rgb = color.rgb * (0.3 + 1.6 * diffuse) + vec3(0.07, 0.13, 0.16) * sheen
+            + vec3(0.09, 0.30, 0.36) * rim * 0.5;
+        `
+        : `
+          // Brightest at the shell's edge (facing 0), gone by facing 0.45; the far half
+          // (facing < 0) never shows.
+          float glow = facing <= 0.0 ? 0.0 : pow(1.0 - smoothstep(0.0, 0.45, facing), 2.2);
+          color.a *= glow * smoothstep(0.0, 0.05, facing);
+        `
+    return {
+      inject: {
+        'vs:#decl': GLOBE_VIEW_DECLARATIONS,
+        'vs:DECKGL_FILTER_GL_POSITION': GLOBE_VIEW_COMPUTE,
+        'fs:#decl': GLOBE_VIEW_VARYINGS,
+        'fs:DECKGL_FILTER_COLOR': `
+          vec3 n = normalize(vGlobeNormal);
+          float facing = dot(n, normalize(vGlobeView));
+          ${color}
+        `,
+      },
+    }
+  }
+}
+
+/** Atmosphere shell height, as a share of the globe radius. */
+export const ATMOSPHERE_HEIGHT = 0.06
+
+/**
+ * Depth cue for the artists on the globe: dots toward the rim (turning away from the
+ * camera) are dimmer, so the front of the ball stands out.
+ */
+export class GlobeDepthFade extends LayerExtension {
+  static extensionName = 'GlobeDepthFade'
+
+  getShaders() {
+    return {
+      inject: {
+        'vs:#decl': GLOBE_VIEW_DECLARATIONS,
+        'vs:DECKGL_FILTER_GL_POSITION': GLOBE_VIEW_COMPUTE,
+        'fs:#decl': GLOBE_VIEW_VARYINGS,
+        'fs:DECKGL_FILTER_COLOR': `
+          float facing = dot(normalize(vGlobeNormal), normalize(vGlobeView));
+          float depth = smoothstep(0.0, 0.55, facing);
+          color.rgb *= mix(0.55, 1.0, depth);
+          color.a *= mix(0.45, 1.0, depth);
+        `,
+      },
+    }
+  }
+}
+
 /** Layer props for globe artists, arcs and labels: culled, not depth-tested. */
 export const GLOBE_OVERLAY_PROPS = {
   extensions: [new GlobeBackfaceCull()],

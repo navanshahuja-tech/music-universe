@@ -1326,6 +1326,10 @@ function App() {
     fameHeight && globeViewState
       ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height)))
       : 0
+  // The atmosphere glow follows the same fade as fame height, whether or not that is on.
+  const atmosphere = globeViewState
+    ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height)))
+    : 0
   const liftOf = useCallback(
     (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
     [fameScale],
@@ -1634,6 +1638,7 @@ function App() {
               fameLift: (band: MapPoint) => fameLiftMeters(band.s),
               baseLift: globeLift,
               fameScale,
+              atmosphere,
             },
             favourites: favouriteRings,
             taste: tasteLayerGlobe,
@@ -1644,6 +1649,7 @@ function App() {
       matchesAll,
       matchKey,
       anyFilterActive,
+      atmosphere,
       fameScale,
       globeLabels,
       globeLift,
@@ -2374,7 +2380,7 @@ function App() {
             >
               <span
                 className={loadProgress === null ? 'indeterminate' : undefined}
-                style={loadProgress === null ? undefined : { width: `${loadProgress * 100}%` }}
+                style={loadProgress === null ? undefined : { transform: `scaleX(${loadProgress})` }}
               />
             </span>
             {loadProgress !== null && <span className="loading-percent">{Math.round(loadProgress * 100)}%</span>}
