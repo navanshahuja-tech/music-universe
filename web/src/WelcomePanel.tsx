@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import globeShot from './assets/tutorial/1-globe.webp'
 import searchShot from './assets/tutorial/2-search.webp'
 import favouriteShot from './assets/tutorial/3-favourite.webp'
@@ -21,7 +21,7 @@ type WelcomePanelProps = {
 
 /**
  * A screenshot of the map (made by tutorial/capture.e2e.ts) and its size in pixels.
- * Phones get shots of the phone layout, all 958×720.
+ * Phones get shots of the phone layout, all 1170×879 (full iPhone resolution).
  */
 type Shot = { src: string; width: number; height: number; alt: string }
 type Step = { shot: Shot; title: string; text: ReactNode }
@@ -30,9 +30,10 @@ type Step = { shot: Shot; title: string; text: ReactNode }
 export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelProps) {
   const [index, setIndex] = useState(0)
   const nextRef = useRef<HTMLButtonElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const tap = isMobile ? 'Tap' : 'Click'
   const pick = (desktop: Shot, phone: string, phoneAlt = desktop.alt): Shot =>
-    isMobile ? { src: phone, width: 958, height: 720, alt: phoneAlt } : desktop
+    isMobile ? { src: phone, width: 1170, height: 879, alt: phoneAlt } : desktop
 
   const steps: Step[] = [
     {
@@ -162,6 +163,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   }, [index])
 
   useEffect(() => {
+    // Each step starts at its top (the card only scrolls on very short screens).
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
     // preventScroll: on phones scrolling to the button would hide the step's text.
     nextRef.current?.focus({ preventScroll: true })
   }, [index])
@@ -194,8 +197,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
           </div>
           <div className="tutorial-header-actions">
             {index < last && (
-              <button className="welcome-link tutorial-skip" onClick={onClose}>
-                Skip
+              <button className="tutorial-skip" onClick={onClose}>
+                Skip tutorial
               </button>
             )}
             <button className="panel-close" aria-label="Close" onClick={onClose}>
@@ -204,9 +207,9 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
           </div>
         </div>
 
-        <div className="about-body tutorial-body">
-          <div className="tutorial-step" key={index}>
-            <span className={`tutorial-shot tutorial-shot-${index + 1}`}>
+        <div className="about-body tutorial-body" ref={bodyRef}>
+          <div className="tutorial-stage">
+            <span className={`tutorial-shot tutorial-shot-${index + 1}`} key={index}>
               <img
                 src={step.shot.src}
                 width={step.shot.width}
@@ -215,6 +218,26 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
                 decoding="async"
               />
             </span>
+            {index > 0 && (
+              <button
+                className="tutorial-arrow tutorial-arrow-prev"
+                aria-label="Previous step"
+                onClick={() => go(index - 1)}
+              >
+                <ChevronLeft size={20} />
+              </button>
+            )}
+            {index < last && (
+              <button
+                className="tutorial-arrow tutorial-arrow-next"
+                aria-label="Next step"
+                onClick={() => go(index + 1)}
+              >
+                <ChevronRight size={20} />
+              </button>
+            )}
+          </div>
+          <div className="tutorial-step" key={index}>
             <h2 id="welcome-title">{step.title}</h2>
             <p>{step.text}</p>
           </div>
