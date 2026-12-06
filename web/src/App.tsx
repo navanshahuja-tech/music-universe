@@ -33,7 +33,7 @@ import {
 import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
 import { WelcomePanel } from './WelcomePanel'
-import { dataUrl } from './dataUrl'
+import { dataSize, dataUrl } from './dataUrl'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
 import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
@@ -41,16 +41,7 @@ import { LabelGrid } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { createMapLayers, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
-import {
-  dotOpacity,
-  dustFamilies,
-  dustOpacity,
-  matchesTier2,
-  TIER2_LABEL_ZOOM,
-  tier2Point,
-  type Tier2Filters,
-} from './tier2'
-import { fetchTier2Artist, useTier2Dust, useTier2Tiles } from './lib/useTier2'
+import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
 import { isRepeatLoad, startVisit } from './lib/visit'
 import { normalizeName, searchLocal, type SearchResult } from './lib/search'
@@ -64,11 +55,12 @@ import {
   fameTierIndex,
   popularityTier,
   rankPopularity,
+  UNKNOWN_ERA,
   type RawMapPoint,
 } from './popularity'
 import { StagePanel } from './StagePanel'
 import { ExplorePanel } from './ExplorePanel'
-import { artistTypeOf, regionOf } from './places'
+import { artistTypeOf, regionOf, UNKNOWN_REGION } from './places'
 import {
   angularDistance,
   centroid,
@@ -367,6 +359,8 @@ function markWelcomeSeen(): void {
 function App() {
   const [bands, setBands] = useState<MapPoint[]>([])
   const [loading, setLoading] = useState(true)
+  /** Share of the map file downloaded (0–1), or null when the size is unknown. */
+  const [loadProgress, setLoadProgress] = useState<number | null>(0)
   const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -475,17 +469,6 @@ function App() {
     placeFilter.size > 0 ||
     statusFilter.size > 0 ||
     typeFilter.size > 0
-  const tier2Filters = useMemo<Tier2Filters>(
-    () => ({
-      genre: genreFilter,
-      fame: fameFilter,
-      era: eraFilter,
-      place: placeFilter,
-      status: statusFilter,
-      type: typeFilter,
-    }),
-    [eraFilter, fameFilter, genreFilter, placeFilter, statusFilter, typeFilter],
-  )
   const matchesAll = useCallback(
     (band: MapPoint) =>
       matchesFilter(band, genreFilter) &&
@@ -622,11 +605,9 @@ function App() {
 
   useEffect(() => {
     let active = true
-    fetch(dataUrl('map_points.json'))
-      .then((response) => {
-        if (!response.ok) throw new Error(`Could not load map_points.json (${response.status})`)
-        return response.json() as Promise<RawMapPoint[]>
-      })
+    fetchJsonWithProgress<RawMapPoint[]>(dataUrl('map_points.json'), dataSize('map_points.json'), (fraction) => {
+      if (active) setLoadProgress(fraction)
+    })
       .then((data) => {
         if (!active) return
         const ranks = rankPopularity(data)
@@ -789,7 +770,7 @@ function App() {
     setSearchQuery(band.name)
     setSearchOpen(false)
     setHoveredBand(null)
-    track('panel_opened', band.id, band.tier === 2 ? { tier: 2 } : undefined)
+    track('panel_opened', band.id)
 
     const client = supabase
     if (!client) {
@@ -915,8 +896,21 @@ function App() {
 
   const resultToBand = useCallback(
     (result: SearchResult): MapPoint =>
-      // Not on the map: a Tier 2 artist (the search covers the whole table).
-      bandsById.get(result.id) ?? tier2Point(result),
+      bandsById.get(result.id) ?? {
+        id: result.id,
+        name: result.name,
+        x: result.x,
+        y: result.y,
+        g: result.primary_genre,
+        f: OTHER_FAMILY.id,
+        p: result.popularity,
+        s: 0,
+        fp: 0,
+        ft: 4,
+        er: UNKNOWN_ERA,
+        rg: UNKNOWN_REGION,
+        ty: 'other',
+      },
     [bandsById],
   )
 
@@ -1005,36 +999,6 @@ function App() {
     [bandsByPopularity],
   )
 
-  // Tier 2 (tier2.ts): dust from a static file and, zoomed in, clickable dots by tile.
-  // 2D map only; both load after the map is drawn.
-  const tier2Enabled = mapDrawn && viewMode === '2d'
-  const tier2Dust = useTier2Dust(tier2Enabled, isMobile)
-  const viewTargetX = viewState.target?.[0] ?? 0
-  const viewTargetY = viewState.target?.[1] ?? 0
-  const viewTarget = useMemo<[number, number]>(() => [viewTargetX, viewTargetY], [viewTargetX, viewTargetY])
-  const viewZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
-  const tier2Loaded = useTier2Tiles(tier2Enabled, viewTarget, viewZoom, stageSize.width, stageSize.height)
-  const tier2Dots = useMemo(
-    () => tier2Loaded.filter((band) => matchesTier2(band, tier2Filters)),
-    [tier2Loaded, tier2Filters],
-  )
-  const dustFamilyFilter = dustFamilies(tier2Filters)
-  const dustColorKey =
-    dustFamilyFilter === null ? 'all' : dustFamilyFilter === 'none' ? 'none' : [...dustFamilyFilter].join(',')
-  const dustColors = useMemo(() => {
-    const dust = tier2Dust.dust
-    if (!dust) return null
-    const palette = dust.families.map((id) => {
-      const shown = dustColorKey === 'all' || dustColorKey.split(',').includes(id)
-      return [...familyOf(id).color, shown ? 255 : 0]
-    })
-    const colors = new Uint8Array(dust.count * 4)
-    for (let index = 0; index < dust.count; index += 1) {
-      colors.set(palette[dust.familyIndex[index]] ?? [0, 0, 0, 0], index * 4)
-    }
-    return colors
-  }, [dustColorKey, tier2Dust.dust])
-
   const visibleLabels = useMemo(() => {
     if (!stageSize.width || !stageSize.height) return []
     const targetX = viewState.target?.[0] ?? 0
@@ -1062,19 +1026,12 @@ function App() {
       ...(tasteShown ? tastePicks : []),
     ]
     const priorityIds = new Set(priority.map((band) => band.id))
-    // Tier 2 names come after every map artist, once zoomed in (tier2Dots are
-    // already filtered and most popular first).
-    const tier2Candidates = zoom >= TIER2_LABEL_ZOOM ? tier2Dots : []
     const candidates = priority.length
-      ? [
-          ...priority,
-          ...bandsByPopularity.filter((band) => !priorityIds.has(band.id)),
-          ...tier2Candidates.filter((band) => !priorityIds.has(band.id)),
-        ]
-      : [...bandsByPopularity, ...tier2Candidates]
+      ? [...priority, ...bandsByPopularity.filter((band) => !priorityIds.has(band.id))]
+      : bandsByPopularity
     for (const band of candidates) {
       if (labels.length >= MAX_LABELS) break
-      if (!priorityIds.has(band.id) && band.tier !== 2 && !matchesAll(band)) continue
+      if (!priorityIds.has(band.id) && !matchesAll(band)) continue
       const x = stageSize.width / 2 + (band.x - targetX) * scale
       const y = stageSize.height / 2 - (band.y - targetY) * scale
       if (x < 0 || y < 9 || x > stageSize.width || y > stageSize.height - 9) continue
@@ -1096,7 +1053,6 @@ function App() {
     tasteCentres,
     tastePicks,
     tasteShown,
-    tier2Dots,
     viewState.target,
     viewState.zoom,
   ])
@@ -1367,7 +1323,7 @@ function App() {
     ? sizeZoomForGlobe(effectiveZoom(globeViewState), Math.min(stageSize.width, stageSize.height), INITIAL_ZOOM)
     : INITIAL_ZOOM
   const activeSizeZoom = viewMode === '3d' ? globeSizeZoom : currentZoom
-  // Quantized so the 75k-point attribute update only happens every half zoom level.
+  // Quantized so the per-point attribute update only happens every half zoom level.
   const zoomStep = Math.round(activeSizeZoom * 2) / 2
   const starThreshold = useMemo(() => {
     const stars = Math.round(STARS_AT_INITIAL_ZOOM * 4 ** (zoomStep - INITIAL_ZOOM))
@@ -1750,26 +1706,8 @@ function App() {
         labelCharacters,
         starThreshold,
         taste: tasteLayer2d,
-        tier2: {
-          dust:
-            tier2Dust.dust && dustColors && dustColorKey !== 'none'
-              ? {
-                  length: tier2Dust.shown,
-                  positions: tier2Dust.dust.positions,
-                  colors: dustColors,
-                  colorKey: dustColorKey,
-                  opacity: dustOpacity(currentZoom),
-                }
-              : null,
-          dots: tier2Dots,
-          dotOpacity: dotOpacity(currentZoom),
-        },
       }),
     [
-      dustColorKey,
-      dustColors,
-      tier2Dots,
-      tier2Dust,
       bandsDrawOrder,
       currentZoom,
       labelCharacters,
@@ -1946,44 +1884,12 @@ function App() {
         setArrivalNote('welcome')
         if (isMobile) setDetailExpanded(true)
       }
-    } else if (id && selectedBand?.id === id) {
-      // A Tier 2 artist that is already open (e.g. a back/forward step to it).
-    } else if (id) {
-      // Not on the map: maybe a Tier 2 artist, which only the database has. Marked
-      // pending so the address keeps the id while it loads.
-      pendingUrlArtistRef.current = id
-      const request = detailRequestRef.current
-      void fetchTier2Artist(id).then((tier2) => {
-        // The address moved on, or another artist was opened, while this was loading.
-        if (pendingUrlArtistRef.current !== id) return
-        if (detailRequestRef.current !== request) {
-          pendingUrlArtistRef.current = null
-          return
-        }
-        if (tier2) {
-          flyToBand(tier2)
-          if (!fromHistory && !isRepeatLoad()) track('deep_link_opened', tier2.id, { shared, tier: 2 })
-          if (!fromHistory && !hasSeenWelcome()) {
-            setArrivalNote('welcome')
-            if (isMobile) setDetailExpanded(true)
-          }
-          return
-        }
-        pendingUrlArtistRef.current = null
-        // Drop the unknown id from the address, as for any other missing artist.
-        const next = new URLSearchParams(window.location.search)
-        next.delete('artist')
-        const search = next.toString()
-        const { pathname, hash } = window.location
-        window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
-        if (selectedBand) closeDetails()
-        if (!fromHistory) {
-          setArrivalNote('missing')
-          if (!hasSeenWelcome()) setWelcomeOpen(true)
-        }
-      })
-    } else if (selectedBand) {
-      closeDetails()
+    } else {
+      if (selectedBand) closeDetails()
+      if (id && !fromHistory) {
+        setArrivalNote('missing')
+        if (!hasSeenWelcome()) setWelcomeOpen(true)
+      }
     }
   }
   const applyUrlRef = useRef(applyUrl)
@@ -2452,11 +2358,25 @@ function App() {
         <div className="map-crosshair crosshair-two" />
 
         {loading && (
-          <div className="loading-state">
+          <div className="loading-state" role="status">
             <span className="loading-orbit">
               <span />
             </span>
-            <span>Gathering the constellation…</span>
+            <span>{loadProgress === 1 ? 'Drawing the map…' : 'Gathering the constellation…'}</span>
+            <span
+              className="loading-progress"
+              role="progressbar"
+              aria-label="Loading the artist map"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={loadProgress === null ? undefined : Math.round(loadProgress * 100)}
+            >
+              <span
+                className={loadProgress === null ? 'indeterminate' : undefined}
+                style={loadProgress === null ? undefined : { width: `${loadProgress * 100}%` }}
+              />
+            </span>
+            {loadProgress !== null && <span className="loading-percent">{Math.round(loadProgress * 100)}%</span>}
           </div>
         )}
         {loadError && (
@@ -2792,7 +2712,7 @@ function App() {
         <div className="arrival-note" role="status">
           <span>
             {arrivalNote === 'welcome'
-              ? 'My Music Universe maps about 75,000 artists by how they sound: similar artists sit close together.'
+              ? 'My Music Universe maps about 150,000 artists by how they sound: similar artists sit close together.'
               : 'That artist link isn’t on the map. Try searching for the name instead.'}
           </span>
           {arrivalNote === 'welcome' && (

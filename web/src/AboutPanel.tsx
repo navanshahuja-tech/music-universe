@@ -51,13 +51,15 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
           <section>
             <h3>Where an artist sits</h3>
             <p>
-              Position comes from one thing only: the <b>tags</b> MusicBrainz listeners have
-              given each artist (genres such as “thrash metal”, “bhangra” or “shoegaze”). No
-              audio, sales or streaming data is used.
+              Position comes from one thing only: <b>tags</b>, genres such as “thrash
+              metal”, “bhangra” or “shoegaze”. They come from what MusicBrainz listeners have
+              given each artist and their albums, and from the genres and styles Discogs files
+              their releases under. No audio, sales or streaming data is used.
             </p>
             <ol>
               <li>
-                Each artist’s tags become a profile. Curated genres count more, while
+                Each artist’s tags become a profile. The artist’s own tags count most, album
+                and Discogs tags fill the gaps. Curated genres count more, while
                 non-musical tags (“british”, “female vocalist”), spam and self-name tags
                 count less or are removed.
               </li>
@@ -97,13 +99,6 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
               <li>
                 <b>Lines</b> from a selected artist go to its 5 most similar artists,
                 measured on the full tag profiles rather than on the map.
-              </li>
-              <li>
-                <b>Dust</b>: on the flat map, about 200,000 more artists (the next most
-                tagged after the map’s 75,000) appear as faint specks around their
-                neighbourhoods. Zoom in and they become small dots you can open. They can
-                be filtered by genre, count as underground for fame, and are hidden by the
-                era, place, status and type filters, which don’t know them yet.
               </li>
             </ul>
           </section>
@@ -184,8 +179,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 unusual ones, are placed less reliably.
               </li>
               <li>
-                Only the roughly 75,000 most-tagged MusicBrainz artists are on the map
-                itself, plus the dust of the next 200,000 on the flat map. Test
+                Only artists with at least 3 genre tags are included, the 150,000 most popular
+                of them, so every dot has enough to be placed by. Test
                 entries, things that aren’t music (such as rain-sound channels, audiobooks
                 and politicians’ speeches) and white-power hate music are left out.
               </li>
@@ -201,7 +196,12 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             <a href="https://musicbrainz.org" target="_blank" rel="noreferrer">
               MusicBrainz
             </a>
-            : core artist data CC0; tags and ratings CC BY-NC-SA 3.0. Built with TF-IDF tag
+            : core artist data CC0; tags and ratings CC BY-NC-SA 3.0. Release genres and
+            styles from{' '}
+            <a href="https://data.discogs.com" target="_blank" rel="noreferrer">
+              Discogs
+            </a>{' '}
+            data dumps (CC0). Built with TF-IDF tag
             profiles, exact cosine neighbours and UMAP.
           </p>
 

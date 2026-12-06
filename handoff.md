@@ -205,11 +205,11 @@ Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #2
 4. **Optional:** raise Wikipedia coverage for the top 10,000 with name-based Wikipedia matching (must avoid wrong-article matches).
 5. **Optional, paid:** Google brand verification (see "Known limitation" above).
 6. **Optional:** let users delete their account themselves. Today the privacy policy asks them to contact the support email on Google's sign-in screen.
-7. **Monthly artist sync (two tiers):** `pipeline/sync_artists.py` and `.github/workflows/sync-artists.yml` (README, "Monthly artist sync").
-   - One-time setup: run `pipeline/tier2_migration.sql` then `pipeline/tier2_lookup_migration.sql` (family column, spatial index for Tier 2), add the `SUPABASE_DB_URL` secret (Session pooler URL), and allow Actions to create pull requests.
-   - Then start the workflow once by hand and watch its time and memory on the free runner.
-   - Done 2026-12-05: setup, the first sync (#39: 75,000 + 197,466 artists) and Wikipedia links, which the workflow now refreshes too.
-   - Tier 2 is drawn on the 2D map: dust from `web/public/tier2_dust.bin`, and clickable dots by tile from `get_tier2_in_box` (README, "On the 2D map"). Follow-up: Tier 2 on the globe.
+7. **Monthly artist sync:** `pipeline/sync_artists.py`, `pipeline/tag_sources.py` and `.github/workflows/sync-artists.yml` (README, "Monthly artist sync").
+   - One-time setup (done): `pipeline/tier2_migration.sql`, the `SUPABASE_DB_URL` secret (Session pooler URL), and Actions allowed to create pull requests.
+   - Done 2026-12-05: the first sync (#39: 75,000 on the map + 197,466 Tier 2 artists) and Wikipedia links, which the workflow now refreshes too.
+   - 2026-12-06: Tier 2 dropped, at the owner's request (dots that weren't clickable artists, visible patterns). The map is now the top 150,000 artists with ≥ 3 music tags, from their own tags plus album tags and Discogs styles. Everyone else leaves the database at the next sync's upload, except starred artists. After that, run `pipeline/drop_tier2_lookup.sql` once.
+   - Next: grow the map as far as its quality holds (`report_only` run for counts per size; the build's quality numbers). The map file must stay under Cloudflare's 25 MiB per file, about 170,000 artists; beyond that it has to be split into several files.
 8. **Locally:** switch to the latest `main`:
 
 ```bash

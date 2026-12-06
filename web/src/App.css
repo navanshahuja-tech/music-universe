@@ -935,6 +935,43 @@
   box-shadow: 0 0 18px #a4f5d9;
 }
 
+.loading-progress {
+  position: relative;
+  display: block;
+  width: min(220px, 60vw);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(164, 245, 217, 0.14);
+}
+
+.loading-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #a4f5d9;
+  box-shadow: 0 0 10px rgba(164, 245, 217, 0.6);
+  transition: width 0.2s ease-out;
+}
+
+.loading-progress > .indeterminate {
+  width: 30%;
+  animation: loading-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes loading-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.loading-percent {
+  font-variant-numeric: tabular-nums;
+}
+
 .load-error {
   max-width: min(360px, calc(100vw - 40px));
   align-items: flex-start;
@@ -3667,4 +3704,12 @@ button.taste-pick {
 span.taste-top {
   color: #ff8fa8;
   cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-progress > .indeterminate {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
 }

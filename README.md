@@ -1,6 +1,6 @@
 # Music Universe
 
-A 2D similarity map of the roughly 75,000 most-tagged artists in MusicBrainz.
+A 2D similarity map of the roughly 150,000 best-tagged artists in MusicBrainz.
 
 ```
 data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_points.json   ──► web/public/ (static map data)
@@ -27,8 +27,10 @@ data/artist.tar.xz ──► build_musicbrainz_map.py ──► output/map_point
 | `supabase/migrations/20261204000000_create_favourites.sql` | `favourites` table: each signed-in user's starred artists (RLS: own rows only) |
 | `supabase/migrations/20261205000000_add_band_wiki.sql` | `wikidata_id` and `wiki_title` columns (artist bios) |
 | `supabase/migrations/20261205010000_create_events.sql` | `events` table: anonymous usage events (insert-only) |
-| `pipeline/sync_artists.py` | Monthly two-tier sync: latest dump → map (Tier 1) + database-only Tier 2 → Supabase |
-| `pipeline/tier2_migration.sql` | `tier` / `synced_at` columns, `idx_bands_tier_xy`, `get_tier2_in_box` RPC |
+| `pipeline/sync_artists.py` | Monthly sync: latest dumps → map of well-tagged artists → Supabase |
+| `pipeline/tag_sources.py` | Album tags (MusicBrainz release groups) and Discogs styles for the sync |
+| `pipeline/tier2_migration.sql` | `tier` / `synced_at` columns |
+| `pipeline/drop_tier2_lookup.sql` | Removes the old Tier 2 lookup (`get_tier2_in_box`, its index) |
 | `.github/workflows/sync-artists.yml` | Runs the sync monthly and opens a PR with the new map |
 | `build_wiki_links.py` | Links mapped artists to English Wikipedia through the dump's Wikidata ids |
 | `data/artist.tar.xz` | MusicBrainz JSON artist dump (ignored by git) |
@@ -204,74 +206,62 @@ Security: `anon` and `authenticated` get `SELECT` on `bands` plus `EXECUTE` on
 `search_bands` and nothing else. RLS is enabled. Only the publishable/anon key ever
 reaches the browser.
 
-### Monthly artist sync (two tiers)
+### Monthly artist sync
 
-`pipeline/sync_artists.py` rebuilds everything from the **latest** MusicBrainz dump:
+`pipeline/sync_artists.py` rebuilds the map from the **latest** dumps. The map holds the top artists (`--map-size`, default 150,000), most popular first, that have **at least 3 music tags**. Artists below that bar aren't on the map or in the database, so every dot has enough data to sit near similar artists.
 
-- **Tier 1:** the top 75,000 artists by popularity. They form the map, in `web/public/map_points.json` and `map_points_sphere.json`.
-- **Tier 2:** the next artists, up to 300,000 in total. Their rows live only in `public.bands`. The map file `web/public/tier2_dust.bin` holds just their positions and genre families, for drawing them as faint dust.
+Tags come from three free sources (`pipeline/tag_sources.py`):
+- the artist's own MusicBrainz tags and genres (`artist.tar.xz`);
+- the tags and genres of their albums, EPs and singles, credited to every artist on the release group (`release-group.tar.xz`, ~1.3 GB);
+- the genres and styles of their Discogs master releases (CC0 monthly dump, `masters.xml.gz`, ~600 MB), through the Discogs link on the MusicBrainz artist.
 
-It reuses `build_musicbrainz_map.py`, so the ranking, the filters, the genre families and the file formats are the same as above.
+Each album or master adds 0.5 to a tag, up to 3 per tag, so an artist's own tags (votes × 1–1.5) still count most. A music tag is a curated genre (MusicBrainz or Discogs) or a tag matching a genre-family rule, used by at least 3 artists. In the December 2026 dumps, 481,179 artists qualify (67,702 from their own tags alone), and 155,482 of them have some popularity.
 
-How it lays the artists out:
-- **Tier 1** gets the usual exact-neighbour UMAP.
-- **Tier 2** is placed with `umap_model.transform()` in batches of 25,000. It uses Tier 1's tag vocabulary and IDF, plus an exact cosine neighbour search, and the same ±1000 frame. Tier 2 artists that share no tag with Tier 1 go near their genre family's centre. Afterwards, Tier 2 artists closer than 0.2 units are pushed apart, from each other and from Tier 1 dots (Tier 1 doesn’t move). Artists stacked on the same spot (identical tags, up to ~12,000 at once) are first scattered into a soft random cloud around the stack’s most popular artist.
-- **Similar artists** (`similar_ids`) are chosen from Tier 1 only, for both tiers, because those are the artists the app can show.
+It reuses `build_musicbrainz_map.py`, so the ranking, the filters, the genre families, the exact-neighbour UMAP layout, the similar artists and the file formats are the same as above. Artists with identical tags (which UMAP puts on one spot) are first scattered into a soft cloud around the most popular of them, then pushed apart like every other dot.
+
+Each build reports the map's quality on the run page and in `pipeline/last_sync.json`: the share of each artist's 10 nearest dots in its genre family, the share of its similar artists in its family, and how many artists sit in clumps of 20+ identical tag sets.
 
 ```bash
 pip install -r pipeline/requirements.txt
 # quick local test with a dump you already have; writes to a temp folder, no database
-python pipeline/sync_artists.py --input data/artist.tar.xz --limit 2000 --tier1-size 500 --dry-run
+python pipeline/sync_artists.py --input data/artist.tar.xz --no-extra-tags --limit 2000 --map-size 500 --dry-run
 ```
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--tier1-size` / `--total-size` | 75000 / 300000 | Artists on the map / artists in the database |
-| `--limit` | none | Stop after N matching artists |
-| `--min-tags` | 1 | Fewest genres/tags an artist needs |
+| `--map-size` | 150000 | Most artists on the map (the map file must stay under Cloudflare's 25 MiB) |
+| `--min-music-tags` | 3 | Fewest music tags an artist needs |
+| `--limit` | none | Stop after N artists |
 | `--input` | download | Local `artist.tar.xz` (otherwise the latest dump is downloaded) |
+| `--release-group` / `--discogs-masters` | download | Local album and Discogs dumps |
+| `--no-extra-tags` | off | Only the artists' own tags |
+| `--report` | off | Only count how many artists qualify, and what each map size would hold |
 | `--dry-run` | off | Everything goes to a temp folder; the database isn't touched |
 | `--no-upload` | off | Write the files but don't touch the database (used by the workflow) |
 | `--upload-from` | none | Only upsert a `bands_sync.csv.gz` |
-| `--force` | off | Upload even if Tier 1 would shrink below 90% of today's |
+| `--force` | off | Upload even if the map would shrink below 90% of today's |
+| `--keep-dump PATH` | off | Move the downloaded artist dump to `PATH` (the workflow passes it to `build_wiki_links.py`) |
 
 **Upload** (`--upload-from`, or a normal run without `--no-upload`):
-- `psycopg2` `execute_values` upserts in batches of 5,000, with `ON CONFLICT (id)` and a commit per batch. Every row gets `tier`, `family` (its genre family) and `synced_at`. `wikidata_id` and `wiki_title` are left alone.
-- Then rows this sync didn't write are deleted, except starred artists (the favourites foreign key is `RESTRICT`), which stay as Tier 2.
+- `psycopg2` `execute_values` upserts in batches of 5,000, with `ON CONFLICT (id)` and a commit per batch. Every row gets `tier` 1, `family` (its genre family) and `synced_at`. `wikidata_id` and `wiki_title` are left alone.
+- Then rows this sync didn't write are deleted, except starred artists (the favourites foreign key is `RESTRICT`), which stay with `tier` 2: off the map, but still in the user's favourites.
 
-**Automation** (`.github/workflows/sync-artists.yml`): on the 1st of each month at 03:00 UTC, or from *Run workflow*:
+**Automation** (`.github/workflows/sync-artists.yml`): on the 1st of each month at 03:00 UTC, or from *Run workflow* (optionally with a `map_size`):
 1. The *build* job builds the map and looks up the map artists' English Wikipedia articles with `build_wiki_links.py`, using the dump it just downloaded and only public APIs. If Wikidata is down, the map still ships and the database keeps last month's links.
 2. It checks the site with the new map (lint, unit tests, build, smoke tests).
-3. It saves every row and the links as the `bands-sync` artifact (kept 30 days) and opens a pull request with the new map files.
+3. It saves every row and the links as the `bands-sync` artifact (kept 30 days) and opens a pull request with the new map files and the quality numbers.
 4. Merging that pull request deploys the map and starts the *apply* job, which upserts the artifact into Supabase and then writes the Wikipedia links.
+
+*Run workflow* with `report_only` only writes the counts per map size to the run page.
 
 The map is laid out afresh each month. Artists keep their neighbours, but the overall shape can change.
 
 One-time setup:
-1. Run `pipeline/tier2_migration.sql` in the Supabase SQL Editor. It marks today's artists as Tier 1. Then run `pipeline/tier2_lookup_migration.sql`. It adds the `family` column and a spatial index for Tier 2, and makes `get_tier2_in_box` return `family`, at most 1,000 rows, most popular first.
+1. Run `pipeline/tier2_migration.sql` in the Supabase SQL Editor (the `tier` and `synced_at` columns).
 2. Add the repository secret `SUPABASE_DB_URL` with the **Session pooler** connection string (GitHub runners have no IPv6).
 3. Settings → Actions → General → tick **Allow GitHub Actions to create and approve pull requests**.
 
-**On the 2D map** (`web/src/tier2.ts`, `web/src/lib/useTier2.ts`):
-- Tier 2 is drawn as faint dust from `tier2_dust.bin`, loaded after the map. Phones take the more popular half.
-- From zoom 3, the visible area is fetched in tiles of 256–512 px on screen with `get_tier2_in_box`: up to 1,000 artists per tile, most popular first, at most 6 requests at a time, 400 tiles cached. The tiles become clickable dots, and the dust fades out between zoom 5 and 7.5, once the small tiles cover what it showed.
-- Tier 2 names join the labels from zoom 5.
-- Links to a Tier 2 artist (`?artist=<id>`) look the artist up in `bands`.
-- Filters: genre and family filters apply, and Tier 2 counts as underground for fame. Era, place, status and type filters hide Tier 2, because those fields aren't loaded.
-- `panel_opened` and `deep_link_opened` carry `tier: 2`.
-
-The globe doesn't draw Tier 2 yet. Only map artists get Wikipedia links; the upload clears links for artists that leave the map.
-
-Other flags: `--keep-dump PATH` moves the downloaded dump to `PATH` instead of deleting it (the workflow passes it to `build_wiki_links.py`).
-
-`tier2_dust.bin` format (little-endian):
-- `MUD1`;
-- a uint32 header length;
-- a JSON header (`count`, `families`, `bounds` `[min_x, min_y, max_x, max_y]`, `dump`), padded with spaces to a multiple of 4 bytes;
-- `count` × (x, y) uint16 pairs spread over the bounds (about 0.03 units of precision);
-- `count` uint8 indexes into `families`.
-
-Rows are most popular first, so a reader can take only the first part.
+Only map artists get Wikipedia links; the upload clears links for artists that leave the map.
 
 ### Sign-in and favourites
 
@@ -489,7 +479,7 @@ levels (`fameLiftScale`). deck.gl sizes "pixels" by perspective relative to the
 surface, so lifted artists near a close camera were magnified; flattening on approach
 keeps zoomed-in reading exact.
 
-Why fame and not age: popularity exists for all 75,000 artists. `begin_year` exists
+Why fame and not age: popularity exists for every map artist. `begin_year` exists
 for only 66%, and for people it is the birth year, not the start of their career.
 Putting underground artists deep inside the sphere was rejected because the camera
 can't enter the globe, so deep artists would always be thousands of km away and

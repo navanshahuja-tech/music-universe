@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -9,7 +9,7 @@ import { defineConfig } from 'vite'
  * years added to map_points.json) is ignored by anyone who visited recently.
  */
 function dataVersions(): Record<string, string> {
-  const files = ['map_points.json', 'map_points_sphere.json', 'festivals.json', 'tier2_dust.bin']
+  const files = ['map_points.json', 'map_points_sphere.json', 'festivals.json']
   return Object.fromEntries(
     files.map((name) => {
       const path = new URL(`./public/${name}`, import.meta.url)
@@ -21,11 +21,26 @@ function dataVersions(): Record<string, string> {
   )
 }
 
+/**
+ * Size in bytes of each data file in public/, so the first load can show real progress
+ * (the host compresses the files, so the download's Content-Length can't be used).
+ */
+function dataSizes(): Record<string, number> {
+  const files = ['map_points.json']
+  return Object.fromEntries(
+    files.map((name) => {
+      const path = new URL(`./public/${name}`, import.meta.url)
+      return [name, existsSync(path) ? statSync(path).size : 0]
+    }),
+  )
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
   define: {
     __DATA_VERSIONS__: JSON.stringify(dataVersions()),
+    __DATA_SIZES__: JSON.stringify(dataSizes()),
   },
   build: {
     // deck.gl (2D map + 3D globe layers) is one ~950 kB vendor chunk (~265 kB gzip),
