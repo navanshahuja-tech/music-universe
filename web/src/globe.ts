@@ -401,6 +401,35 @@ function estimateLabelWidth(name: string): number {
   return Math.max(26, labelTextWidth(name))
 }
 
+/** Per-artist numbers for the label fast path, aligned with the ordered artists. */
+export type OrderedLabelTraits = {
+  /** fameLiftMeters at full fame height. */
+  lift: Float32Array
+  /** Dot radius before zoom scaling (baseDotRadius). */
+  radius: Float32Array
+  /** Estimated label width in pixels. */
+  width: Float32Array
+}
+
+/**
+ * Worked out once per artist list, so placing labels while the globe turns is
+ * array reads instead of powers and name lookups for tens of thousands of artists.
+ */
+export function orderedLabelTraits(
+  ordered: MapPoint[],
+  baseRadius: (band: MapPoint) => number,
+): OrderedLabelTraits {
+  const lift = new Float32Array(ordered.length)
+  const radius = new Float32Array(ordered.length)
+  const width = new Float32Array(ordered.length)
+  ordered.forEach((band, index) => {
+    lift[index] = fameLiftMeters(band.s)
+    radius[index] = baseRadius(band)
+    width[index] = estimateLabelWidth(band.name)
+  })
+  return { lift, radius, width }
+}
+
 /**
  * Overlap-free label placement for the globe: same rules as the 2D map (priority
  * artists first, then by size score; never under the floating panels), using the
@@ -411,11 +440,13 @@ export function placeGlobeLabels({
   ordered,
   orderedUnits,
   orderedWorld,
+  orderedTraits,
   position,
   view,
   project,
-  liftOf,
-  radiusOf,
+  liftScale,
+  baseRadiusOf,
+  radiusAt,
   width,
   height,
   obstacles,
@@ -434,12 +465,17 @@ export function placeGlobeLabels({
   orderedUnits: Float32Array
   /** deck.gl world directions aligned with `ordered` (see deckGlobeDirection). */
   orderedWorld: Float64Array
+  /** Lift, base radius and label width aligned with `ordered` (orderedLabelTraits). */
+  orderedTraits: OrderedLabelTraits
   position: (band: MapPoint) => [number, number] | undefined
   view: GlobeState
   project: (lon: number, lat: number, extraAltitude?: number) => [number, number] | null
-  /** Fame height of an artist in meters (0 when fame height is off). */
-  liftOf: (band: MapPoint) => number
-  radiusOf: (band: MapPoint) => number
+  /** Share of fameLiftMeters applied (0 when fame height is off). */
+  liftScale: number
+  /** Dot radius before zoom scaling (baseDotRadius), for the priority artists. */
+  baseRadiusOf: (band: MapPoint) => number
+  /** On-screen dot radius for a base radius (dotRadiusAt). */
+  radiusAt: (base: number) => number
   width: number
   height: number
   obstacles: Rect[]
@@ -460,11 +496,11 @@ export function placeGlobeLabels({
   const tryPlace = (band: MapPoint) => {
     const lonLat = position(band)
     if (!lonLat) return
-    const screen = project(lonLat[0], lonLat[1], liftOf(band))
+    const screen = project(lonLat[0], lonLat[1], fameLiftMeters(band.s) * liftScale)
     if (!screen) return
     const [x, y] = screen
     if (x < 0 || y < 9 || x > width || y > height - 9) return
-    const left = x + radiusOf(band) + 4
+    const left = x + radiusAt(baseRadiusOf(band)) + 4
     const box = { left, top: y - 9, right: left + estimateLabelWidth(band.name), bottom: y + 9 }
     if (box.right > width || grid.collides(box)) return
     grid.add(box)
@@ -492,6 +528,7 @@ export function placeGlobeLabels({
   const baseAltitude = globeAltitude(effectiveZoom(view))
   // Same facing cut-off as makeGlobeProjector (minFacing 0.15) and the reach test.
   const threshold = Math.max(minDot, 0.15)
+  const { lift, radius: baseRadius, width: labelWidth } = orderedTraits
   for (let index = 0; index < ordered.length; index += 1) {
     if (labels.length >= maxLabels) break
     const k = index * 3
@@ -499,9 +536,7 @@ export function placeGlobeLabels({
     if (!(orderedUnits[k] * cx + orderedUnits[k + 1] * cy + orderedUnits[k + 2] * cz >= threshold)) {
       continue
     }
-    const band = ordered[index]
-    if (priorityIds.has(band.id) || !include(band)) continue
-    const radius = ((baseAltitude + liftOf(band)) / EARTH_RADIUS_METERS + 1) * DECK_GLOBE_RADIUS
+    const radius = ((baseAltitude + lift[index] * liftScale) / EARTH_RADIUS_METERS + 1) * DECK_GLOBE_RADIUS
     const wx = orderedWorld[k] * radius
     const wy = orderedWorld[k + 1] * radius
     const wz = orderedWorld[k + 2] * radius
@@ -510,9 +545,14 @@ export function placeGlobeLabels({
     const x = (m[0] * wx + m[4] * wy + m[8] * wz + m[12]) / w
     const y = (m[1] * wx + m[5] * wy + m[9] * wz + m[13]) / w
     if (x < 0 || y < 9 || x > width || y > height - 9) continue
-    const left = x + radiusOf(band) + 4
-    const box = { left, top: y - 9, right: left + estimateLabelWidth(band.name), bottom: y + 9 }
-    if (box.right > width || grid.collides(box)) continue
+    const left = x + radiusAt(baseRadius[index]) + 4
+    const right = left + labelWidth[index]
+    if (right > width) continue
+    // Cheapest tests first: this runs for every artist facing the camera.
+    const box = { left, top: y - 9, right, bottom: y + 9 }
+    if (grid.collides(box)) continue
+    const band = ordered[index]
+    if (priorityIds.has(band.id) || !include(band)) continue
     grid.add(box)
     labels.push(band)
   }

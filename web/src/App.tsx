@@ -40,13 +40,14 @@ import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
 import { LabelGrid } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
-import { createMapLayers, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
+import { baseDotRadius, createMapLayers, dotRadiusAt, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
 import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
 import { isRepeatLoad, startVisit } from './lib/visit'
 import { buildSearchIndex, createSearcher, matchRange, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { useDeckRecovery } from './lib/useDeckRecovery'
+import { useHeldWhileMoving } from './lib/useHeldWhileMoving'
 import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
 import {
   ERAS,
@@ -75,6 +76,7 @@ import {
   globeFitZoom,
   makeGlobeProjector,
   pixelsPerRadian,
+  orderedLabelTraits,
   placeGlobeLabels,
   fameLiftMeters,
   fameLiftScale,
@@ -126,6 +128,8 @@ const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
+/** How often globe labels are re-placed while the camera moves. */
+const LABEL_HOLD_MS = 150
 /** Bright "stars" on screen at the initial zoom; ×4 per zoom level (constant density). */
 const STARS_AT_INITIAL_ZOOM = 2500
 
@@ -1027,6 +1031,15 @@ function App() {
   // Camera flights are animated here rather than with deck.gl view-state transitions,
   // which report the final zoom immediately and stall when React re-renders mid-flight.
   const flightRef = useRef<number | null>(null)
+  // True while the user drags, pans, rotates or zooms the camera, and during its
+  // inertia; hover picking and label placement back off meanwhile.
+  const cameraMovingRef = useRef(false)
+  const [cameraMoving, setCameraMoving] = useState(false)
+  const noteCameraMoving = useCallback((moving: boolean) => {
+    if (cameraMovingRef.current === moving) return
+    cameraMovingRef.current = moving
+    setCameraMoving(moving)
+  }, [])
   const cancelFlight = useCallback(() => {
     if (flightRef.current !== null) cancelAnimationFrame(flightRef.current)
     flightRef.current = null
@@ -1318,6 +1331,11 @@ function App() {
     })
     return world
   }, [bandsByPopularity, globePositions])
+  // Lift, dot size and label width per artist, for the same label fast path.
+  const globeOrderedTraits = useMemo(
+    () => orderedLabelTraits(globePositions ? bandsByPopularity : [], baseDotRadius),
+    [bandsByPopularity, globePositions],
+  )
   const globeLift = globeAltitude(globeViewState ? effectiveZoom(globeViewState) : 0)
   // Fame height is full over the whole globe and eases to zero as you zoom in.
   const fameScale =
@@ -1482,10 +1500,19 @@ function App() {
     })
   }, [sharedTaste, tasteCentres, tastePicks, tasteShown, viewMode])
 
+  // While the camera moves, labels are re-placed for a held view a few times a second
+  // instead of on every frame (see useHeldWhileMoving).
+  const labelView = useHeldWhileMoving(globeViewState, cameraMoving, LABEL_HOLD_MS)
   const globeLabels = useMemo(() => {
-    if (viewMode !== '3d' || !globePositions || !globeViewState) return []
+    if (viewMode !== '3d' || !globePositions || !labelView) return []
     if (!stageSize.width || !stageSize.height) return []
-    const project = makeGlobeProjector(globeViewState, stageSize.width, stageSize.height)
+    const project = makeGlobeProjector(labelView, stageSize.width, stageSize.height)
+    // Sizes and fame lift from the held view too: they drift with latitude while the
+    // globe turns, and following them live would re-place labels every frame.
+    const shortSide = Math.min(stageSize.width, stageSize.height)
+    const labelZoom = effectiveZoom(labelView)
+    const labelSizeZoom = sizeZoomForGlobe(labelZoom, shortSide, INITIAL_ZOOM)
+    const labelLiftScale = fameHeight ? fameLiftScale(labelZoom, globeFitZoom(shortSide)) : 0
     const markers = tasteShown
       ? tasteCentres.flatMap((centre) => {
           const point = centre.globe ? project(centre.globe[0], centre.globe[1]) : null
@@ -1500,11 +1527,13 @@ function App() {
       ordered: bandsByPopularity,
       orderedUnits: globeOrderedUnits,
       orderedWorld: globeOrderedWorld,
+      orderedTraits: globeOrderedTraits,
       position: (band) => globePositions.get(band.id),
-      view: globeViewState,
+      view: labelView,
       project,
-      liftOf,
-      radiusOf: (band) => dotRadiusPixels(band, globeSizeZoom),
+      liftScale: labelLiftScale,
+      baseRadiusOf: baseDotRadius,
+      radiusAt: dotRadiusAt(labelSizeZoom),
       width: stageSize.width,
       height: stageSize.height,
       obstacles: markers.length ? [...overlayRects, ...markers] : overlayRects,
@@ -1517,9 +1546,9 @@ function App() {
     globePositions,
     globeOrderedUnits,
     globeOrderedWorld,
-    globeSizeZoom,
-    globeViewState,
-    liftOf,
+    globeOrderedTraits,
+    fameHeight,
+    labelView,
     nearestNeighbors,
     overlayRects,
     selectedBand,
@@ -1612,7 +1641,7 @@ function App() {
   })
 
   const shownLabels = viewMode === '3d' ? globeLabels : visibleLabels
-  const labelCharacters = useLabelCharacters(bands, shownLabels)
+  const labelCharacters = useLabelCharacters(bands, shownLabels, cameraMoving)
 
   // A recovery rebuild (deckEpoch) mounts a new DeckGL, so the layers must be new too.
   const deckEpoch = deckRecovery.epoch
@@ -2424,6 +2453,13 @@ function App() {
             layers={viewMode === '3d' ? globeLayers : layers}
             viewState={viewMode === '3d' && globeViewState ? globeViewState : viewState}
             onHover={(info) => {
+              // No new hover while the globe or map is moving: each one re-renders the
+              // map, which made fast drags stutter. The card returns on the next pointer
+              // move once the camera stops.
+              if (cameraMovingRef.current) {
+                setHoveredBand((current) => (current ? null : current))
+                return
+              }
               setHoveredBand(
                 info.object
                   ? { band: info.object as MapPoint, x: info.x, y: info.y }
@@ -2438,12 +2474,24 @@ function App() {
             onAfterRender={() => {
               deckRecovery.noteRender()
             }}
+            onInteractionStateChange={(state) => {
+              noteCameraMoving(
+                Boolean(
+                  state.isDragging ||
+                    state.isPanning ||
+                    state.isZooming ||
+                    state.isRotating ||
+                    state.inTransition,
+                ),
+              )
+            }}
             onViewStateChange={({ viewState: nextViewState, interactionState }) => {
               const userInput =
                 interactionState.isDragging ||
                 interactionState.isPanning ||
                 interactionState.isZooming ||
                 interactionState.isRotating
+              if (userInput) noteCameraMoving(true)
               // The map moved under the pointer (a trackpad scroll or a camera flight
               // fires no pointer move), so the hover card would point at the wrong
               // place: hide it until the pointer moves again.
