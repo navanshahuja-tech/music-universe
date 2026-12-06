@@ -215,6 +215,8 @@ Tags come from three free sources (`pipeline/tag_sources.py`):
 - the tags and genres of their albums, EPs and singles, credited to every artist on the release group (`release-group.tar.xz`, ~1.3 GB);
 - the genres and styles of their Discogs master releases (CC0 monthly dump, `masters.xml.gz`, ~600 MB), through the Discogs link on the MusicBrainz artist.
 
+Discogs sometimes refuses downloads from GitHub's servers (HTTP 403). The sync then tries again for about 10 minutes and, if it still can't download, uses the styles from the last download that worked. The workflow keeps those on the `discogs-styles` release (`--discogs-cache`), and the run page says when they were used.
+
 Each album or master adds 0.5 to a tag, up to 3 per tag, so an artist's own tags (votes × 1–1.5) still count most. A music tag is a curated genre (MusicBrainz or Discogs) or a tag matching a genre-family rule, used by at least 3 artists. In the December 2026 dumps, 481,179 artists qualify (67,702 from their own tags alone), and 155,482 of them have some popularity.
 
 It reuses `build_musicbrainz_map.py`, so the ranking, the filters, the genre families, the exact-neighbour UMAP layout, the similar artists and the file formats are the same as above. Artists with identical tags (which UMAP puts on one spot) are first scattered into a soft cloud around the most popular of them, then pushed apart like every other dot.
@@ -235,6 +237,7 @@ python pipeline/sync_artists.py --input data/artist.tar.xz --no-extra-tags --lim
 | `--input` | download | Local `artist.tar.xz` (otherwise the latest dump is downloaded) |
 | `--release-group` / `--discogs-masters` | download | Local album and Discogs dumps |
 | `--no-extra-tags` | off | Only the artists' own tags |
+| `--discogs-cache` | none | Save the Discogs styles here, and use them when Discogs refuses a download |
 | `--report` | off | Only count how many artists qualify, and what each map size would hold |
 | `--dry-run` | off | Everything goes to a temp folder; the database isn't touched |
 | `--no-upload` | off | Write the files but don't touch the database (used by the workflow) |

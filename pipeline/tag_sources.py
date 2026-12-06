@@ -61,27 +61,36 @@ def download(session: requests.Session, url: str, path: Path) -> Path:
     return path
 
 
-def latest_discogs_masters(session: requests.Session) -> str:
-    """URL of the newest monthly discogs_YYYYMM01_masters.xml.gz (tries the last 4 months).
+def latest_discogs_masters(
+    session: requests.Session, rounds: int = 5, wait: float = 120.0
+) -> str | None:
+    """URL of the newest monthly discogs_YYYYMM01_masters.xml.gz (tries the last 4
+    months), or None if Discogs refuses every try.
 
     The server sends no Content-Type, so the file is recognised by its gzip header.
+    Discogs sometimes answers automated downloads with HTTP 403 for a while, so the
+    lookup is repeated ``rounds`` times, ``wait`` seconds apart.
     """
     today = dt.datetime.now(dt.UTC).date()
-    for back in range(4):
-        month = (today.month - 1 - back) % 12 + 1
-        year = today.year + (today.month - 1 - back) // 12
-        url = DISCOGS_DOWNLOAD.format(year=year, date=f"{year}{month:02d}01")
-        try:
-            with session.get(url, stream=True, timeout=60) as response:
-                start = next(response.iter_content(2), b"") if response.ok else b""
-                found = start == b"\x1f\x8b"
-                logger.info("Discogs %s: HTTP %s, gzip=%s", url, response.status_code, found)
-        except requests.RequestException as error:
-            logger.info("Discogs %s: %s", url, error)
-            found = False
-        if found:
-            return url
-    raise SystemExit("No Discogs masters dump found for the last 4 months")
+    for attempt in range(rounds):
+        if attempt:
+            logger.info("Discogs refused every file; trying again in %.0f s", wait)
+            time.sleep(wait)
+        for back in range(4):
+            month = (today.month - 1 - back) % 12 + 1
+            year = today.year + (today.month - 1 - back) // 12
+            url = DISCOGS_DOWNLOAD.format(year=year, date=f"{year}{month:02d}01")
+            try:
+                with session.get(url, stream=True, timeout=60) as response:
+                    start = next(response.iter_content(2), b"") if response.ok else b""
+                    found = start == b"\x1f\x8b"
+                    logger.info("Discogs %s: HTTP %s, gzip=%s", url, response.status_code, found)
+            except requests.RequestException as error:
+                logger.info("Discogs %s: %s", url, error)
+                found = False
+            if found:
+                return url
+    return None
 
 
 def stream_tar_jsonl(path: Path, member_name: str) -> Iterator[dict[str, Any]]:
@@ -177,38 +186,80 @@ def album_tags(path: Path, names: dict[str, str], genres: set[str]) -> dict[str,
     return tags_by_artist
 
 
-def discogs_styles(
-    path: Path,
-    links: dict[str, list[str]],
-    names: dict[str, str],
-    genres: set[str],
-) -> dict[str, dict[str, int]]:
-    """Genres and styles of Discogs masters, counted per linked MusicBrainz artist."""
-    styles_by_artist: dict[str, dict[str, int]] = {}
+class DiscogsStyles(NamedTuple):
+    """Per Discogs artist id: genre/style key -> number of masters carrying it."""
+
+    by_id: dict[str, dict[str, int]]
+    names: dict[str, str]
+    source: str
+
+
+def read_discogs_masters(path: Path, wanted: set[str], source: str) -> DiscogsStyles:
+    """Genres and styles of Discogs masters, counted per Discogs artist in ``wanted``."""
+    by_id: dict[str, dict[str, int]] = {}
+    names: dict[str, str] = {}
     with gzip.open(path, "rb") as handle:
         events = ElementTree.iterparse(handle, events=("start", "end"))
         _, root = next(events)
         for event, element in events:
             if event != "end" or element.tag != "master":
                 continue
-            ids = {node.text for node in element.findall("./artists/artist/id") if node.text}
+            ids = {
+                node.text
+                for node in element.findall("./artists/artist/id")
+                if node.text and node.text in wanted
+            }
             styles = set()
-            for node in element.findall("./genres/genre") + element.findall("./styles/style"):
-                if node.text and node.text.strip():
-                    key = normalize_tag(node.text)
-                    styles.add(key)
-                    names.setdefault(key, node.text.strip())
-                    genres.add(key)
+            if ids:
+                for node in element.findall("./genres/genre") + element.findall("./styles/style"):
+                    if node.text and node.text.strip():
+                        key = normalize_tag(node.text)
+                        styles.add(key)
+                        names.setdefault(key, node.text.strip())
             root.clear()  # drop finished masters, so memory stays flat
-            if not styles:
-                continue
             for discogs_id in ids:
-                for artist_id in links.get(discogs_id, ()):
-                    counts = styles_by_artist.setdefault(artist_id, {})
-                    for key in styles:
-                        counts[key] = counts.get(key, 0) + 1
-    logger.info("Discogs styles: %s artists", f"{len(styles_by_artist):,}")
-    return styles_by_artist
+                counts = by_id.setdefault(discogs_id, {})
+                for key in styles:
+                    counts[key] = counts.get(key, 0) + 1
+    logger.info("Discogs styles: %s linked Discogs artists", f"{len(by_id):,}")
+    return DiscogsStyles(by_id, names, source)
+
+
+def save_discogs_styles(path: Path, styles: DiscogsStyles) -> None:
+    """Keep the styles for a later run (the workflow caches this file), in case
+    Discogs refuses that run's download."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".partial")
+    with gzip.open(temp, "wb", compresslevel=6) as handle:
+        handle.write(orjson.dumps(styles._asdict()))
+    temp.replace(path)
+    logger.info("Saved Discogs styles to %s (%.1f MB)", path, path.stat().st_size / 1e6)
+
+
+def load_discogs_styles(path: Path) -> DiscogsStyles:
+    with gzip.open(path, "rb") as handle:
+        data = orjson.loads(handle.read())
+    return DiscogsStyles(data["by_id"], data["names"], data["source"])
+
+
+def discogs_styles(
+    styles: DiscogsStyles,
+    links: dict[str, list[str]],
+    names: dict[str, str],
+    genres: set[str],
+) -> dict[str, dict[str, int]]:
+    """Discogs styles counted per linked MusicBrainz artist (all of them are music tags)."""
+    for key, name in styles.names.items():
+        names.setdefault(key, name)
+    by_artist: dict[str, dict[str, int]] = {}
+    for discogs_id, counts in styles.by_id.items():
+        genres.update(counts)
+        for artist_id in links.get(discogs_id, ()):
+            merged = by_artist.setdefault(artist_id, {})
+            for key, count in counts.items():
+                merged[key] = merged.get(key, 0) + count
+    logger.info("Discogs styles: %s MusicBrainz artists", f"{len(by_artist):,}")
+    return by_artist
 
 
 def enrich(record: ArtistRecord, extra: ExtraTags) -> ArtistRecord:
