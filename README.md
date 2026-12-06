@@ -215,7 +215,7 @@ Tags come from three free sources (`pipeline/tag_sources.py`):
 - the tags and genres of their albums, EPs and singles, credited to every artist on the release group (`release-group.tar.xz`, ~1.3 GB);
 - the genres and styles of their Discogs master releases (CC0 monthly dump, `masters.xml.gz`, ~600 MB), through the Discogs link on the MusicBrainz artist.
 
-Discogs sometimes refuses downloads from GitHub's servers (HTTP 403). The sync then tries again for about 10 minutes and, if it still can't download, uses the styles from the last download that worked. The workflow keeps those on the `discogs-styles` release (`--discogs-cache`), and the run page says when they were used.
+Discogs sometimes refuses downloads from GitHub's servers (HTTP 403). The sync then tries again for about 10 minutes and, if it still can't download, uses the styles from the last download that worked. The workflow keeps those on the `discogs-styles` release (`--discogs-cache`), and the run page says when they were used. Until a run has saved one there, it uses `pipeline/data/discogs_styles.json.gz`: the styles of every Discogs artist from the December 2026 dump, extracted once by hand.
 
 Each album or master adds 0.5 to a tag, up to 3 per tag, so an artist's own tags (votes × 1–1.5) still count most. A music tag is a curated genre (MusicBrainz or Discogs) or a tag matching a genre-family rule, used by at least 3 artists. In the December 2026 dumps, 481,179 artists qualify (67,702 from their own tags alone), and 155,482 of them have some popularity.
 
