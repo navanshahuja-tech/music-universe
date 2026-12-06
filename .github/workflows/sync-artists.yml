@@ -77,7 +77,7 @@ jobs:
         run: |
           mkdir -p output
           gh release download discogs-styles --pattern discogs_styles.json.gz --dir output \
-            || cp pipeline/data/discogs_styles.json.gz output/
+            || cp pipeline/fallback/discogs_styles.json.gz output/
 
       - name: Count artists per map size
         run: python pipeline/sync_artists.py --report --discogs-cache output/discogs_styles.json.gz
@@ -100,14 +100,14 @@ jobs:
 
       # Discogs sometimes refuses downloads from GitHub's servers. The styles of the
       # last good download are kept on the "discogs-styles" release (before the first
-      # one: the copy committed in pipeline/data), so the build can fall back to them.
+      # one: the copy committed in pipeline/fallback), so the build can fall back to them.
       - name: Get the last saved Discogs styles
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p output
           gh release download discogs-styles --pattern discogs_styles.json.gz --dir output \
-            || cp pipeline/data/discogs_styles.json.gz output/
+            || cp pipeline/fallback/discogs_styles.json.gz output/
           cp output/discogs_styles.json.gz "$RUNNER_TEMP/discogs_before.json.gz" 2>/dev/null || true
 
       - name: Build the map
