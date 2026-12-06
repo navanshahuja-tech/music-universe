@@ -16,9 +16,9 @@ import {
 import { supabase } from './supabase'
 
 /** Tiles kept in memory (each holds at most ROW_LIMIT artists). */
-const MAX_CACHED_TILES = 240
+const MAX_CACHED_TILES = 400
 const ROW_LIMIT = 1000
-const CONCURRENT_REQUESTS = 4
+const CONCURRENT_REQUESTS = 6
 /** Wait for the view to settle before asking for tiles. */
 const SETTLE_MS = 140
 /** A failed tile is asked for again after this long. */
@@ -133,7 +133,7 @@ export class Tier2TileLoader {
         add(own)
         continue
       }
-      for (let parent = parentTile(tile); parent.level >= TIER2_DOT_ZOOM; parent = parentTile(parent)) {
+      for (let parent = parentTile(tile); parent.level >= TIER2_DOT_ZOOM + 1; parent = parentTile(parent)) {
         const rows = this.rows(parent.key)
         if (rows) {
           add(rows, tileBox(tile))
