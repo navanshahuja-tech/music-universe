@@ -839,6 +839,13 @@ function App() {
   }, [])
 
   const bandsById = useMemo(() => new Map(bands.map((band) => [band.id, band])), [bands])
+  const favouriteRings = useMemo(
+    () => ({
+      bands: [...favourites.ids].flatMap((id) => bandsById.get(id) ?? []),
+      top: favourites.top,
+    }),
+    [bandsById, favourites.ids, favourites.top],
+  )
 
   const ownTasteIds = useMemo(() => [...favourites.ids], [favourites.ids])
   const tasteView = useTaste({
@@ -1675,6 +1682,7 @@ function App() {
               baseLift: globeLift,
               fameScale,
             },
+            favourites: favouriteRings,
             taste: tasteLayerGlobe,
           })
         : [],
@@ -1698,6 +1706,7 @@ function App() {
       selectedBandId,
       starThreshold,
       tasteLayerGlobe,
+      favouriteRings,
       viewMode,
       deckEpoch,
     ],
@@ -1723,6 +1732,7 @@ function App() {
         zoom: currentZoom,
         labelCharacters,
         starThreshold,
+        favourites: favouriteRings,
         taste: tasteLayer2d,
       }),
     [
@@ -1739,6 +1749,7 @@ function App() {
       selectedBand,
       selectedBandId,
       tasteLayer2d,
+      favouriteRings,
       viewMode,
       visibleLabels,
     ],
