@@ -71,8 +71,16 @@ jobs:
       - name: Install pipeline dependencies
         run: pip install -r pipeline/requirements.txt
 
+      - name: Get the last saved Discogs styles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p output
+          gh release download discogs-styles --pattern discogs_styles.json.gz --dir output \
+            || echo "No saved Discogs styles yet."
+
       - name: Count artists per map size
-        run: python pipeline/sync_artists.py --report
+        run: python pipeline/sync_artists.py --report --discogs-cache output/discogs_styles.json.gz
 
   build:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.report_only)
@@ -90,10 +98,39 @@ jobs:
       - name: Install pipeline dependencies
         run: pip install -r pipeline/requirements.txt
 
+      # Discogs sometimes refuses downloads from GitHub's servers. The styles of the
+      # last good download are kept on the "discogs-styles" release, so the build can
+      # fall back to them.
+      - name: Get the last saved Discogs styles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p output
+          gh release download discogs-styles --pattern discogs_styles.json.gz --dir output \
+            || echo "No saved Discogs styles yet."
+          cp output/discogs_styles.json.gz "$RUNNER_TEMP/discogs_before.json.gz" 2>/dev/null || true
+
       - name: Build the map
         env:
           MAP_SIZE: ${{ inputs.map_size }}
-        run: python pipeline/sync_artists.py --no-upload --keep-dump output/artist.tar.xz ${MAP_SIZE:+--map-size "$MAP_SIZE"}
+        run: |
+          python pipeline/sync_artists.py --no-upload --keep-dump output/artist.tar.xz \
+            --discogs-cache output/discogs_styles.json.gz ${MAP_SIZE:+--map-size "$MAP_SIZE"}
+
+      - name: Save this month's Discogs styles
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -s output/discogs_styles.json.gz ] || cmp -s output/discogs_styles.json.gz "$RUNNER_TEMP/discogs_before.json.gz"; then
+            echo "No new Discogs styles to save."
+            exit 0
+          fi
+          gh release view discogs-styles >/dev/null 2>&1 || gh release create discogs-styles \
+            --title "Discogs styles (sync fallback)" \
+            --notes "Genres and styles of Discogs masters per Discogs artist, from the last Discogs dump the monthly sync could download (CC0, data.discogs.com). Used when Discogs refuses a download." \
+            --latest=false
+          gh release upload discogs-styles output/discogs_styles.json.gz --clobber
 
       # Bios are a bonus: if Wikidata is down, the map still ships and apply keeps the
       # links already in the database. The dump is deleted either way (next step).

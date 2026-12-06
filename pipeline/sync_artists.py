@@ -49,6 +49,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
+from xml.etree import ElementTree
 
 import numpy as np
 import orjson
@@ -60,6 +61,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tag_sources import (
+    DiscogsStyles,
     ExtraTags,
     album_tags,
     discogs_ids,
@@ -67,6 +69,9 @@ from tag_sources import (
     download,
     enrich,
     latest_discogs_masters,
+    load_discogs_styles,
+    read_discogs_masters,
+    save_discogs_styles,
 )
 
 from artist_filters import is_hate_music, is_non_artist, normalize_tag
@@ -179,19 +184,44 @@ def extra_tags(
     if args.no_extra_tags:
         return ExtraTags({}, {}, names, set()), genres
     extra_genres: set[str] = set()
-    # Look Discogs up first, so a missing file fails before the long downloads.
-    masters_url = None if args.discogs_masters else latest_discogs_masters(session)
+    # Discogs first, so a refused download is known before the long ones.
+    styles = discogs_source(args, session, set(links), work)
     rg_path = args.release_group or download(
         session, f"{DUMP_BASE}/{dump_name}/release-group.tar.xz", work / "release-group.tar.xz"
     )
     albums = album_tags(rg_path, names, extra_genres)
     if not args.release_group:
         rg_path.unlink()
-    masters_path = args.discogs_masters or download(session, masters_url, work / "masters.xml.gz")
-    discogs = discogs_styles(masters_path, links, names, extra_genres)
-    if not args.discogs_masters:
-        masters_path.unlink()
+    discogs = discogs_styles(styles, links, names, extra_genres)
     return ExtraTags(albums, discogs, names, extra_genres), genres | extra_genres
+
+
+def discogs_source(
+    args: argparse.Namespace, session: requests.Session, wanted: set[str], work: Path
+) -> DiscogsStyles:
+    """This month's Discogs styles; if Discogs refuses the download, the ones saved by
+    an earlier run (``--discogs-cache``). Fails if there are neither."""
+    if args.discogs_masters:
+        return read_discogs_masters(args.discogs_masters, wanted, args.discogs_masters.name)
+    url = latest_discogs_masters(session)
+    if url:
+        try:
+            path = download(session, url, work / "masters.xml.gz")
+            styles = read_discogs_masters(path, wanted, url)
+            path.unlink()
+            if args.discogs_cache:
+                save_discogs_styles(args.discogs_cache, styles)
+            return styles
+        except (requests.RequestException, OSError, ElementTree.ParseError) as error:
+            logger.warning("Discogs download failed: %s", error)
+    if args.discogs_cache and args.discogs_cache.is_file():
+        styles = load_discogs_styles(args.discogs_cache)
+        write_summary(
+            "Discogs",
+            f"Discogs refused this month's download, so the styles saved from `{styles.source}` were used.",
+        )
+        return styles
+    raise SystemExit("Discogs refused the download and no saved Discogs styles exist (--discogs-cache)")
 
 
 def select_artists(
@@ -575,6 +605,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input", type=Path, help="A local artist.tar.xz instead of downloading the latest.")
     parser.add_argument("--release-group", type=Path, help="A local release-group.tar.xz.")
     parser.add_argument("--discogs-masters", type=Path, help="A local Discogs masters.xml.gz.")
+    parser.add_argument(
+        "--discogs-cache",
+        type=Path,
+        help="Save the Discogs styles here, and use them if Discogs refuses a later download.",
+    )
     parser.add_argument(
         "--no-extra-tags",
         action="store_true",
