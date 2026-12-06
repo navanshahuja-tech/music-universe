@@ -9,7 +9,6 @@ import {
   stretchPicks,
   tasteClusters,
   tasteSpread,
-  TOP_WEIGHT,
   weightedCentre,
   weightedGlobeCentre,
   type HomeGenre,
@@ -30,7 +29,6 @@ export type TasteCentre = {
 export type TasteView = {
   /** Picks that are on the map, by name. */
   picks: MapPoint[]
-  top: ReadonlySet<string>
   /** One centre, or 2–3 for clearly separate groups (T2); empty below MIN_PICKS. */
   centres: TasteCentre[]
   /** The centre of all the picks (for framing them all and for the spread). */
@@ -48,7 +46,6 @@ type Options = {
   bandsById: ReadonlyMap<string, MapPoint>
   /** The picks: the user's favourites, or the ids from a shared `?taste=` link. */
   ids: readonly string[]
-  top: ReadonlySet<string>
   globePositions: ReadonlyMap<string, [number, number]> | null
   filters: NearFilters
   /** Index of the centre whose neighbours are listed. */
@@ -62,7 +59,6 @@ export function useTaste({
   bands,
   bandsById,
   ids,
-  top,
   globePositions,
   filters,
   activeCentre,
@@ -79,8 +75,9 @@ export function useTaste({
 
   const shape = useMemo(() => {
     if (picks.length < MIN_PICKS) return null
-    const weight = (band: MapPoint) => (top.has(band.id) ? TOP_WEIGHT : 1)
-    const points = picks.map((band) => ({ x: band.x, y: band.y, weight: weight(band) }))
+    // Every pick counts the same.
+    const weight = () => 1
+    const points = picks.map((band) => ({ x: band.x, y: band.y, weight: 1 }))
     const centre = weightedCentre(points)
     if (!centre) return null
     const clusters = tasteClusters(points).map(({ centre: clusterCentre, members }) => ({
@@ -89,7 +86,7 @@ export function useTaste({
       home: homeGenre(nearestTo(bands, clusterCentre, HOME_SAMPLE)),
     }))
     return { centre, clusters, spread: tasteSpread(points), weight }
-  }, [bands, picks, top])
+  }, [bands, picks])
 
   const globeOf = useMemo(
     () =>
@@ -137,5 +134,5 @@ export function useTaste({
     [bandsById, enabled, picks, shape, similar],
   )
 
-  return { picks, top, centres, overall, spread: shape?.spread ?? null, nearby, stretch }
+  return { picks, centres, overall, spread: shape?.spread ?? null, nearby, stretch }
 }

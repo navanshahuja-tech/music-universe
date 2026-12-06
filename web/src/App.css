@@ -1432,45 +1432,8 @@
   width: min(500px, 100%);
 }
 
-.about-body .welcome-pitch {
-  margin: 14px 0 4px;
-  color: #d4e0e4;
-  font-size: 14px;
-  line-height: 1.55;
-}
-
-.about-body .welcome-steps {
-  padding-left: 0;
-  list-style: none;
-}
-
-.about-body .welcome-steps li {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.welcome-step-icon {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  place-items: center;
-  border: 1px solid rgba(164, 245, 217, 0.22);
-  border-radius: 8px;
-  background: rgba(164, 245, 217, 0.07);
-  color: #a4f5d9;
-}
-
-.welcome-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 18px;
-  margin-top: 14px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(195, 216, 225, 0.08);
+.welcome-panel.tutorial-panel {
+  width: min(580px, 100%);
 }
 
 .welcome-cta {
@@ -1514,14 +1477,199 @@
   font-size: 12.5px;
 }
 
+/* First-visit tutorial: one step at a time. */
+.tutorial-count {
+  display: block;
+  margin-top: 4px;
+  color: #9aabb5;
+  font-size: 11px;
+}
+
+.tutorial-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.welcome-link.tutorial-skip {
+  color: #9aabb5;
+  font-size: 12px;
+}
+
+.about-body.tutorial-body {
+  display: flex;
+  flex-direction: column;
+  padding-top: 22px;
+}
+
+.tutorial-step {
+  display: flex;
+  min-height: 470px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: tutorial-in 0.28s ease-out;
+}
+
+.tutorial-step h2 {
+  margin: 16px 0 6px;
+  color: #eef6f5;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.about-body .tutorial-step p {
+  max-width: 400px;
+  margin: 0;
+  color: #c3d1d6;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* A real screenshot of the map (Opeth as the example), framed in the step's genre colour. */
+.tutorial-shot {
+  --glow: 164, 245, 217;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid rgba(var(--glow), 0.35);
+  border-radius: 10px;
+  background: #0d151e;
+  box-shadow: 0 0 32px rgba(var(--glow), 0.16);
+}
+
+.tutorial-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* A genre colour per step. */
+.tutorial-shot-2 {
+  --glow: 94, 168, 255;
+}
+
+.tutorial-shot-3 {
+  --glow: 255, 214, 107;
+}
+
+.tutorial-shot-4 {
+  --glow: 214, 132, 255;
+}
+
+.tutorial-shot-5 {
+  --glow: 255, 120, 110;
+}
+
+.tutorial-shot-6 {
+  --glow: 255, 168, 92;
+}
+
+.tutorial-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 18px 0 4px;
+}
+
+.tutorial-dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(195, 216, 225, 0.22);
+  cursor: pointer;
+  transition:
+    width 0.2s ease,
+    background 0.2s ease;
+}
+
+.tutorial-dots button.active {
+  width: 22px;
+  background: #a4f5d9;
+}
+
+.tutorial-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(195, 216, 225, 0.08);
+}
+
+.tutorial-back {
+  padding: 9px 16px;
+  border: 1px solid rgba(195, 216, 225, 0.18);
+  border-radius: 8px;
+  background: transparent;
+  color: #dfe8ea;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tutorial-back:hover {
+  border-color: rgba(164, 245, 217, 0.4);
+}
+
+.tutorial-nav .welcome-cta {
+  min-width: 130px;
+}
+
+@keyframes tutorial-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-step {
+    animation: none;
+  }
+}
+
 @media (max-width: 767px) {
-  .about-body .welcome-steps li {
-    gap: 10px;
-    margin-bottom: 8px;
+  .about-body.tutorial-body {
+    padding-top: 14px;
   }
 
-  .welcome-cta {
-    flex: 1 1 100%;
+  /* Phone screenshots are 4:3; the sheet may grow to fit them. */
+  .about-panel.tutorial-panel {
+    max-height: 96dvh;
+  }
+
+  .tutorial-shot {
+    aspect-ratio: 4 / 3;
+  }
+
+  .tutorial-step {
+    min-height: 394px;
+  }
+
+  .tutorial-step h2 {
+    margin-top: 12px;
+  }
+
+  .tutorial-dots {
+    margin-top: 12px;
+  }
+
+  .tutorial-step h2 {
+    font-size: 21px;
+  }
+
+  .about-body .tutorial-step p {
+    font-size: 13.5px;
   }
 }
 
@@ -3440,11 +3588,6 @@ a.live-show:hover {
   font-size: 10.5px;
 }
 
-.taste-hint svg {
-  flex: none;
-  color: #ff8fa8;
-}
-
 .taste-picks {
   display: flex;
   flex-wrap: wrap;
@@ -3471,24 +3614,6 @@ button.taste-pick {
   cursor: pointer;
 }
 
-.taste-pick.is-top {
-  border-color: rgba(255, 143, 168, 0.5);
-}
-
-.taste-pick-open {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 4px 4px 10px;
-  border: 0;
-  color: #dfe8ea;
-  background: transparent;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
 .taste-pick-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3498,31 +3623,6 @@ button.taste-pick {
 .taste-pick .neighbor-signal {
   width: 6px;
   height: 6px;
-}
-
-.taste-top {
-  display: grid;
-  width: 26px;
-  height: 24px;
-  place-items: center;
-  padding: 0 4px 0 0;
-  border: 0;
-  color: #6f7f88;
-  background: transparent;
-  cursor: pointer;
-}
-
-.taste-top[aria-pressed="true"] {
-  color: #ff8fa8;
-}
-
-.taste-top:hover:not(:disabled) {
-  color: #ffb3c4;
-}
-
-.taste-top:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 .taste-switches {
@@ -3712,12 +3812,6 @@ button.taste-pick {
   justify-content: space-between;
   color: #6f7f88;
   font-size: 9.5px;
-}
-
-/* A read-only ♥ on a shared pick. */
-span.taste-top {
-  color: #ff8fa8;
-  cursor: default;
 }
 
 @media (prefers-reduced-motion: reduce) {

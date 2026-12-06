@@ -135,3 +135,27 @@ test('a shared taste link shows the same taste centre to a signed-out visitor', 
   await expect(panel.locator('h2')).toHaveText('Your taste centre')
   await expect(page).not.toHaveURL(/taste=/)
 })
+
+test('a first visit shows the tutorial once', async ({ page }) => {
+  await stubServices(page, false)
+  // stubServices marks the intro as seen; undo that for the first load only.
+  await page.addInitScript(() => {
+    if (window.sessionStorage.getItem('tutorial-test')) return
+    window.sessionStorage.setItem('tutorial-test', '1')
+    window.localStorage.removeItem('mu-welcome-seen')
+  })
+  await page.goto('/?view=2d')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('h2')).toHaveText('Every dot is an artist')
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.locator('h2')).toHaveText('Search for your artist')
+  await dialog.getByRole('button', { name: 'Back' }).click()
+  await expect(dialog.locator('h2')).toHaveText('Every dot is an artist')
+  for (let step = 0; step < 5; step += 1) await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(dialog.locator('h2')).toHaveText('Hear what they play live')
+  await dialog.getByRole('button', { name: 'Start exploring' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})

@@ -82,10 +82,9 @@ type MapLayerOptions = {
     /** Strength of the atmosphere glow (0–1): full over the whole globe, gone up close. */
     atmosphere: number
   }
-  /** The signed-in user's favourites, ringed in gold; `top` are their starred top picks. */
+  /** The signed-in user's favourites, ringed in gold. */
   favourites?: {
     bands: MapPoint[]
-    top: ReadonlySet<string>
   }
   /**
    * Taste centre: its markers (map position, or [lon, lat, altitude] on the globe), up to
@@ -203,7 +202,7 @@ export function createMapLayers({
   // it can never be dust (highlighted, or matching the filters).
   const favouriteIds = new Set(favourites?.bands.map((band) => band.id))
   const favouriteKey = favourites
-    ? `${favourites.bands.map((band) => band.id).join(',')}|${[...favourites.top].join(',')}`
+    ? favourites.bands.map((band) => band.id).join(',')
     : ''
   // Favourites are never dust, so their gold ring always has a dot inside.
   const dustScore = (band: MapPoint) =>
@@ -360,8 +359,8 @@ export function createMapLayers({
     }),
     ...(favourites?.bands.length
       ? [
-          // A thin gold ring, just clear of the dot, marks the user's favourites; their
-          // top picks get a slightly bolder one. Faint when a filter hides the artist.
+          // A thin gold ring, just clear of the dot, marks the user's favourites. Faint
+          // when a filter hides the artist.
           new ScatterplotLayer<MapPoint>({
             id: `favourite-rings${suffix}`,
             ...overlay,
@@ -374,10 +373,10 @@ export function createMapLayers({
             filled: false,
             stroked: true,
             lineWidthUnits: 'pixels',
-            getLineWidth: (band) => (favourites.top.has(band.id) ? 1.6 : 1),
+            getLineWidth: 1.2,
             getLineColor: (band) => [
               ...FAVOURITE_GOLD,
-              matches && !matches(band) ? 60 : favourites.top.has(band.id) ? 235 : 180,
+              matches && !matches(band) ? 60 : 215,
             ],
             updateTriggers: {
               getPosition: [positionKey],

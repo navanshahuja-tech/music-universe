@@ -225,16 +225,17 @@ describe('taste links', () => {
   const A = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
   const B = 'f6f2326f-6b25-4170-b89d-e235b25508e8'
 
-  it('round-trips picks and all-time favourites', () => {
-    const value = encodeTaste([
-      { id: A, top: true },
-      { id: B, top: false },
-    ])
-    expect(value).toBe(`${A}*,${B}`)
-    expect(decodeTaste(value)).toEqual({ ids: [A, B], top: new Set([A]) })
+  it('round-trips picks', () => {
+    const value = encodeTaste([A, B])
+    expect(value).toBe(`${A},${B}`)
+    expect(decodeTaste(value)).toEqual([A, B])
+  })
+
+  it('reads older links, whose all-time favourites end in *', () => {
+    expect(decodeTaste(`${A}*,${B}`)).toEqual([A, B])
   })
 
   it('ignores junk, repeats and capitals', () => {
-    expect(decodeTaste(` ${A.toUpperCase()} ,nope,${A},${B}**`)).toEqual({ ids: [A], top: new Set() })
+    expect(decodeTaste(` ${A.toUpperCase()} ,nope,${A},${B}**`)).toEqual([A])
   })
 })
