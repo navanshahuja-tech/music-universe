@@ -75,7 +75,25 @@ async function stubServices(page: Page, signedIn: boolean) {
     if (url.includes('/rest/v1/events')) return route.fulfill({ status: 201, body: '' })
     return json({})
   })
-  await page.route(/wikipedia\.org|itunes\.apple\.com|\/api\/live\//, (route) => route.abort())
+  await page.route(/itunes\.apple\.com\/search/, (route) => {
+    // The artist search returns one Radiohead song; song searches find nothing.
+    const artistSearch = route.request().url().includes('attribute=artistTerm')
+    const results = artistSearch
+      ? [
+          {
+            trackId: 1,
+            trackName: 'Paranoid Android',
+            artistName: 'Radiohead',
+            collectionName: 'OK Computer',
+            previewUrl: 'https://audio-ssl.itunes.apple.com/preview.m4a',
+            trackViewUrl: 'https://music.apple.com/us/album/1?i=1',
+            artworkUrl100: '',
+          },
+        ]
+      : []
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ results }) })
+  })
+  await page.route(/wikipedia\.org|audio-ssl\.itunes|\/api\/live\//, (route) => route.abort())
   await page.addInitScript(
     ([session, signedIn]) => {
       window.localStorage.setItem('mu-welcome-seen', '1')
@@ -99,6 +117,14 @@ test('the map loads and search opens an artist', async ({ page }) => {
   await page.locator('.search-result', { hasText: 'Radiohead' }).first().click()
   await expect(page.locator('.detail-panel.visible h2')).toHaveText('Radiohead')
   await expect(page).toHaveURL(new RegExp(`artist=${byName('Radiohead').id}`))
+
+  // Each top preview links to Apple Music and to a YouTube search for the song.
+  const row = page.locator('.preview-row', { hasText: 'Paranoid Android' })
+  await expect(row.getByRole('link', { name: /Apple Music/ })).toHaveAttribute('href', 'https://music.apple.com/us/album/1?i=1')
+  await expect(row.getByRole('link', { name: /YouTube/ })).toHaveAttribute(
+    'href',
+    'https://www.youtube.com/results?search_query=Radiohead%20Paranoid%20Android',
+  )
   expect(errors).toEqual([])
 })
 
