@@ -46,6 +46,7 @@ import { takeReturn } from './lib/returnTo'
 import { isRepeatLoad, startVisit } from './lib/visit'
 import { buildSearchIndex, createSearcher, matchRange, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
+import { touchedRecently } from './lib/recentTouch'
 import { useDeckRecovery } from './lib/useDeckRecovery'
 import { useHeldWhileMoving } from './lib/useHeldWhileMoving'
 import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
@@ -2459,7 +2460,15 @@ function App() {
             // A fingertip covers far more than a small dot: on touch screens a tap
             // selects the nearest artist within this many pixels.
             pickingRadius={isMobile ? 16 : 3}
-            onHover={(info) => {
+            onHover={(info, event) => {
+              // Touch has no hover: a finger landing on a dot (the first tap of a
+              // double tap, or a double-tap-drag zoom) must not ring it as if selected.
+              // deck.gl hovers from mouse events, which phones also send after a tap.
+              const source = event?.srcEvent as PointerEvent | undefined
+              if (source?.pointerType === 'touch' || touchedRecently()) {
+                setHoveredBand((current) => (current ? null : current))
+                return
+              }
               // No new hover while the globe or map is moving: each one re-renders the
               // map, which made fast drags stutter. The card returns on the next pointer
               // move once the camera stops.
