@@ -86,8 +86,17 @@ def latest_discogs_masters(session: requests.Session) -> str:
         url = DISCOGS_DOWNLOAD.format(year=year, date=f"{year}{month:02d}01")
         try:
             with session.get(url, stream=True, timeout=60) as response:
-                found = response.ok and "html" not in response.headers.get("Content-Type", "")
-        except requests.RequestException:
+                start = next(response.iter_content(2), b"") if response.ok else b""
+                found = start == b"\x1f\x8b"  # gzip
+                logger.info(
+                    "Discogs %s: HTTP %s, %s, gzip=%s",
+                    url,
+                    response.status_code,
+                    response.headers.get("Content-Type"),
+                    found,
+                )
+        except requests.RequestException as error:
+            logger.info("Discogs %s: %s", url, error)
             found = False
         if found:
             return url
