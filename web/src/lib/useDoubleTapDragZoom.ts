@@ -12,6 +12,11 @@ const DRAG_START_PX = 6
 /** One zoom level per this many pixels of vertical drag (deck.gl's own rate). */
 const PIXELS_PER_ZOOM = 120
 
+/** Zoom change for a drag from startY to y: dragging down zooms in, up zooms out. */
+export function dragZoomDelta(startY: number, y: number): number {
+  return (y - startY) / PIXELS_PER_ZOOM
+}
+
 export type DoubleTapDragHandlers = {
   /** A double-tap-drag began at (x, y) in stage pixels. */
   onStart: (x: number, y: number) => void
@@ -22,8 +27,8 @@ export type DoubleTapDragHandlers = {
 }
 
 /**
- * Phones: double-tap and hold, then drag up to zoom in or down to zoom out (as in map
- * apps); a plain double tap zooms in one level.
+ * Phones: double-tap and hold, then drag down to zoom in or up to zoom out (as in
+ * Google Maps); a plain double tap zooms in one level.
  *
  * deck.gl has a `doubleClickDragZoom` option, but on touch screens its pan recognizer
  * claimed the second touch first, so it never fired. This handles the gesture itself:
@@ -114,7 +119,7 @@ export function useDoubleTapDragZoom(
         const [x, y] = local(event)
         handlersRef.current.onStart(x, y + dy)
       }
-      handlersRef.current.onZoom(dy / PIXELS_PER_ZOOM)
+      handlersRef.current.onZoom(dragZoomDelta(drag.y, event.clientY))
     }
 
     const onUp = (event: PointerEvent) => {
@@ -125,7 +130,7 @@ export function useDoubleTapDragZoom(
         drag = null
         suppressUntil.current = performance.now() + 400
         // Browsers may coalesce the last moves: finish at the release position.
-        if (done.dragging) handlersRef.current.onZoom((done.y - event.clientY) / PIXELS_PER_ZOOM)
+        if (done.dragging) handlersRef.current.onZoom(dragZoomDelta(done.y, event.clientY))
         if (!done.dragging && event.type === 'pointerup') {
           const [x, y] = local(event)
           handlersRef.current.onDoubleTap(x, y)
