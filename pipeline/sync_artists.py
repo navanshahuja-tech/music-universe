@@ -58,6 +58,7 @@ sys.path.insert(0, str(ROOT))
 from build_musicbrainz_map import (  # noqa: E402
     CSV_COLUMNS,
     MIN_POINT_DISTANCE,
+    MIN_TAG_ARTISTS,
     UMAP_MIN_DIST,
     UMAP_NEIGHBORS,
     UMAP_SPREAD,
@@ -73,6 +74,7 @@ from build_musicbrainz_map import (  # noqa: E402
     read_top_artists,
     separate_points,
     similar_artists,
+    tag_family,
     transform_features,
     unique_rows,
 )
@@ -576,6 +578,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--upload-from", type=Path, help="Only upsert this bands_sync.csv.gz, then exit.")
     parser.add_argument("--force", action="store_true", help="Upload even if Tier 1 would shrink a lot.")
     parser.add_argument(
+        "--report",
+        action="store_true",
+        help="Only count how many artists pass each quality bar (music tags, stacks); write nothing.",
+    )
+    parser.add_argument(
         "--keep-dump",
         type=Path,
         help="Move the downloaded dump here instead of deleting it (for build_wiki_links.py).",
@@ -588,6 +595,51 @@ def parse_args() -> argparse.Namespace:
     if args.tier1_size > args.total_size:
         parser.error("--tier1-size cannot be larger than --total-size")
     return args
+
+
+def quality_report(records: list[ArtistRecord]) -> str:
+    """Markdown table: how many artists pass each bar of music tags, and how many of
+    those share their exact tag profile with many others (they would stack up).
+
+    A music tag is a curated MusicBrainz genre (on any artist) or a tag that matches a
+    genre-family rule, used by at least MIN_TAG_ARTISTS artists, as in the map's own
+    feature vocabulary.
+    """
+    frequency: dict[str, int] = {}
+    genres: set[str] = set()
+    for record in records:
+        genres.update(record.genre_weights)
+        for key in record.tag_weights:
+            frequency[key] = frequency.get(key, 0) + 1
+    musical = {
+        key
+        for key, count in frequency.items()
+        if count >= MIN_TAG_ARTISTS and (key in genres or tag_family(key) is not None)
+    }
+    profiles = [frozenset(key for key in record.tag_weights if key in musical) for record in records]
+    music_counts = np.array([len(profile) for profile in profiles])
+    lines = [
+        f"Eligible artists in the dump (at least 1 tag, filters applied): **{len(records):,}**",
+        "",
+        "| Music tags | Artists | In stacks of 20+ identical profiles | Largest stack | Popularity of the last one |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for minimum in (1, 2, 3, 4, 5):
+        chosen = [index for index, count in enumerate(music_counts) if count >= minimum]
+        groups: dict[frozenset[str], int] = {}
+        for index in chosen:
+            groups[profiles[index]] = groups.get(profiles[index], 0) + 1
+        stacked = sum(size for size in groups.values() if size >= 20)
+        largest = max(groups.values(), default=0)
+        # records are sorted most popular first.
+        last = records[chosen[-1]].popularity if chosen else 0
+        lines.append(f"| ≥ {minimum} | {len(chosen):,} | {stacked:,} | {largest:,} | {last:,} |")
+    lines += ["", "Top artists by popularity that pass ≥ 3 music tags, at a few cut-offs:", ""]
+    passing = [index for index, count in enumerate(music_counts) if count >= 3]
+    for size in (75_000, 100_000, 120_000, 150_000):
+        if size <= len(passing):
+            lines.append(f"- {size:,}: the last one has popularity {records[passing[size - 1]].popularity:,}")
+    return "\n".join(lines) + "\n"
 
 
 def expected_artists(args: argparse.Namespace) -> int:
@@ -622,6 +674,23 @@ def main() -> None:
         dump_name, dump_path = args.input.name, args.input
     else:
         dump_name, dump_path = download_latest_dump(work)
+
+    if args.report:
+        records = read_top_artists(
+            input_path=dump_path,
+            min_tags=1,
+            only_groups=False,
+            max_artists=10_000_000,
+            test_limit=args.limit,
+            cache_path=None,
+        )
+        report = quality_report(records)
+        print(report)
+        summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_file:
+            with open(summary_file, "a", encoding="utf-8") as handle:
+                handle.write("## Artist quality report\n\n" + report)
+        return
 
     records = read_top_artists(
         input_path=dump_path,
