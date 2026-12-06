@@ -1,20 +1,82 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeName, searchLocal } from '../src/lib/search'
+import { buildSearchIndex, createSearcher, matchRange, prefixDistance, searchArtists } from '../src/lib/search'
 import type { MapPoint } from '../src/mapLayers'
 
-const band = (id: string, name: string) => ({ id, name, g: 'rock', x: 0, y: 0, p: 1 }) as unknown as MapPoint
-const bands = [band('1', 'Metallica'), band('2', 'Opeth'), band('3', 'Björk'), band('4', 'Dopethrone')]
-const index = bands.map((b) => [normalizeName(b.name), b] as const)
+const band = (name: string, p: number) =>
+  ({ id: name, name, g: 'rock', x: 0, y: 0, p }) as unknown as MapPoint
+// Most popular first, as the app builds it.
+const bands = [
+  band('The Beatles', 2290),
+  band('Pink Floyd', 1970),
+  band('Radiohead', 1740),
+  band('Metallica', 1500),
+  band('AC/DC', 1400),
+  band('Björk', 900),
+  band('Children of Bodom', 400),
+  band('Opeth', 300),
+  band('Radio Moscow', 90),
+  band('Floyd Cramer', 30),
+  band('Dopethrone', 20),
+  band('Rad', 10),
+  band('Latinos y Metálicos', 40),
+]
+const index = buildSearchIndex(bands)
+const names = (query: string, limit = 8) => searchArtists(index, query, limit).map((r) => r.name)
 
-describe('searchLocal', () => {
-  it('puts prefix matches before substring matches', () => {
-    expect(searchLocal(index, 'opeth', 5).map((r) => r.name)).toEqual(['Opeth', 'Dopethrone'])
+describe('searchArtists', () => {
+  it('finds an artist from the first letters', () => {
+    expect(names('rad')[0]).toBe('Radiohead')
+    expect(names('r')).toContain('Radiohead')
   })
-  it('ignores case and accents', () => {
-    expect(searchLocal(index, 'BJORK', 5).map((r) => r.name)).toEqual(['Björk'])
+  it('puts exact names and name starts before matches inside the name', () => {
+    expect(names('opeth')).toEqual(['Opeth', 'Dopethrone'])
+  })
+  it('matches a later word, and lets a much better known artist lead', () => {
+    expect(names('floyd')).toEqual(['Pink Floyd', 'Floyd Cramer'])
+    expect(names('bodom')).toEqual(['Children of Bodom'])
+  })
+  it('ignores a leading "the", case, accents and punctuation', () => {
+    expect(names('beat')[0]).toBe('The Beatles')
+    expect(names('the beat')[0]).toBe('The Beatles')
+    expect(names('BJORK')).toEqual(['Björk'])
+    expect(names('acdc')).toEqual(['AC/DC'])
+    expect(names('ac/dc')).toEqual(['AC/DC'])
+  })
+  it('forgives typos, but does not pad good matches with them', () => {
+    expect(names('metalica')[0]).toBe('Metallica')
+    expect(names('radiohed')[0]).toBe('Radiohead')
+    expect(names('metalic')[0]).toBe('Metallica')
+    expect(names('radiohead')).toEqual(['Radiohead'])
   })
   it('returns nothing for a blank query and respects the limit', () => {
-    expect(searchLocal(index, '  ', 5)).toEqual([])
-    expect(searchLocal(index, 'e', 2)).toHaveLength(2)
+    expect(names('  ')).toEqual([])
+    expect(names('r', 2)).toEqual(['Radiohead', 'Radio Moscow'])
+  })
+})
+
+describe('createSearcher', () => {
+  it('narrows as you type and gives the same answers as a fresh search', () => {
+    const search = createSearcher(index)
+    for (const query of ['r', 'ra', 'rad', 'radi', 'radio', 'radiom', 'r', 'me', 'met', 'metal']) {
+      expect(search(query, 8).map((r) => r.name)).toEqual(names(query))
+    }
+  })
+})
+
+describe('prefixDistance', () => {
+  it('measures edits against the closest start of the name', () => {
+    expect(prefixDistance('metalica', 'metallica', 2)).toBe(1)
+    expect(prefixDistance('radohead', 'radiohead', 1)).toBe(1)
+    expect(prefixDistance('raidohead', 'radiohead', 1)).toBe(1) // swapped letters
+    expect(prefixDistance('metal', 'radiohead', 1)).toBe(Infinity)
+  })
+})
+
+describe('matchRange', () => {
+  it('finds the matched letters in the original name', () => {
+    expect(matchRange('Radiohead', 'rad')).toEqual([0, 3])
+    expect(matchRange('Pink Floyd', 'floyd')).toEqual([5, 10])
+    expect(matchRange('Björk', 'bjo')).toEqual([0, 3])
+    expect(matchRange('Metallica', 'metalica')).toBeNull()
   })
 })

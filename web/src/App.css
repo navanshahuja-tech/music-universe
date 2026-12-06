@@ -326,8 +326,17 @@
   cursor: pointer;
 }
 
-.search-result:hover {
+.search-result:hover,
+.search-result.active {
   background: rgba(219, 237, 242, 0.07);
+}
+
+/* The letters that matched what was typed. */
+.search-match {
+  padding: 0;
+  background: none;
+  color: #b8fff0;
+  font-weight: 750;
 }
 
 .result-dot,
