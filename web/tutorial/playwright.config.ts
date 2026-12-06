@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * Captures the tutorial's screenshots (tutorial/capture.spec.ts) from the production
+ * Captures the tutorial's screenshots (tutorial/capture.e2e.ts) from the production
  * build, with Opeth's real data served from tutorial/fixtures. Kept apart from the e2e
  * config so normal test runs skip it. Run after `npm run build`:
  *   npx playwright test -c tutorial/playwright.config.ts
@@ -11,7 +11,7 @@ import { defineConfig, devices } from '@playwright/test'
  */
 export default defineConfig({
   testDir: '.',
-  testMatch: 'capture.spec.ts',
+  testMatch: 'capture.e2e.ts',
   timeout: 120_000,
   workers: 1,
   reporter: 'list',

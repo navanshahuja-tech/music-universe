@@ -1,6 +1,6 @@
 # Opeth fixtures for the tutorial screenshots
 
-Real data collected on 2026-12-06, so `capture.spec.ts` can recreate the screenshots (desktop
+Real data collected on 2026-12-06, so `capture.e2e.ts` can recreate the screenshots (desktop
 and iPhone 13) offline:
 
 - `opeth-band.json`: the `public.bands` row (Supabase).

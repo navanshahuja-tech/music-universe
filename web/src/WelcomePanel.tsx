@@ -20,7 +20,7 @@ type WelcomePanelProps = {
 }
 
 /**
- * A screenshot of the map (made by tutorial/capture.spec.ts) and its size in pixels.
+ * A screenshot of the map (made by tutorial/capture.e2e.ts) and its size in pixels.
  * Phones get shots of the phone layout, all 958×720.
  */
 type Shot = { src: string; width: number; height: number; alt: string }
