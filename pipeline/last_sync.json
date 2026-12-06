@@ -1,7 +1,14 @@
 {
-  "dump": "20261202-001001",
-  "built_at": "2026-12-05T12:57:50Z",
-  "run_id": "47521293113",
-  "tier1": 75000,
-  "tier2": 197466
+  "dump": "20261205-001001",
+  "built_at": "2026-12-06T10:37:54Z",
+  "run_id": "47635576165",
+  "artists": 155000,
+  "qualifying": 479288,
+  "min_music_tags": 3,
+  "quality": {
+    "neighbours_same_family": 0.817,
+    "similar_same_family": 0.87,
+    "in_clumps": 0.079,
+    "largest_clump": 3544
+  }
 }
