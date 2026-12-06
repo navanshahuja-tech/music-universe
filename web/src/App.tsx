@@ -1570,7 +1570,7 @@ function App() {
     },
   })
 
-  // Phones: double-tap and drag up/down to zoom in/out (plain double tap: zoom in).
+  // Phones: double-tap and drag down/up to zoom in/out (plain double tap: zoom in).
   // 2D keeps the point under the finger fixed; the globe zooms around its centre.
   const zoomGestureRef = useRef<{ x: number; y: number; zoom: number; wx: number; wy: number } | null>(
     null,
