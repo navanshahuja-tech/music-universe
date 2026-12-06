@@ -3481,6 +3481,40 @@ a.live-show:hover {
   .detail-panel.is-peek .detail-scroll {
     display: none;
   }
+
+  /* The sheet is dragged by its handle and header (lib/useSheetDrag); the content
+     keeps its own vertical scrolling. */
+  .detail-panel.visible {
+    touch-action: none;
+  }
+
+  .detail-scroll {
+    touch-action: pan-y;
+  }
+
+  /* While dragged or settling, everything is laid out and the tabs and content grow and
+     fade in with the height (--sheet-progress: 0 at the peek, 1 expanded). */
+  .detail-panel.is-moving {
+    overflow: hidden;
+  }
+
+  .detail-panel.is-moving .panel-tabs,
+  .detail-panel.is-peek.is-moving .panel-tabs {
+    display: flex;
+    max-height: calc(var(--sheet-progress, 1) * 48px);
+    margin-top: calc(var(--sheet-progress, 1) * 4px);
+    margin-bottom: calc(var(--sheet-progress, 1) * 2px);
+    padding-block: calc(var(--sheet-progress, 1) * 3px);
+    border-width: calc(var(--sheet-progress, 1) * 1px);
+    overflow: hidden;
+    opacity: var(--sheet-progress, 1);
+  }
+
+  .detail-panel.is-moving .detail-scroll,
+  .detail-panel.is-peek.is-moving .detail-scroll {
+    display: block;
+    opacity: var(--sheet-progress, 1);
+  }
 }
 
 /* Star while signed out: explain the Google sign-in before leaving the site. */

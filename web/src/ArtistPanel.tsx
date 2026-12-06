@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react'
+import { type RefObject } from 'react'
 import { ArrowUpRight, ExternalLink, Link as LinkIcon, Star, X } from 'lucide-react'
 import { familyOf, rgb } from './genres'
 import type { MapPoint } from './mapLayers'
@@ -10,6 +10,7 @@ import { track } from './lib/track'
 import type { Favourites } from './lib/useFavourites'
 import type { LiveState } from './lib/useLiveData'
 import type { PreviewPlayer } from './lib/usePreviewPlayer'
+import { useSheetDrag } from './lib/useSheetDrag'
 
 export type BandMetadata = {
   id: string
@@ -108,35 +109,26 @@ export function ArtistPanel({
   similar,
   onOpenArtist,
 }: ArtistPanelProps) {
-  const dragRef = useRef<number | null>(null)
+  // Phones: the sheet follows the finger (anywhere outside the scrolling content).
+  const sheet = useSheetDrag({
+    panelRef,
+    enabled: isMobile && band !== null,
+    expanded,
+    setExpanded,
+    onClose,
+  })
   return (
     <aside
       ref={panelRef}
       className={`detail-panel ${band ? 'visible' : ''} ${
         isMobile && !expanded ? 'is-peek' : ''
       }`}
+      {...(isMobile ? sheet.handlers : {})}
     >
       {isMobile && band && (
         <button
           className="sheet-handle-zone detail-handle"
-          onClick={() => setExpanded((expanded) => !expanded)}
-          onPointerDown={(event) => {
-            dragRef.current = event.clientY
-          }}
-          onPointerUp={(event) => {
-            const start = dragRef.current
-            dragRef.current = null
-            if (start === null) return
-            const dy = event.clientY - start
-            if (dy > 60) {
-              event.preventDefault()
-              if (expanded) setExpanded(false)
-              else onClose()
-            } else if (dy < -40) {
-              event.preventDefault()
-              setExpanded(true)
-            }
-          }}
+          onClick={sheet.toggle}
           aria-label={expanded ? 'Collapse artist panel' : 'Expand artist panel'}
         >
           <span className="sheet-handle" />
