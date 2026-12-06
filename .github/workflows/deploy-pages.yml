@@ -1,5 +1,10 @@
 # Builds web/ and deploys it to Cloudflare Pages on every push to main.
 #
+# Preview: Actions → "Deploy to Cloudflare Pages" → Run workflow, and pick any branch
+# other than main (e.g. a monthly sync PR's branch). It deploys to
+# https://preview.music-universe.pages.dev only; the live site is untouched. The preview
+# reads the same Supabase database (read-only, like the live site).
+#
 # The only secret it needs (GitHub repo → Settings → Secrets and variables →
 # Actions): CLOUDFLARE_API_TOKEN, a token with "Cloudflare Pages: Edit".
 # The values under `env:` below are public (the Supabase anon key ships in the
@@ -16,7 +21,7 @@ on:
 
 # Only the newest push deploys; an older run still in progress is cancelled.
 concurrency:
-  group: cloudflare-pages-production
+  group: cloudflare-pages-${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
   cancel-in-progress: true
 
 env:
@@ -63,11 +68,11 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Deploy to Cloudflare Pages (production)
+      - name: Deploy to Cloudflare Pages (${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }})
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: web
-          command: pages deploy dist --project-name=${{ env.CLOUDFLARE_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }}
+          command: pages deploy dist --project-name=${{ env.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ github.ref == 'refs/heads/main' && 'main' || 'preview' }} --commit-hash=${{ github.sha }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
