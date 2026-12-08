@@ -182,8 +182,10 @@ test('a shared taste link shows the same taste centre to a signed-out visitor', 
   await stubServices(page, false)
   const link = FAVOURITES.map((p, index) => `${p.id}${index === 0 ? '*' : ''}`).join(',')
   await page.goto(`/?taste=${link}&map=flat`)
+  // The shared link is applied once the map has loaded, which is slow on CI machines.
+  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
   const panel = page.locator('.taste-panel')
-  await expect(panel.locator('h2')).toHaveText('A shared taste centre')
+  await expect(panel.locator('h2')).toHaveText('A shared taste centre', { timeout: 15_000 })
   await expect(panel.locator('.taste-home')).toContainText(/^Their centre sits in \S/)
   await expect(panel.locator('.taste-near-row')).toHaveCount(10)
   await expect(panel.locator('.taste-spread-label')).toContainText('Taste spread')
