@@ -42,17 +42,17 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
           src: globeShot,
           width: 1100,
           height: 688,
-          alt: 'The 3D globe of artists, coloured by genre, with the genre list on the left',
+          alt: 'The globe of artists, coloured by genre, with the genre list on the left',
         },
         globePhone,
-        'The 3D globe of artists, coloured by genre',
+        'The globe of artists, coloured by genre',
       ),
       title: 'Every dot is an artist',
       text: (
         <>
           Colour shows the genre, size shows how big they are in it, and neighbours sound
-          alike. {isMobile ? 'Drag and pinch' : 'Drag and scroll'} to explore, and switch
-          between the 3D globe and a flat 2D map in the top bar.
+          alike. {isMobile ? 'Drag and pinch' : 'Drag and scroll'} to turn and zoom the
+          globe.
         </>
       ),
     },

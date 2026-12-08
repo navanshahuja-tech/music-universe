@@ -97,9 +97,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 <b>Lines</b> from a selected artist go to their 5 most similar artists.
               </li>
               <li>
-                <b>The 3D globe</b> is the same map wrapped around a sphere. Each genre’s
-                legends float above it, underground artists sit on its surface, and dots
-                fade toward the edge. Switch between 2D and 3D in the top bar.
+                <b>On the globe</b>, each genre’s legends float above it, underground
+                artists sit on its surface, and dots fade toward the edge.
               </li>
             </ul>
           </section>
