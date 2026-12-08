@@ -126,7 +126,7 @@ test('the map loads and search opens an artist', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await stubServices(page, false)
-  await page.goto('/?view=2d')
+  await page.goto('/?map=flat')
   await expect(page.locator('.meta-number')).toHaveText(POINTS.length.toLocaleString('en-US'))
   await expect(page.locator('canvas').first()).toBeVisible()
 
@@ -162,7 +162,7 @@ test('the map loads and search opens an artist', async ({ page }) => {
 
 test('a signed-in user with three favourites gets a taste centre', async ({ page }) => {
   await stubServices(page, true)
-  await page.goto('/?view=2d')
+  await page.goto('/?map=flat')
   await expect(page.locator('.meta-number')).not.toHaveText('—')
   await page.getByRole('button', { name: 'Find my taste centre' }).click()
   const panel = page.locator('.taste-panel')
@@ -181,7 +181,7 @@ test('a signed-in user with three favourites gets a taste centre', async ({ page
 test('a shared taste link shows the same taste centre to a signed-out visitor', async ({ page }) => {
   await stubServices(page, false)
   const link = FAVOURITES.map((p, index) => `${p.id}${index === 0 ? '*' : ''}`).join(',')
-  await page.goto(`/?taste=${link}&view=2d`)
+  await page.goto(`/?taste=${link}&map=flat`)
   const panel = page.locator('.taste-panel')
   await expect(panel.locator('h2')).toHaveText('A shared taste centre')
   await expect(panel.locator('.taste-home')).toContainText(/^Their centre sits in \S/)
@@ -202,7 +202,7 @@ test('a first visit shows the tutorial once', async ({ page }) => {
     window.sessionStorage.setItem('tutorial-test', '1')
     window.localStorage.removeItem('mu-welcome-seen')
   })
-  await page.goto('/?view=2d')
+  await page.goto('/?map=flat')
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('h2')).toHaveText('Every dot is an artist')
   await page.keyboard.press('ArrowRight')
@@ -234,7 +234,7 @@ test('Skip tutorial closes it for good', async ({ page }) => {
     window.sessionStorage.setItem('tutorial-test', '1')
     window.localStorage.removeItem('mu-welcome-seen')
   })
-  await page.goto('/?view=2d')
+  await page.goto('/?map=flat')
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('h2')).toHaveText('Every dot is an artist')
   await dialog.getByRole('button', { name: 'Skip tutorial' }).click()
@@ -242,4 +242,17 @@ test('Skip tutorial closes it for good', async ({ page }) => {
   await page.reload()
   await expect(page.locator('canvas').first()).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('the map is the globe only, with the account control last in the top bar', async ({ page }) => {
+  await stubServices(page, false)
+  // An old link that asked for the 2D map opens the globe, and the address drops `view`.
+  const sphere = page.waitForRequest(/map_points_sphere\.json/)
+  await page.goto('/?view=2d')
+  await sphere
+  await expect(page.locator('.globe-atmosphere')).toBeVisible()
+  await expect(page).not.toHaveURL(/view=2d/)
+  await expect(page.getByRole('group', { name: 'Map view' })).toHaveCount(0)
+  await expect(page.getByText(/\b[23]D\b/)).toHaveCount(0)
+  await expect(page.locator('.topbar-meta > :last-child')).toHaveAccessibleName('Sign in with Google')
 })

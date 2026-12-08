@@ -113,6 +113,13 @@ type Rect = { left: number; top: number; right: number; bottom: number }
  */
 const SHOW_FAME_HEIGHT_TOGGLE = false
 
+/**
+ * The map is shown as the globe only: the 2D/3D switch is hidden and `?view=2d` links
+ * open the globe. The flat 2D map stays in the code; `?map=flat` (used by the e2e tests,
+ * never written into links) still opens it. Set to true to bring the switch back.
+ */
+const SHOW_MAP_VIEW_TOGGLE = false
+
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
   '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .detail-panel.visible, .taste-panel, .map-credit, .map-instructions'
@@ -1866,8 +1873,10 @@ function App() {
       const { pathname, hash } = window.location
       window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
     }
-    // The globe is the default; only `view=2d` asks for the flat map.
-    const view = params.get('view') === '2d' ? '2d' : '3d'
+    // The globe is the default. With the view switch hidden only the test-only
+    // `map=flat` opens the flat map; otherwise `view=2d` does.
+    const flat = SHOW_MAP_VIEW_TOGGLE ? params.get('view') === '2d' : params.get('map') === 'flat'
+    const view = flat ? '2d' : '3d'
     if (view !== viewMode) switchView(view)
     // A shared taste centre (`?taste=<id>,<id>,…`) opens in the taste panel.
     const tasteParam = params.get('taste')
@@ -1964,7 +1973,7 @@ function App() {
     const current = params.get('artist')
     if (selectedId) params.set('artist', selectedId)
     else params.delete('artist')
-    if (viewMode === '2d') params.set('view', '2d')
+    if (viewMode === '2d' && SHOW_MAP_VIEW_TOGGLE) params.set('view', '2d')
     else params.delete('view')
     const search = params.toString()
     const { pathname, hash } = window.location
@@ -2290,6 +2299,49 @@ function App() {
           <span className="meta-number">{bands.length ? bands.length.toLocaleString() : '—'}</span>
           <span className="meta-label">artists mapped</span>
           <span className="topbar-meta-divider" />
+          <button
+            className={`about-button taste-button ${tasteOpen ? 'active' : ''}`}
+            onClick={() => (tasteOpen && !selectedBand ? closeTaste() : openTaste())}
+            aria-pressed={tasteOpen}
+            aria-label="Find my taste centre"
+            title="Find my taste centre (T)"
+          >
+            <Crosshair size={13} />
+            <span className="topbar-label">Taste centre</span>
+          </button>
+          <button
+            className="about-button"
+            onClick={() => setAboutOpen(true)}
+            aria-label="About this map"
+          >
+            <Info size={13} />
+            <span className="topbar-label">About this map</span>
+          </button>
+          {SHOW_FAME_HEIGHT_TOGGLE && viewMode === '3d' && (
+            <button
+              className={`fame-toggle ${fameHeight ? 'active' : ''}`}
+              aria-pressed={fameHeight}
+              onClick={() => setFameHeight((on) => !on)}
+              title="Lift artists above the globe by fame: legends float, underground artists stay on the surface"
+            >
+              <span className="fame-toggle-dot" />
+              <span className="topbar-label">Fame height</span>
+            </button>
+          )}
+          {SHOW_MAP_VIEW_TOGGLE && (
+            <div className="view-toggle" role="group" aria-label="Map view">
+              {(['2d', '3d'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  className={`view-toggle-option ${viewMode === mode ? 'active' : ''}`}
+                  aria-pressed={viewMode === mode}
+                  onClick={() => switchView(mode)}
+                >
+                  {mode.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
           {auth.available && !auth.loading && !auth.user && (
             <button
               className="about-button account-button"
@@ -2341,47 +2393,6 @@ function App() {
               )}
             </div>
           )}
-          <button
-            className={`about-button taste-button ${tasteOpen ? 'active' : ''}`}
-            onClick={() => (tasteOpen && !selectedBand ? closeTaste() : openTaste())}
-            aria-pressed={tasteOpen}
-            aria-label="Find my taste centre"
-            title="Find my taste centre (T)"
-          >
-            <Crosshair size={13} />
-            <span className="topbar-label">Taste centre</span>
-          </button>
-          <button
-            className="about-button"
-            onClick={() => setAboutOpen(true)}
-            aria-label="About this map"
-          >
-            <Info size={13} />
-            <span className="topbar-label">About this map</span>
-          </button>
-          {SHOW_FAME_HEIGHT_TOGGLE && viewMode === '3d' && (
-            <button
-              className={`fame-toggle ${fameHeight ? 'active' : ''}`}
-              aria-pressed={fameHeight}
-              onClick={() => setFameHeight((on) => !on)}
-              title="Lift artists above the globe by fame: legends float, underground artists stay on the surface"
-            >
-              <span className="fame-toggle-dot" />
-              <span className="topbar-label">Fame height</span>
-            </button>
-          )}
-          <div className="view-toggle" role="group" aria-label="Map view">
-            {(['2d', '3d'] as const).map((mode) => (
-              <button
-                key={mode}
-                className={`view-toggle-option ${viewMode === mode ? 'active' : ''}`}
-                aria-pressed={viewMode === mode}
-                onClick={() => switchView(mode)}
-              >
-                {mode.toUpperCase()}
-              </button>
-            ))}
-          </div>
         </div>
       </header>
 
@@ -2427,7 +2438,7 @@ function App() {
           <div className={globeError ? 'load-error' : 'loading-state'} role={globeError ? 'alert' : 'status'}>
             {globeError ? (
               <>
-                <strong>Couldn’t load the 3D globe</strong>
+                <strong>Couldn’t load the globe</strong>
                 <span>{globeError}</span>
               </>
             ) : (

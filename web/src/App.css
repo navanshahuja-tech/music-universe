@@ -2810,13 +2810,13 @@
   color: #ffd66b;
 }
 
+/* The account control is the last item in the top bar, flush with its right edge. */
 .account-button {
-  margin-right: 8px;
+  margin-right: 0;
 }
 
 .account-menu-wrap {
   position: relative;
-  margin-right: 10px;
 }
 
 .account-avatar {

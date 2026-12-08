@@ -56,7 +56,7 @@ export function useDeckRecovery({
     lastRebuild.current = now
     lastRender.current = now
     lastViewChange.current = 0
-    console.warn(`3D map stopped responding (${reason}); recreating it.`)
+    console.warn(`Globe stopped responding (${reason}); recreating it.`)
     setEpoch((value) => value + 1)
   }, [])
 
