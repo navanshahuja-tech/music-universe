@@ -28,6 +28,7 @@ import {
   Star,
   LogIn,
   LogOut,
+  UserRound,
   X,
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
@@ -389,6 +390,23 @@ function App() {
   const auth = useAuth()
   const favourites = useFavourites(auth.user, auth.loading, auth.signIn)
   const [accountOpen, setAccountOpen] = useState(false)
+  const accountWrapRef = useRef<HTMLDivElement>(null)
+  // The account menu closes on a click or tap outside it, and on Escape.
+  useEffect(() => {
+    if (!accountOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!accountWrapRef.current?.contains(event.target as Node)) setAccountOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [accountOpen])
   // The Favourites filter always uses the current set, so unstarring updates the map.
   // With no favourites (signed out, or none left) it falls back to all sounds.
   const genreFilter = useMemo<GenreFilter>(() => {
@@ -2342,23 +2360,13 @@ function App() {
               ))}
             </div>
           )}
-          {auth.available && !auth.loading && !auth.user && (
-            <button
-              className="about-button account-button"
-              onClick={() => void auth.signIn()}
-              aria-label="Sign in with Google"
-              title="Sign in with Google to save favourite artists"
-            >
-              <LogIn size={13} />
-              <span className="topbar-label">Sign in</span>
-            </button>
-          )}
-          {auth.user && (
-            <div className="account-menu-wrap">
+          {auth.user ? (
+            <div className="account-menu-wrap" ref={accountWrapRef}>
               <button
                 className="account-avatar"
                 onClick={() => setAccountOpen((open) => !open)}
                 aria-label="Account"
+                aria-haspopup="menu"
                 aria-expanded={accountOpen}
                 title={auth.user.email ?? 'Account'}
               >
@@ -2392,6 +2400,41 @@ function App() {
                 </div>
               )}
             </div>
+          ) : (
+            auth.available &&
+            !auth.loading && (
+              <div className="account-menu-wrap" ref={accountWrapRef}>
+                <button
+                  className={`account-avatar is-guest ${accountOpen ? 'open' : ''}`}
+                  onClick={() => setAccountOpen((open) => !open)}
+                  aria-label="Account"
+                  aria-haspopup="menu"
+                  aria-expanded={accountOpen}
+                  title="Account"
+                >
+                  <UserRound size={15} />
+                </button>
+                {accountOpen && (
+                  <div className="account-menu" role="menu">
+                    <div className="account-count">Sign in with Google to save favourite artists</div>
+                    <button
+                      role="menuitem"
+                      className="account-signout account-signin"
+                      onClick={() => {
+                        setAccountOpen(false)
+                        void auth.signIn()
+                      }}
+                    >
+                      <LogIn size={13} />
+                      Sign in
+                    </button>
+                    <a className="account-privacy" href="/privacy.html">
+                      Privacy policy
+                    </a>
+                  </div>
+                )}
+              </div>
+            )
           )}
         </div>
       </header>
