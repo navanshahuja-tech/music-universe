@@ -244,7 +244,7 @@ test('Skip tutorial closes it for good', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('the map is the globe only, with the account control last in the top bar', async ({ page }) => {
+test('the map is the globe only, with a profile menu last in the top bar', async ({ page }) => {
   await stubServices(page, false)
   // An old link that asked for the 2D map opens the globe, and the address drops `view`.
   const sphere = page.waitForRequest(/map_points_sphere\.json/)
@@ -254,5 +254,22 @@ test('the map is the globe only, with the account control last in the top bar', 
   await expect(page).not.toHaveURL(/view=2d/)
   await expect(page.getByRole('group', { name: 'Map view' })).toHaveCount(0)
   await expect(page.getByText(/\b[23]D\b/)).toHaveCount(0)
-  await expect(page.locator('.topbar-meta > :last-child')).toHaveAccessibleName('Sign in with Google')
+
+  // Signed out, the far-right control is a profile icon; only its menu's Sign in goes to Google.
+  const authorize: string[] = []
+  await page.route('**/auth/v1/authorize**', (route) => {
+    authorize.push(route.request().url())
+    return route.fulfill({ status: 200, body: 'google sign-in' })
+  })
+  const account = page.locator('.topbar-meta > :last-child').getByRole('button', { name: 'Account' })
+  await account.click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: 'Sign in' })).toBeVisible()
+  expect(authorize).toEqual([])
+  await page.mouse.click(640, 500)
+  await expect(menu).toHaveCount(0)
+  await account.click()
+  await menu.getByRole('menuitem', { name: 'Sign in' }).click()
+  await expect.poll(() => authorize.length).toBe(1)
+  expect(authorize[0]).toContain('provider=google')
 })

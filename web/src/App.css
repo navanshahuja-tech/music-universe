@@ -2811,10 +2811,6 @@
 }
 
 /* The account control is the last item in the top bar, flush with its right edge. */
-.account-button {
-  margin-right: 0;
-}
-
 .account-menu-wrap {
   position: relative;
 }
@@ -2833,6 +2829,26 @@
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* Signed out: a muted profile icon that turns mint on hover or while its menu is open. */
+.account-avatar.is-guest {
+  border-color: rgba(195, 216, 225, 0.22);
+  color: #9aa7b0;
+}
+
+.account-avatar.is-guest:hover,
+.account-avatar.is-guest.open {
+  border-color: rgba(164, 245, 217, 0.45);
+  color: #a4f5d9;
+}
+
+@media (max-width: 767px) {
+  .account-avatar {
+    width: 40px;
+    height: 40px;
+    font-size: 14px;
+  }
 }
 
 .account-avatar img {
