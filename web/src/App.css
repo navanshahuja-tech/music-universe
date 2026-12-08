@@ -2837,10 +2837,17 @@
   color: #9aa7b0;
 }
 
-.account-avatar.is-guest:hover,
 .account-avatar.is-guest.open {
   border-color: rgba(164, 245, 217, 0.45);
   color: #a4f5d9;
+}
+
+/* Hover only with a real pointer: phones keep :hover on the last tapped element. */
+@media (hover: hover) {
+  .account-avatar.is-guest:hover {
+    border-color: rgba(164, 245, 217, 0.45);
+    color: #a4f5d9;
+  }
 }
 
 @media (max-width: 767px) {
