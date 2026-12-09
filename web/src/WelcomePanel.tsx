@@ -190,7 +190,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       >
         <div className="about-header">
           <div>
-            <span className="about-kicker">WELCOME TO MY MUSIC UNIVERSE</span>
+            <span className="about-kicker">Welcome to My Music Universe</span>
             <span className="tutorial-count" aria-live="polite">
               Step {index + 1} of {steps.length}
             </span>

@@ -329,7 +329,7 @@ export function ArtistPanel({
             <>
           <div className="detail-section">
             <div className="section-title">
-              <span>MUSIC DNA</span>
+              <span>Music DNA</span>
             </div>
             <div className="tag-list">
               {metadata.tags.slice(0, MAX_TAGS).map((tag, index) => (
@@ -353,7 +353,7 @@ export function ArtistPanel({
 
           <div className="neighbor-section">
             <div className="section-title neighbor-title">
-              <span>SIMILAR ARTISTS</span>
+              <span>Similar artists</span>
             </div>
             <div className="neighbor-list">
               {similar.map((band, index) => {

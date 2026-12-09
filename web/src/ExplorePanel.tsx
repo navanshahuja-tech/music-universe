@@ -73,7 +73,7 @@ export function ExplorePanel({
         <button className="legend-heading" onClick={onToggleOpen} aria-expanded={open}>
           <span className="legend-heading-left">
             <Compass size={14} />
-            <span>EXPLORE</span>
+            <span>Explore</span>
           </span>
           <span className="festival-heading-right">
             {summary && (
@@ -150,7 +150,7 @@ export function ExplorePanel({
           })}
 
           <div className="stage-group-title">
-            <span>STATUS</span>
+            <span>Status</span>
           </div>
           {STATUSES.map((item) => (
             <button
@@ -170,7 +170,7 @@ export function ExplorePanel({
           ))}
 
           <div className="stage-group-title">
-            <span>ARTIST TYPE</span>
+            <span>Artist type</span>
           </div>
           {ARTIST_TYPES.map((item) => (
             <button
@@ -191,7 +191,7 @@ export function ExplorePanel({
       {open && (
         <div className="legend-footer stage-footer">
           <span className="legend-footer-line" />
-          <span>PICK ANY · COMBINES WITH ALL FILTERS</span>
+          <span>Pick any · combines with all filters</span>
           {active && (
             <button className="stage-clear" onClick={onClear}>
               Clear

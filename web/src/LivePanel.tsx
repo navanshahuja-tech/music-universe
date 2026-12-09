@@ -265,7 +265,7 @@ export function LivePanel({
       {data.upcoming.length > 0 && (
         <div className="detail-section live-section">
           <div className="section-title">
-            <span>UPCOMING SHOWS</span>
+            <span>Upcoming shows</span>
           </div>
           <div className="live-show-list">
             {data.upcoming.map((show, index) => (
@@ -277,7 +277,7 @@ export function LivePanel({
 
       <div className="detail-section live-section">
         <div className="section-title">
-          <span>RECENT CONCERTS</span>
+          <span>Recent concerts</span>
           <span>{Math.min(10, data.recent.length)} LATEST</span>
         </div>
         <div className="live-show-list">
@@ -289,7 +289,7 @@ export function LivePanel({
 
       <div className="detail-section live-section">
         <div className="section-title">
-          <span>MOST PLAYED</span>
+          <span>Most played</span>
           <span>{data.topSongs.length ? 'TAP ▶ FOR A PREVIEW' : ''}</span>
         </div>
         {data.topSongs.length ? (

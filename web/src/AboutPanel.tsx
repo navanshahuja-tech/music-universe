@@ -31,7 +31,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
       >
         <div className="about-header">
           <div>
-            <span className="about-kicker">ABOUT THIS MAP</span>
+            <span className="about-kicker">About this map</span>
             <h2 id="about-title">What you can do here</h2>
           </div>
           <button ref={closeRef} className="panel-close" aria-label="Close" onClick={onClose}>

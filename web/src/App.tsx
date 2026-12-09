@@ -2651,7 +2651,7 @@ function App() {
           >
             <span className="legend-heading-left">
               <SlidersHorizontal size={14} />
-              <span>GENRE CONSTELLATIONS</span>
+              <span>Genre constellations</span>
             </span>
             {legendOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
@@ -2705,7 +2705,7 @@ function App() {
           {festivalsOpen && (
             <div className="legend-footer">
               <span className="legend-footer-line" />
-              <span>HIGHLIGHT ANNOUNCED ACTS · CLICK AGAIN TO CLEAR</span>
+              <span>Highlight announced acts · click again to clear</span>
             </div>
           )}
         </div>
@@ -2859,7 +2859,7 @@ function App() {
 
         <div className="map-credit">
           <span className="credit-mark">S</span>
-          <span>BUILT FROM LISTENING PATTERNS</span>
+          <span>Built from listening patterns</span>
         </div>
       </section>
       {aboutOpen && <AboutPanel onClose={closeAbout} onShowGuide={showGuide} />}

@@ -68,7 +68,7 @@ export function StagePanel({
       {open && (
         <div className="legend-list stage-list">
           <div className="stage-group-title">
-            <span>FAME IN ITS GENRE</span>
+            <span>Fame in its genre</span>
           </div>
           {FAME_TIERS.map((tier, index) => (
             <button
@@ -88,7 +88,7 @@ export function StagePanel({
             </button>
           ))}
           <div className="stage-group-title">
-            <span>ERA · WHEN THEY STARTED</span>
+            <span>Era · when they started</span>
           </div>
           {ERAS.map((item, index) => (
             <button
@@ -107,7 +107,7 @@ export function StagePanel({
       {open && (
         <div className="legend-footer stage-footer">
           <span className="legend-footer-line" />
-          <span>PICK ANY · COMBINES WITH GENRE</span>
+          <span>Pick any · combines with genre</span>
           {(fame.size > 0 || era.size > 0) && (
             <button className="stage-clear" onClick={onClear}>
               Clear

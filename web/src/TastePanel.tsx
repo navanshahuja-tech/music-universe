@@ -325,7 +325,7 @@ export function TastePanel({
         {stretch.length > 0 && (
           <div className="taste-section taste-stretch">
             <div className="section-title">
-              <span>STRETCH PICKS</span>
+              <span>Stretch picks</span>
             </div>
             <p className="taste-hint">Similar to {own ? 'your' : 'their'} picks, from another genre.</p>
             <div className="neighbor-list">
