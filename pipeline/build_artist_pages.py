@@ -11,12 +11,19 @@ Slugs are stable: an artist keeps the slug it had in the previous artist_slugs.j
 a new artist never takes a slug another artist already has. A name that clashes gets
 -2, -3... by popularity.
 
-Usage: python3 pipeline/build_artist_pages.py IDS_FILE [--web web]
-IDS_FILE may hold full ids or unique id prefixes.
+Usage:
+  python3 pipeline/build_artist_pages.py IDS_FILE [--web web]
+      IDS_FILE holds full ids or unique id prefixes, most popular first.
+  python3 pipeline/build_artist_pages.py --from-sync WIKI_LINKS_CSV [--web web]
+      Used by the monthly sync: the artists on the new map that have a Wikipedia
+      article in WIKI_LINKS_CSV (from build_wiki_links.py), most popular first. If the
+      CSV is missing or empty (the lookup failed), last month's artists that are still
+      on the map keep their pages.
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import unicodedata
@@ -96,13 +103,40 @@ def write_outputs(web: Path, slugs: dict[str, str]) -> None:
         f"{entries}</sitemapindex>\n")
 
 
+def select_from_sync(points: list[dict], wiki_csv: Path, previous: dict[str, str]) -> list[tuple[str, str]]:
+    """(id, name) of the on-map artists that get a page, most popular first."""
+    titled: set[str] = set()
+    if wiki_csv.exists():
+        with wiki_csv.open(newline="", encoding="utf-8") as handle:
+            titled = {row["id"] for row in csv.DictReader(handle) if (row.get("wiki_title") or "").strip()}
+    if not titled:
+        # The Wikipedia lookup failed this month: keep last month's artists.
+        titled = set(previous.values())
+    chosen = [p for p in points if p["id"] in titled]
+    chosen.sort(key=lambda p: -(p.get("p") or 0))
+    return [(p["id"], p["name"]) for p in chosen]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("ids_file", type=Path)
+    parser.add_argument("ids_file", type=Path, nargs="?")
+    parser.add_argument("--from-sync", type=Path, metavar="WIKI_LINKS_CSV")
     parser.add_argument("--web", type=Path, default=Path(__file__).resolve().parent.parent / "web")
     args = parser.parse_args()
 
+    if (args.ids_file is None) == (args.from_sync is None):
+        parser.error("give either IDS_FILE or --from-sync WIKI_LINKS_CSV")
     points = json.loads((args.web / "public" / "map_points.json").read_text())
+    previous_path = args.web / "public" / "artist_slugs.json"
+    previous = json.loads(previous_path.read_text()) if previous_path.exists() else {}
+    if args.from_sync is not None:
+        ordered = select_from_sync(points, args.from_sync, previous)
+        slugs = assign_slugs(ordered, previous)
+        write_outputs(args.web, slugs)
+        before = set(previous.values())
+        new = sum(1 for artist_id in slugs.values() if artist_id not in before)
+        print(f"{len(slugs)} artist pages ({new} new)")
+        return
     by_id = {p["id"]: p["name"] for p in points}
     prefixes: dict[str, list[str]] = {}
     for artist_id in by_id:
@@ -117,8 +151,6 @@ def main() -> None:
             continue
         ordered.append((matches[0], by_id[matches[0]]))
 
-    previous_path = args.web / "public" / "artist_slugs.json"
-    previous = json.loads(previous_path.read_text()) if previous_path.exists() else {}
     slugs = assign_slugs(ordered, previous)
     write_outputs(args.web, slugs)
     print(f"{len(slugs)} artist pages ({skipped} ids skipped: not on the map or ambiguous)")
