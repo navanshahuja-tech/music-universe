@@ -133,7 +133,8 @@ test('the map loads and search opens an artist', async ({ page }) => {
   await page.getByLabel('Search artists').fill('Radiohead')
   await page.locator('.search-result', { hasText: 'Radiohead' }).first().click()
   await expect(page.locator('.detail-panel.visible h2')).toHaveText('Radiohead')
-  await expect(page).toHaveURL(new RegExp(`artist=${byName('Radiohead').id}`))
+  // Radiohead has its own page address.
+  await expect(page).toHaveURL(/\/artist\/radiohead\?map=flat$/)
 
   // Each top preview links to Apple Music and to a YouTube search for the song.
   const row = page.locator('.preview-row', { hasText: 'Paranoid Android' })
@@ -291,4 +292,25 @@ test('on a phone the profile icon is not left highlighted after closing its menu
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect.poll(colour).toBe(muted)
   await context.close()
+})
+
+test('an artist page address opens that artist, and selecting another moves the address', async ({ page }) => {
+  await stubServices(page, false)
+  await page.goto('/artist/radiohead?map=flat')
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText('Radiohead', { timeout: 20_000 })
+  await expect(page).toHaveURL(/\/artist\/radiohead\?map=flat$/)
+
+  await page.getByLabel('Search artists').fill('Sigur')
+  await page.locator('.search-result', { hasText: 'Sigur Rós' }).first().click()
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText('Sigur Rós')
+  await expect(page).toHaveURL(/\/artist\/sigur-ros\?map=flat$/)
+
+  await page.goBack()
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText('Radiohead')
+  await expect(page).toHaveURL(/\/artist\/radiohead\?map=flat$/)
+
+  // An unknown address still opens the map.
+  await page.goto('/artist/not-a-real-artist-xyz?map=flat')
+  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
+  await expect(page.locator('.detail-panel.visible')).toHaveCount(0)
 })

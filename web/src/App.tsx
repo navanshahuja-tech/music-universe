@@ -44,6 +44,7 @@ import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { baseDotRadius, createMapLayers, dotRadiusAt, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
 import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
+import { artistPath, loadArtistSlugs, slugFromPath, type ArtistSlugs } from './lib/artistSlugs'
 import { isRepeatLoad, startVisit } from './lib/visit'
 import { buildSearchIndex, createSearcher, matchRange, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
@@ -325,9 +326,9 @@ function FestivalSection({
 const WELCOME_SEEN_KEY = 'mu-welcome-seen'
 
 /** Storage can be unavailable (private mode, blocked cookies): then the intro just shows. */
-/** The artist id in a shared link (`?artist=<MusicBrainz id>`), if any. */
+/** A shared link opens an artist: `?artist=<MusicBrainz id>` or `/artist/<slug>`. */
 function urlArtistId(): string | null {
-  return new URLSearchParams(window.location.search).get('artist')
+  return new URLSearchParams(window.location.search).get('artist') ?? slugFromPath(window.location.pathname)
 }
 
 /** A shared taste centre link (`?taste=<id>,<id>,…`) is open. */
@@ -1874,6 +1875,22 @@ function App() {
   // Deep links: `?artist=<MusicBrainz id>` (plus `&view=2d`) mirrors the selection, so
   // a link opens the same artist and the back button steps through artists.
   const urlRestoredRef = useRef(false)
+  // Artist page addresses. Needed at once on an `/artist/<slug>` address; otherwise
+  // loaded once the map is up, so selecting an artist can show its address.
+  const [artistSlugs, setArtistSlugs] = useState<ArtistSlugs | null>(null)
+  const [slugsFailed, setSlugsFailed] = useState(false)
+  const slugsWanted = urlApplied || slugFromPath(window.location.pathname) !== null
+  useEffect(() => {
+    if (!slugsWanted) return
+    let alive = true
+    loadArtistSlugs().then(
+      (slugs) => alive && setArtistSlugs(slugs),
+      () => alive && setSlugsFailed(true),
+    )
+    return () => {
+      alive = false
+    }
+  }, [slugsWanted])
   /** Artist being opened from the URL; the URL isn't rewritten until it is selected. */
   const pendingUrlArtistRef = useRef<string | null>(null)
   const applyUrl = (fromHistory: boolean) => {
@@ -1883,7 +1900,10 @@ function App() {
     const shared = params.get('ref') === 'share'
     // MusicBrainz ids are lower case; links typed or pasted by hand may not be.
     const rawId = params.get('artist')
-    const id = rawId?.trim().toLowerCase() || null
+    const pathSlug = slugFromPath(window.location.pathname)
+    const id =
+      rawId?.trim().toLowerCase() ||
+      (pathSlug ? (artistSlugs?.bySlug.get(pathSlug) ?? artistSlugs?.bySlug.get(pathSlug.toLowerCase()) ?? pathSlug) : null)
     if (params.has('ref') || (id && rawId !== id)) {
       params.delete('ref')
       if (id) params.set('artist', id)
@@ -1946,14 +1966,18 @@ function App() {
     // Wait for the session too: after Google sign-in the page comes back to the bare
     // address, and the artist and view the user left from are restored here.
     if (urlRestoredRef.current || !bands.length || !stageSize.width || auth.loading) return
+    // An artist page address needs the slug list first (unless it couldn't be loaded).
+    if (slugFromPath(window.location.pathname) && !artistSlugs && !slugsFailed) return
     urlRestoredRef.current = true
     const saved = takeReturn()
-    const restoring = saved !== null && !new URLSearchParams(window.location.search).has('artist')
-    if (restoring) window.history.replaceState(window.history.state, '', `${window.location.pathname}${saved}`)
+    const restoring = saved !== null && window.location.pathname === '/' && !new URLSearchParams(window.location.search).has('artist')
+    if (restoring) window.history.replaceState(window.history.state, '', saved)
     // A restored page isn't a shared link, so it isn't counted as one.
     applyUrlRef.current(restoring)
+    // Runs once (guarded by urlRestoredRef), after the data it waits for has arrived.
+    // eslint-disable-next-line react/set-state-in-effect
     setUrlApplied(true)
-  }, [auth.loading, bands.length, stageSize.width])
+  }, [artistSlugs, auth.loading, bands.length, slugsFailed, stageSize.width])
   useEffect(() => {
     const onPopState = () => applyUrlRef.current(true)
     window.addEventListener('popstate', onPopState)
@@ -1988,20 +2012,24 @@ function App() {
       pendingUrlArtistRef.current = null
     }
     const params = new URLSearchParams(window.location.search)
-    const current = params.get('artist')
-    if (selectedId) params.set('artist', selectedId)
+    const currentSlug = slugFromPath(window.location.pathname)
+    const current = params.get('artist') ?? (currentSlug ? (artistSlugs?.bySlug.get(currentSlug) ?? null) : null)
+    // An artist with its own page gets `/artist/<slug>`; others `?artist=<id>`.
+    const slug = selectedId ? artistSlugs?.byId.get(selectedId) : undefined
+    const pathname = slug ? artistPath(slug) : '/'
+    if (selectedId && !slug) params.set('artist', selectedId)
     else params.delete('artist')
     if (viewMode === '2d' && SHOW_MAP_VIEW_TOGGLE) params.set('view', '2d')
     else params.delete('view')
     const search = params.toString()
-    const { pathname, hash } = window.location
+    const { hash } = window.location
     const next = `${pathname}${search ? `?${search}` : ''}${hash}`
-    if (next === `${pathname}${window.location.search}${hash}`) return
+    if (next === `${window.location.pathname}${window.location.search}${hash}`) return
     // A new artist is a history step; view changes and dropped unknown ids are not.
     const newStep = current !== selectedId && (selectedId !== null || bandsById.has(current ?? ''))
     if (newStep) window.history.pushState(null, '', next)
     else window.history.replaceState(null, '', next)
-  }, [bandsById, selectedId, viewMode])
+  }, [artistSlugs, bandsById, selectedId, viewMode])
 
   const [shareNote, setShareNote] = useState<{ id: string; text: string } | null>(null)
   const shareTimerRef = useRef(0)
@@ -2012,7 +2040,10 @@ function App() {
     shareTimerRef.current = window.setTimeout(() => setShareNote(null), 2200)
   }
   const shareArtist = async (band: MapPoint) => {
-    const url = `${window.location.origin}/?artist=${encodeURIComponent(band.id)}&ref=share`
+    const slug = artistSlugs?.byId.get(band.id)
+    const url = slug
+      ? `${window.location.origin}${artistPath(slug)}?ref=share`
+      : `${window.location.origin}/?artist=${encodeURIComponent(band.id)}&ref=share`
     track('link_shared', band.id)
     // Phones get the share sheet; desktops copy the link.
     if (isMobile && typeof navigator.share === 'function') {
