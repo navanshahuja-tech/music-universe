@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "web/**"
+      - "pipeline/**"
       - ".github/workflows/**"
   workflow_dispatch:
 
@@ -53,3 +54,17 @@ jobs:
 
       - name: Smoke test (Playwright)
         run: npm run e2e
+
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pipeline unit tests
+        run: |
+          pip install pytest
+          python -m pytest -q pipeline/test_build_artist_pages.py

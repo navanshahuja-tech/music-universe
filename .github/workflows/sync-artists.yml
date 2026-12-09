@@ -150,6 +150,11 @@ jobs:
         if: always()
         run: rm -f output/artist.tar.xz output/wiki_links.partial.csv
 
+      - name: Update the artist pages and sitemaps
+        # Artists on the new map with a Wikipedia article get /artist/<slug> pages.
+        # Slugs never change; if the lookup above failed, last month's list is kept.
+        run: python pipeline/build_artist_pages.py --from-sync output/wiki_links.csv | tee output/artist_pages.txt
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -180,7 +185,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add web/public/map_points.json web/public/map_points_sphere.json pipeline/last_sync.json
+          git add web/public/map_points.json web/public/map_points_sphere.json pipeline/last_sync.json \
+            web/public/artist_slugs.json web/public/sitemap.xml web/public/sitemaps
           if git diff --cached --quiet -- web/public; then
             echo "The map did not change; nothing to do."
             exit 0
@@ -196,6 +202,7 @@ jobs:
           else
             wiki="lookup failed this month; the database keeps last month's links"
           fi
+          pages="$(cat output/artist_pages.txt 2>/dev/null || echo 'not updated')"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
@@ -208,6 +215,7 @@ jobs:
           - Quality: ${neighbours}% of each artist's nearest dots share its genre family; ${clumps}% sit in clumps of identical tag sets (details on the run page)
 
           - Wikipedia: $wiki
+          - Artist pages: $pages
 
           The map is laid out afresh each month, so artists keep their neighbours but the map's overall shape changes. The run already passed lint, unit tests, the build and the smoke tests with the new map.
 

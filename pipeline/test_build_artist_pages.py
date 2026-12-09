@@ -22,3 +22,37 @@ def test_slugs_stay_stable_and_old_ones_stay_reserved():
     previous = {"nirvana": "id-b", "nirvana-2": "id-a", "gone": "id-old"}
     slugs = assign_slugs([("id-a", "Nirvana"), ("id-b", "Nirvana"), ("id-new", "Gone")], previous)
     assert slugs == {"nirvana-2": "id-a", "nirvana": "id-b", "gone-2": "id-new"}
+
+
+def _points():
+    return [
+        {"id": "id-low", "name": "Low", "p": 5},
+        {"id": "id-top", "name": "Top", "p": 50},
+        {"id": "id-mid", "name": "Mid", "p": 20},
+        {"id": "id-nowiki", "name": "No Wiki", "p": 99},
+    ]
+
+
+def _csv(tmp_path, rows):
+    path = tmp_path / "wiki_links.csv"
+    path.write_text("id,wikidata_id,wiki_title\n" + "".join(f"{i},Q1,{t}\n" for i, t in rows))
+    return path
+
+
+def test_from_sync_picks_on_map_wiki_artists_by_popularity(tmp_path):
+    from build_artist_pages import select_from_sync
+    wiki = _csv(tmp_path, [("id-low", "Low"), ("id-top", "Top"), ("id-mid", "Mid"), ("id-nowiki", ""), ("id-offmap", "Gone")])
+    assert select_from_sync(_points(), wiki, {}) == [("id-top", "Top"), ("id-mid", "Mid"), ("id-low", "Low")]
+
+
+def test_from_sync_keeps_last_month_when_the_lookup_failed(tmp_path):
+    from build_artist_pages import select_from_sync
+    previous = {"mid": "id-mid", "gone": "id-offmap"}
+    assert select_from_sync(_points(), tmp_path / "missing.csv", previous) == [("id-mid", "Mid")]
+    assert select_from_sync(_points(), _csv(tmp_path, []), previous) == [("id-mid", "Mid")]
+
+
+def test_an_artist_that_left_the_map_loses_its_page_but_not_its_slug():
+    previous = {"top": "id-top", "gone": "id-offmap"}
+    slugs = assign_slugs([("id-top", "Top"), ("id-new", "Gone")], previous)
+    assert slugs == {"top": "id-top", "gone-2": "id-new"}
