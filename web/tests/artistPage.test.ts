@@ -1,0 +1,98 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import {
+  notFoundPage,
+  pageDescription,
+  renderArtistPage,
+  structuredData,
+  summaryLine,
+  type ArtistRow,
+} from '../functions/_lib/artistPage'
+import { artistPath, slugFromPath } from '../src/lib/artistSlugs'
+
+const INDEX = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+
+const OPETH: ArtistRow = {
+  id: 'c14b4180-dc87-481e-b17a-64e4150f90f6',
+  name: 'Opeth',
+  type: 'Group',
+  country: 'SE',
+  begin_year: 1990,
+  end_year: null,
+  ended: false,
+  primary_genre: 'progressive metal',
+  wiki_title: 'Opeth',
+}
+const SIMILAR = [
+  { name: 'Katatonia', slug: 'katatonia' },
+  { name: 'Porcupine Tree', slug: 'porcupine-tree' },
+  { name: 'Unlinked & Co', slug: null },
+]
+
+describe('artist page', () => {
+  it('describes the artist in one line', () => {
+    expect(summaryLine(OPETH)).toBe('Progressive metal band from Sweden, formed in 1990.')
+    expect(summaryLine({ ...OPETH, type: 'Person', primary_genre: null, country: null })).toBe(
+      'Artist, active since 1990.',
+    )
+    expect(summaryLine({ ...OPETH, ended: true, end_year: 2001 })).toBe(
+      'Progressive metal band from Sweden, 1990–2001.',
+    )
+  })
+
+  it('names similar artists in the description', () => {
+    expect(pageDescription(OPETH, SIMILAR)).toContain('Artists like Opeth: Katatonia, Porcupine Tree, Unlinked & Co.')
+  })
+
+  it('fills in the title, description, canonical address, data and readable text', () => {
+    const html = renderArtistPage(INDEX, OPETH, 'opeth', SIMILAR)
+    expect(html).toContain('<title>Opeth: similar artists, songs &amp; setlists | My Music Universe</title>')
+    expect(html).toContain('<link rel="canonical" href="https://www.mymusicuniverse.com/artist/opeth" />')
+    expect(html).toContain('<meta property="og:url" content="https://www.mymusicuniverse.com/artist/opeth" />')
+    expect(html).toContain('<h1 style="color: #dce8ed; font-size: 22px">Opeth</h1>')
+    expect(html).toContain('<a href="/artist/porcupine-tree"')
+    expect(html).toContain('<li>Unlinked &amp; Co</li>')
+    expect(html).not.toContain('an interactive map of music</h1>')
+    const json = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]
+    expect(JSON.parse(json)).toMatchObject({ '@type': 'MusicGroup', name: 'Opeth', foundingDate: '1990' })
+    // Everything else in the page (the app's scripts and styles) is left as it was.
+    expect(html.match(/<script/g)?.length).toBe(INDEX.match(/<script/g)?.length)
+  })
+
+  it('escapes names and keeps structured data safe', () => {
+    const tricky = { ...OPETH, name: 'AC/DC <script>"x"</script>', type: 'Person' }
+    const html = renderArtistPage(INDEX, tricky, 'ac-dc', [])
+    expect(html).toContain('<h1 style="color: #dce8ed; font-size: 22px">AC/DC &lt;script&gt;&quot;x&quot;&lt;/script&gt;</h1>')
+    const json = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]
+    expect(json).not.toContain('</script>')
+    expect(JSON.parse(json)['@type']).toBe('Person')
+    expect(structuredData(tricky, 'ac-dc').sameAs).toContain('https://en.wikipedia.org/wiki/Opeth')
+  })
+
+  it('keeps unknown artist addresses out of search results', () => {
+    expect(notFoundPage(INDEX)).toContain('<meta name="robots" content="noindex" />')
+  })
+})
+
+describe('artist addresses', () => {
+  it('reads and writes /artist/<slug>, including other scripts', () => {
+    expect(slugFromPath('/artist/opeth')).toBe('opeth')
+    expect(slugFromPath('/artist/opeth/')).toBe('opeth')
+    expect(slugFromPath('/')).toBeNull()
+    expect(slugFromPath('/artist/a/b')).toBeNull()
+    expect(artistPath('坂本龍一')).toBe('/artist/%E5%9D%82%E6%9C%AC%E9%BE%8D%E4%B8%80')
+    expect(slugFromPath(artistPath('坂本龍一'))).toBe('坂本龍一')
+  })
+
+  it('has a slug for every listed artist that is on the map', () => {
+    const slugs = JSON.parse(readFileSync(new URL('../public/artist_slugs.json', import.meta.url), 'utf8')) as Record<string, string>
+    const ids = new Set(
+      (JSON.parse(readFileSync(new URL('../public/map_points.json', import.meta.url), 'utf8')) as { id: string }[]).map((p) => p.id),
+    )
+    const entries = Object.entries(slugs)
+    expect(entries.length).toBeGreaterThan(20_000)
+    expect(new Set(Object.values(slugs)).size).toBe(entries.length)
+    expect(entries.every(([slug, id]) => slug.length > 0 && !slug.includes('/') && ids.has(id))).toBe(true)
+    expect(slugs['opeth']).toBe('c14b4180-dc87-481e-b17a-64e4150f90f6')
+  })
+})
