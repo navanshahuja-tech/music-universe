@@ -37,6 +37,8 @@ export type MapPoint = {
 }
 
 type MapLayerOptions = {
+  /** Light colour scheme (device setting). */
+  light?: boolean
   bands: MapPoint[]
   visibleLabels: MapPoint[]
   /** Labels drawn left of their dot (the right side was taken). */
@@ -127,6 +129,7 @@ const ATMOSPHERE_SHELL: Array<Array<[number, number, number]>> = GLOBE_SURFACE.m
   ring.map(([lon, lat]): [number, number, number] => [lon, lat, ATMOSPHERE_HEIGHT * EARTH_RADIUS_METERS]),
 )
 const SURFACE_SHADING = [new GlobeShading({ mode: 'surface' })]
+const SURFACE_SHADING_LIGHT = [new GlobeShading({ mode: 'surface-light' })]
 const ATMOSPHERE_SHADING = [new GlobeShading({ mode: 'atmosphere' })]
 const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDepthFade()]
 
@@ -186,6 +189,41 @@ export function dotRadiusAt(zoom: number): (base: number) => number {
   return (base) => Math.min(RADIUS_MAX_PIXELS, Math.max(RADIUS_MIN_PIXELS, base * scale))
 }
 
+type Palette = {
+  surface: RGBA
+  atmosphere: RGBA
+  underlay: RGBA
+  dotEdge: RGB
+  emphasisEdge: RGBA
+  ring: RGBA
+  label: RGBA
+  labelDim: RGBA
+  labelOutline: RGBA
+}
+type RGBA = [number, number, number, number]
+const DARK_PALETTE: Palette = {
+  surface: [16, 16, 20, 255],
+  atmosphere: [120, 150, 220, 130],
+  underlay: [0, 0, 0, 210],
+  dotEdge: [0, 0, 0],
+  emphasisEdge: [255, 255, 255, 255],
+  ring: [255, 255, 255, 240],
+  label: [242, 242, 247, 250],
+  labelDim: [152, 152, 159, 85],
+  labelOutline: [0, 0, 0, 255],
+}
+const LIGHT_PALETTE: Palette = {
+  surface: [221, 231, 242, 255],
+  atmosphere: [140, 180, 235, 110],
+  underlay: [255, 255, 255, 230],
+  dotEdge: [255, 255, 255],
+  emphasisEdge: [29, 29, 31, 255],
+  ring: [29, 29, 31, 230],
+  label: [29, 29, 31, 250],
+  labelDim: [110, 110, 115, 90],
+  labelOutline: [255, 255, 255, 255],
+}
+
 export function createMapLayers({
   bands,
   visibleLabels,
@@ -203,7 +241,9 @@ export function createMapLayers({
   globe,
   favourites,
   taste,
+  light = false,
 }: MapLayerOptions) {
+  const P = light ? LIGHT_PALETTE : DARK_PALETTE
   const positionOf = globe
     ? globe.position
     : (band: MapPoint): [number, number] => [band.x, band.y]
@@ -231,8 +271,11 @@ export function createMapLayers({
   // Favourites are never dust, so their gold ring always has a dot inside.
   const dustScore = (band: MapPoint) =>
     isEmphasized(band) || favouriteIds.has(band.id) || (matches && matches(band)) ? -1 : band.s
-  const colorFor = (band: MapPoint): RGB =>
-    familyOf(band.f).color
+  // On a light globe the genre colours are deepened slightly to keep contrast.
+  const colorFor = (band: MapPoint): RGB => {
+    const color = familyOf(band.f).color
+    return light ? (color.map((c) => Math.round(c * 0.82)) as unknown as RGB) : color
+  }
   // The selection and its similar artists. The hovered artist is drawn by its own
   // small layer (hovered-dot) instead: a hover change then never recomputes the
   // attributes of all 155k dots, which made fast globe drags stutter.
@@ -255,8 +298,8 @@ export function createMapLayers({
           getSourcePosition: () => (selectedBand ? positionOf(selectedBand) : [0, 0]),
           getTargetPosition: (band) => positionOf(band),
           getHeight: 0.04,
-          getSourceColor: [6, 10, 14, 210],
-          getTargetColor: [6, 10, 14, 210],
+          getSourceColor: P.underlay,
+          getTargetColor: P.underlay,
           getWidth: 4.5,
           widthUnits: 'pixels',
           updateTriggers: {
@@ -291,7 +334,7 @@ export function createMapLayers({
           pickable: false,
           getSourcePosition: () => [selectedBand?.x ?? 0, selectedBand?.y ?? 0],
           getTargetPosition: (band) => [band.x, band.y],
-          getColor: [6, 10, 14, 210],
+          getColor: P.underlay,
           getWidth: 4.5,
           widthUnits: 'pixels',
           updateTriggers: {
@@ -321,15 +364,15 @@ export function createMapLayers({
             data: GLOBE_SURFACE,
             getPolygon: (polygon) => polygon,
             filled: true,
-            getFillColor: [12, 19, 27, 255],
-            extensions: SURFACE_SHADING,
+            getFillColor: P.surface,
+            extensions: light ? SURFACE_SHADING_LIGHT : SURFACE_SHADING,
           }),
           new SolidPolygonLayer<Array<[number, number, number]>>({
             id: 'globe-atmosphere',
             data: ATMOSPHERE_SHELL,
             getPolygon: (polygon) => polygon,
             filled: true,
-            getFillColor: [96, 214, 236, 150],
+            getFillColor: P.atmosphere,
             opacity: globe.atmosphere,
             visible: globe.atmosphere > 0.01,
             pickable: false,
@@ -367,7 +410,7 @@ export function createMapLayers({
         return [red, green, blue, 235]
       },
       getLineColor: (band) =>
-        isEmphasized(band) ? [247, 252, 255, 255] : [8, 12, 17, radiusScale < 0.8 ? 0 : 210],
+        isEmphasized(band) ? P.emphasisEdge : [...P.dotEdge, radiusScale < 0.8 ? 0 : 210],
       getFameLift: globe ? globe.fameLift : 0,
       getDustScore: dustScore,
       baseLift: globe?.baseLift ?? 0,
@@ -401,7 +444,7 @@ export function createMapLayers({
       lineWidthUnits: 'pixels',
       getLineWidth: 1.5,
       getFillColor: (band) => [...colorFor(band), matches ? 232 : 235],
-      getLineColor: [247, 252, 255, 255],
+      getLineColor: P.emphasisEdge,
       updateTriggers: {
         getPosition: [positionKey],
         getRadius: [zoom],
@@ -454,7 +497,7 @@ export function createMapLayers({
       lineWidthUnits: 'pixels',
       getLineWidth: (band) => (connectedIds.has(band.id) ? 1.2 : 1.6),
       getLineColor: (band) =>
-        connectedIds.has(band.id) ? [...colorFor(band), 230] : [188, 255, 239, 240],
+        connectedIds.has(band.id) ? [...colorFor(band), 230] : P.ring,
       updateTriggers: {
         getPosition: [positionKey],
         getRadius: [zoom],
@@ -462,7 +505,7 @@ export function createMapLayers({
         getLineWidth: [connectionKey],
       },
     }),
-    ...(taste ? tasteLayers(taste, positionOf, zoom, suffix, positionKey, overlay) : []),
+    ...(taste ? tasteLayers(taste, positionOf, zoom, suffix, positionKey, overlay, P) : []),
     // Overlap-free placement is computed on the CPU (App.tsx visibleLabels), so no
     // GPU collision extension is needed.
     new TextLayer<MapPoint>({
@@ -474,7 +517,7 @@ export function createMapLayers({
       getText: (band) => band.name,
       getColor: (band) => {
         const isDimmed = matches !== null && !matches(band) && !isEmphasized(band)
-        return isDimmed ? [168, 181, 194, 85] : [230, 239, 244, 250]
+        return isDimmed ? P.labelDim : P.label
       },
       getSize: 12,
       sizeUnits: 'pixels',
@@ -495,7 +538,7 @@ export function createMapLayers({
       characterSet: labelCharacters,
       fontSettings: { sdf: true, fontSize: 32, buffer: 4, radius: 8 },
       outlineWidth: 1,
-      outlineColor: [8, 12, 17, 255],
+      outlineColor: P.labelOutline,
       updateTriggers: {
         getPosition: [positionKey],
         // deck.gl only re-reads characterSet when the text is updated.
@@ -516,6 +559,7 @@ function tasteLayers(
   suffix: string,
   positionKey: string | number,
   overlay: object,
+  P: Palette,
 ) {
   const pickKey = taste.picks.map((band) => band.id).join(',')
   const markerKey = taste.centres.map((marker) => `${marker.position.join(':')}:${marker.active}`).join('|')
@@ -591,7 +635,7 @@ function tasteLayers(
       characterSet: 'auto',
       fontSettings: { sdf: true, fontSize: 32, buffer: 4, radius: 8 },
       outlineWidth: 1,
-      outlineColor: [8, 12, 17, 255],
+      outlineColor: P.labelOutline,
       updateTriggers: {
         getPosition: [markerKey],
         getText: [markerKey, taste.centres.map((marker) => marker.label).join('|')],

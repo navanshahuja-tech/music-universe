@@ -183,12 +183,19 @@ const GLOBE_VIEW_COMPUTE = `
  * - `atmosphere`: for a slightly larger shell drawn over the surface; it shows only
  *   near the shell's own edge, as a glow just inside and outside the globe's rim.
  */
-export class GlobeShading extends LayerExtension<{ mode: 'surface' | 'atmosphere' }> {
+export class GlobeShading extends LayerExtension<{ mode: 'surface' | 'surface-light' | 'atmosphere' }> {
   static extensionName = 'GlobeShading'
 
   getShaders(this: unknown, extension: GlobeShading) {
     const color =
-      extension.opts.mode === 'surface'
+      extension.opts.mode === 'surface-light'
+        ? `
+          // Daylight: an even, bright surface with only a soft falloff toward the rim.
+          float diffuse = max(dot(n, normalize(vGlobeLight)), 0.0);
+          float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 2.0);
+          color.rgb = color.rgb * (0.9 + 0.12 * diffuse) - vec3(0.10, 0.07, 0.03) * rim;
+        `
+        : extension.opts.mode === 'surface'
         ? `
           float diffuse = max(dot(n, normalize(vGlobeLight)), 0.0);
           float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 3.0);

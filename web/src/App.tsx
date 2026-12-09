@@ -41,6 +41,7 @@ import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
 import { besideBox, LabelGrid, type PlacedLabels } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
+import { usePrefersLight } from './lib/useColorScheme'
 import { baseDotRadius, createMapLayers, dotRadiusAt, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
 import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
@@ -373,6 +374,7 @@ function markWelcomeSeen(): void {
 }
 
 function App() {
+  const prefersLight = usePrefersLight()
   const [bands, setBands] = useState<MapPoint[]>([])
   const [loading, setLoading] = useState(true)
   /** Share of the map file downloaded (0–1), or null when the size is unknown. */
@@ -1678,6 +1680,7 @@ function App() {
     () =>
       deckEpoch >= 0 && viewMode === '3d' && globePositions
         ? createMapLayers({
+            light: prefersLight,
             bands: bandsDrawOrder,
             visibleLabels: globeLabels.labels,
             leftLabelIds: globeLabels.left,
@@ -1729,6 +1732,7 @@ function App() {
       favouriteRings,
       viewMode,
       deckEpoch,
+      prefersLight,
     ],
   )
 
@@ -1740,6 +1744,7 @@ function App() {
       viewMode !== '2d'
         ? []
         : createMapLayers({
+            light: prefersLight,
         bands: bandsDrawOrder,
         visibleLabels: visibleLabels.labels,
         leftLabelIds: visibleLabels.left,
@@ -1773,6 +1778,7 @@ function App() {
       favouriteRings,
       viewMode,
       visibleLabels,
+      prefersLight,
     ],
   )
 
@@ -2538,7 +2544,7 @@ function App() {
         )}
         {!loading && !loadError && (viewMode === '2d' || (globePositions && globeViewState)) && (
           <DeckGL
-            key={viewMode === '3d' ? `3d-${deckRecovery.epoch}` : '2d'}
+            key={`${viewMode === '3d' ? `3d-${deckRecovery.epoch}` : '2d'}-${prefersLight ? 'l' : 'd'}`}
             views={viewMode === '3d' ? GLOBE_VIEW : MAP_VIEW}
             layers={viewMode === '3d' ? globeLayers : layers}
             viewState={viewMode === '3d' && globeViewState ? globeViewState : viewState}
