@@ -8,7 +8,7 @@
     />
     <meta
       name="description"
-      content="Explore the listening universe and discover artists connected by sound."
+      content="An interactive globe of about 155,000 music artists, placed by how they sound. Find an artist, discover similar artists, hear previews and see their setlists."
     />
     <meta name="theme-color" content="#080c11" />
     <!-- Link previews (WhatsApp, iMessage, Slack, X): one card for the whole site. -->
@@ -29,10 +29,38 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://www.mymusicuniverse.com/" />
     <title>My Music Universe — a map of music</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "My Music Universe",
+        "url": "https://www.mymusicuniverse.com/",
+        "applicationCategory": "MusicApplication",
+        "operatingSystem": "Any",
+        "description": "An interactive globe of about 155,000 music artists, placed by how they sound. Find an artist, discover similar artists, hear previews and see their setlists.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Readable without JavaScript (search engines, link previews); React replaces it on load. -->
+    <div id="root">
+      <main style="max-width: 640px; margin: 20vh auto; padding: 0 24px; color: #9aa7b0; font: 15px/1.6 system-ui, sans-serif">
+        <h1 style="color: #dce8ed; font-size: 22px">My Music Universe — an interactive map of music</h1>
+        <p>
+          A globe of about 155,000 artists, placed by how they sound: artists who sound alike sit
+          next to each other. Search for an artist you love and discover similar artists around
+          them, hear previews of their top songs, and see their recent concerts and setlists.
+        </p>
+        <p>
+          Explore rock, electronic and dance, metal, hip hop, jazz, pop, punk and hardcore, folk
+          and country, classical, R&amp;B, soul and funk, ambient, Latin, reggae and more.
+        </p>
+        <noscript><p>Turn on JavaScript to explore the map.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
