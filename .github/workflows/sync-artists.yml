@@ -13,6 +13,8 @@
 #
 # One-time setup (see README, "Monthly artist sync"):
 #   * pipeline/tier2_migration.sql, run in Supabase (adds the tier and synced_at columns).
+#   * supabase/migrations/20261216000000_bands_city.sql (adds city and city_mbid), applied
+#     before the first apply that writes them.
 #   * Repository secret SUPABASE_DB_URL: the Supabase *Session pooler* connection string
 #     (GitHub runners have no IPv6, so the direct db.<ref>.supabase.co host fails).
 #   * Settings -> Actions -> General: "Allow GitHub Actions to create and approve pull

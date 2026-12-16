@@ -26,6 +26,7 @@ from sklearn.feature_extraction.text import TfidfTransformer
 from sklearn.preprocessing import normalize
 from tqdm import tqdm
 
+from artist_area import compact_area, extract_city
 from artist_filters import is_non_artist, normalize_tag
 
 logging.basicConfig(
@@ -186,6 +187,10 @@ class ArtistRecord(NamedTuple):
     tag_names: dict[str, str]
     genre_weights: dict[str, float]
     popularity: int
+    # Home city from the MusicBrainz begin area or area (artist_area.extract_city);
+    # empty when MusicBrainz only knows a country or less.
+    city: str = ""
+    city_mbid: str = ""
 
 
 def _compact(value: str) -> str:
@@ -342,6 +347,7 @@ def extract_artist(artist: dict[str, Any], min_tags: int) -> Optional[ArtistReco
     else:
         ended = bool(ended_value)
 
+    city = extract_city(artist)
     return ArtistRecord(
         artist_id=artist_id,
         name=name,
@@ -354,18 +360,22 @@ def extract_artist(artist: dict[str, Any], min_tags: int) -> Optional[ArtistReco
         tag_names=tag_names,
         genre_weights=genre_weights,
         popularity=popularity_score(tag_votes, max_raw_votes, rating_votes),
+        city=city.name,
+        city_mbid=city.mbid,
     )
 
 
-CACHE_FIELDS = ("id", "name", "type", "country", "area", "life-span", "genres", "tags", "rating")
+CACHE_FIELDS = (
+    "id", "name", "type", "country", "area", "begin-area", "life-span", "genres", "tags", "rating",
+)
 
 
 def _compact_artist(artist: dict[str, Any]) -> dict[str, Any]:
     """Keep only the fields this pipeline reads, so the candidate cache stays small."""
     compact = {key: artist[key] for key in CACHE_FIELDS if key in artist}
-    area = compact.get("area")
-    if isinstance(area, dict):
-        compact["area"] = {"iso-3166-1-codes": area.get("iso-3166-1-codes")}
+    for key in ("area", "begin-area"):
+        if key in compact:
+            compact[key] = compact_area(compact[key])
     return compact
 
 

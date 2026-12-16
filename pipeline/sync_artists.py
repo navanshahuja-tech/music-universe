@@ -115,7 +115,9 @@ MIN_FILL = 0.9
 MIN_TIER1_KEPT = 0.9
 # The ``tier`` column stays for the database: 1 is on the map; 2 marks starred
 # artists that dropped off the map (kept because favourites reference them).
-SYNC_COLUMNS = (*CSV_COLUMNS, "tier", "family")
+# city / city_mbid: the artist's home city from MusicBrainz (artist_area.extract_city),
+# empty when only a country or less is known.
+SYNC_COLUMNS = (*CSV_COLUMNS, "tier", "family", "city", "city_mbid")
 # Cloudflare Pages serves files up to 25 MiB.
 MAX_MAP_FILE_BYTES = 25 * 1024 * 1024
 # Artists sharing an exact music-tag profile with at least this many others form a
@@ -457,7 +459,7 @@ def write_outputs(
             row = metadata_row(
                 record, float(coordinates[index, 0]), float(coordinates[index, 1]), similar[index]
             )
-            writer.writerow((*row, 1, genre_family(record)))
+            writer.writerow((*row, 1, genre_family(record), record.city, record.city_mbid))
     logger.info(
         "Wrote %s (%.1f MiB), its sphere file, and %s (%s rows)",
         points_path,
@@ -471,7 +473,7 @@ def write_outputs(
 UPSERT_SQL = """
 INSERT INTO public.bands (
     id, name, type, country, begin_year, end_year, ended, primary_genre,
-    tags, x, y, popularity, similar_ids, tier, family, synced_at
+    tags, x, y, popularity, similar_ids, tier, family, city, city_mbid, synced_at
 ) VALUES %s
 ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,
@@ -488,10 +490,12 @@ ON CONFLICT (id) DO UPDATE SET
     similar_ids = EXCLUDED.similar_ids,
     tier = EXCLUDED.tier,
     family = EXCLUDED.family,
+    city = EXCLUDED.city,
+    city_mbid = EXCLUDED.city_mbid,
     synced_at = EXCLUDED.synced_at
 """
 UPSERT_TEMPLATE = (
-    "(%s, %s, %s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s::text[], %s, %s, %s)"
+    "(%s, %s, %s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s::text[], %s, %s, %s, %s, %s)"
 )
 # Rows this sync did not write: deleted, unless somebody starred them (the favourites
 # foreign key is ON DELETE RESTRICT); those stay, as Tier 2.
@@ -514,7 +518,7 @@ def read_sync_rows(csv_path: Path) -> Iterator[tuple[Any, ...]]:
             raise SystemExit(f"{csv_path} does not have the expected header {SYNC_COLUMNS}")
         for row in reader:
             (artist_id, name, artist_type, country, begin, end, ended, genre, tags, x, y,
-             popularity, similar, tier, family) = row
+             popularity, similar, tier, family, city, city_mbid) = row
             yield (
                 artist_id,
                 name,
@@ -531,6 +535,8 @@ def read_sync_rows(csv_path: Path) -> Iterator[tuple[Any, ...]]:
                 similar,
                 int(tier),
                 family,
+                city or None,
+                city_mbid or None,
             )
 
 

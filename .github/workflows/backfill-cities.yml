@@ -1,0 +1,46 @@
+# Fills public.bands.city and city_mbid for the artists already in the database, from
+# the latest MusicBrainz artist dump (pipeline/backfill_cities.py). Only those two
+# columns change; the map is not rebuilt. Run it from Actions -> "Backfill cities" ->
+# Run workflow. The monthly sync keeps the cities up to date afterwards.
+name: Backfill cities
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only count the cities; write nothing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: artist-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Install pipeline dependencies
+        run: pip install -r pipeline/requirements.txt
+
+      - name: Fill the cities
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Missing repository secret SUPABASE_DB_URL"
+            exit 1
+          fi
+          python pipeline/backfill_cities.py ${{ inputs.dry_run && '--dry-run' || '' }}
