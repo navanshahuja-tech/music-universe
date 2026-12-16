@@ -5,7 +5,9 @@ import {
   _GlobeView as GlobeView,
   _GlobeViewport as GlobeViewport,
   LayerExtension,
+  type Layer,
 } from '@deck.gl/core'
+import { LABEL_FADE_MS } from './lib/labelFades'
 import type { MapPoint } from './mapLayers'
 
 /** Globe camera: deck.gl GlobeView view state. */
@@ -464,6 +466,88 @@ export class GlobeDepthFade extends LayerExtension {
         `,
       },
     }
+  }
+}
+
+/** Names fade out between these facings (1: face-on, 0: at the rim). */
+const LABEL_RIM_FADE_FROM = 0.05
+const LABEL_RIM_FADE_TO = 0.3
+
+const labelFadeModule = {
+  name: 'globeLabelFade',
+  vs: `
+layout(std140) uniform globeLabelFadeUniforms {
+  float now;
+  float duration;
+} globeLabelFade;
+`,
+  fs: `
+layout(std140) uniform globeLabelFadeUniforms {
+  float now;
+  float duration;
+} globeLabelFade;
+`,
+  uniformTypes: { now: 'f32', duration: 'f32' },
+} as const
+
+type GlobeLabelFadeProps = {
+  /** Per name: [fade start in seconds on the performance.now clock, 1 in or -1 out]. */
+  getLabelFade: (item: unknown) => [number, number]
+  /** performance.now() time when the last fade ends: redraw every frame until then. */
+  labelFadeUntil: number
+}
+
+/**
+ * Fades artist names smoothly instead of popping them:
+ * - in time: a name that joins fades in and one that leaves fades out
+ *   (lib/labelFades records when; this animates it);
+ * - toward the rim: a name turning to the back of the globe fades out before the
+ *   globe hides it.
+ */
+export class GlobeLabelFade extends LayerExtension {
+  static extensionName = 'GlobeLabelFade'
+  static defaultProps = {
+    getLabelFade: { type: 'accessor', value: [0, 1] },
+    labelFadeUntil: 0,
+  }
+
+  getShaders() {
+    return {
+      modules: [labelFadeModule],
+      inject: {
+        'vs:#decl': 'in vec2 instanceLabelFade;\nout float vGlobeLabelFade;',
+        'vs:DECKGL_FILTER_GL_POSITION': `
+          {
+            vec3 p = geometry.position.xyz;
+            float facing = dot(normalize(p), normalize(project.cameraPosition - p));
+            float rim = smoothstep(${LABEL_RIM_FADE_FROM.toFixed(2)}, ${LABEL_RIM_FADE_TO.toFixed(2)}, facing);
+            float t = clamp((globeLabelFade.now - instanceLabelFade.x) / globeLabelFade.duration, 0.0, 1.0);
+            float timed = instanceLabelFade.y > 0.0 ? t : 1.0 - t;
+            // Ease the timed fade so it starts and ends gently.
+            vGlobeLabelFade = rim * timed * timed * (3.0 - 2.0 * timed);
+          }
+        `,
+        'fs:#decl': 'in float vGlobeLabelFade;',
+        'fs:DECKGL_FILTER_COLOR': `
+          if (vGlobeLabelFade < 0.01) discard;
+          color.a *= vGlobeLabelFade;
+        `,
+      },
+    }
+  }
+
+  initializeState(this: Layer<GlobeLabelFadeProps>) {
+    this.getAttributeManager()?.addInstanced({
+      instanceLabelFade: { size: 2, accessor: 'getLabelFade' },
+    })
+  }
+
+  draw(this: Layer<GlobeLabelFadeProps>) {
+    this.setShaderModuleProps({
+      globeLabelFade: { now: performance.now() / 1000, duration: LABEL_FADE_MS / 1000 },
+    })
+    // Keep drawing frames while a fade runs, even when nothing else moves.
+    if (performance.now() < this.props.labelFadeUntil) this.setNeedsRedraw()
   }
 }
 

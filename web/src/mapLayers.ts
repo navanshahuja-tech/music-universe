@@ -1,6 +1,6 @@
 import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, type RGB } from './genres'
-import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeShading } from './globe'
+import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
 
 export type MapPoint = {
@@ -41,6 +41,8 @@ type MapLayerOptions = {
   visibleLabels: MapPoint[]
   /** Labels drawn left of their dot (the right side was taken). */
   leftLabelIds?: ReadonlySet<string>
+  /** Globe only: when each name's fade in or out started (lib/labelFades). */
+  labelFades?: { fades: ReadonlyMap<string, [number, number]>; until: number }
   /** Active filters (genre/festival, fame, era) as one predicate; null = no filter. */
   matches: ((band: MapPoint) => boolean) | null
   /** Changes whenever `matches` changes meaning (for deck.gl update triggers). */
@@ -131,6 +133,8 @@ const ATMOSPHERE_SHADING = [new GlobeShading({ mode: 'atmosphere' })]
 const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDepthFade()]
 
 const NO_IDS: ReadonlySet<string> = new Set()
+const LABEL_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeLabelFade()]
+const STEADY_LABEL: [number, number] = [0, 1]
 
 const RADIUS_MIN_PIXELS = 0.7
 const DUST_RADIUS_FACTOR = 0.5
@@ -190,6 +194,7 @@ export function createMapLayers({
   bands,
   visibleLabels,
   leftLabelIds = NO_IDS,
+  labelFades,
   matches,
   matchKey,
   selectedBandId,
@@ -468,6 +473,13 @@ export function createMapLayers({
     new TextLayer<MapPoint>({
       id: `artist-labels${suffix}`,
       ...overlay,
+      ...(globe
+        ? {
+            extensions: LABEL_GLOBE_EXTENSIONS,
+            getLabelFade: (band: MapPoint) => labelFades?.fades.get(band.id) ?? STEADY_LABEL,
+            labelFadeUntil: labelFades?.until ?? 0,
+          }
+        : {}),
       data: visibleLabels,
       pickable: true,
       getPosition: positionOf,
@@ -503,6 +515,7 @@ export function createMapLayers({
         getColor: [activeFilter],
         getPixelOffset: [zoom, favouriteKey, leftLabelIds],
         getTextAnchor: [leftLabelIds],
+        getLabelFade: [labelFades?.fades],
       },
     }),
   ]

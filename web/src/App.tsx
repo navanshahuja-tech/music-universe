@@ -51,6 +51,7 @@ import { useLabelCharacters } from './lib/useLabelCharacters'
 import { touchedRecently } from './lib/recentTouch'
 import { useDeckRecovery } from './lib/useDeckRecovery'
 import { useHeldWhileMoving } from './lib/useHeldWhileMoving'
+import { useLabelFades } from './lib/labelFades'
 import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
 import {
   ERAS,
@@ -139,6 +140,7 @@ const INITIAL_ZOOM = -1.55
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
 const NO_LABELS: PlacedLabels<MapPoint> = { labels: [], left: new Set() }
+const bandId = (band: MapPoint) => band.id
 /** How often globe labels are re-placed while the camera moves. */
 const LABEL_HOLD_MS = 150
 /** Bright "stars" on screen at the initial zoom; ×4 per zoom level (constant density). */
@@ -1669,7 +1671,9 @@ function App() {
     },
   })
 
-  const shownLabels = (viewMode === '3d' ? globeLabels : visibleLabels).labels
+  // Names fade in and out on the globe instead of popping (lib/labelFades).
+  const fadingGlobeLabels = useLabelFades(globeLabels, bandId)
+  const shownLabels = viewMode === '3d' ? fadingGlobeLabels.labels : visibleLabels.labels
   const labelCharacters = useLabelCharacters(bands, shownLabels, cameraMoving)
 
   // A recovery rebuild (deckEpoch) mounts a new DeckGL, so the layers must be new too.
@@ -1679,8 +1683,9 @@ function App() {
       deckEpoch >= 0 && viewMode === '3d' && globePositions
         ? createMapLayers({
             bands: bandsDrawOrder,
-            visibleLabels: globeLabels.labels,
-            leftLabelIds: globeLabels.left,
+            visibleLabels: fadingGlobeLabels.labels,
+            leftLabelIds: fadingGlobeLabels.left,
+            labelFades: fadingGlobeLabels,
             matches: anyFilterActive ? matchesAll : null,
             matchKey,
             selectedBandId,
@@ -1712,7 +1717,7 @@ function App() {
       anyFilterActive,
       atmosphere,
       fameScale,
-      globeLabels,
+      fadingGlobeLabels,
       globeLift,
       globePosition,
       globeSurface,
