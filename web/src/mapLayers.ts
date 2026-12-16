@@ -1,6 +1,6 @@
 import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, type RGB } from './genres'
-import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
+import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
 
 export type MapPoint = {
@@ -37,12 +37,6 @@ export type MapPoint = {
 }
 
 type MapLayerOptions = {
-  /**
-   * False while the camera moves: dots and names are then left out of picking, so
-   * deck.gl does not redraw all 155k dots off-screen and wait on the GPU to read the
-   * pointer's pixel back (hovers are ignored while moving anyway). Default true.
-   */
-  interactive?: boolean
   bands: MapPoint[]
   visibleLabels: MapPoint[]
   /** Labels drawn left of their dot (the right side was taken). */
@@ -135,7 +129,6 @@ const ATMOSPHERE_SHELL: Array<Array<[number, number, number]>> = GLOBE_SURFACE.m
 const SURFACE_SHADING = [new GlobeShading({ mode: 'surface' })]
 const ATMOSPHERE_SHADING = [new GlobeShading({ mode: 'atmosphere' })]
 const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDepthFade()]
-const LABEL_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeLabelFade()]
 
 const NO_IDS: ReadonlySet<string> = new Set()
 
@@ -188,11 +181,6 @@ export const baseDotRadius = getRadius
  * dotRadiusPixels for a precomputed baseDotRadius, with the zoom scale worked out
  * once: label placement asks for thousands of radii per pass.
  */
-/** dotRadiusAt as plain numbers (for the label planning worker): base × scale, clamped. */
-export function dotRadiusParams(zoom: number): { scale: number; min: number; max: number } {
-  return { scale: zoomScale(zoom), min: RADIUS_MIN_PIXELS, max: RADIUS_MAX_PIXELS }
-}
-
 export function dotRadiusAt(zoom: number): (base: number) => number {
   const scale = zoomScale(zoom)
   return (base) => Math.min(RADIUS_MAX_PIXELS, Math.max(RADIUS_MIN_PIXELS, base * scale))
@@ -215,7 +203,6 @@ export function createMapLayers({
   globe,
   favourites,
   taste,
-  interactive = true,
 }: MapLayerOptions) {
   const positionOf = globe
     ? globe.position
@@ -358,7 +345,7 @@ export function createMapLayers({
       ...overlay,
       ...(globe ? { extensions: ARTIST_GLOBE_EXTENSIONS } : {}),
       data: bands,
-      pickable: interactive,
+      pickable: true,
       getPosition: globe ? globe.surface : positionOf,
       billboard: Boolean(globe),
       getRadius,
@@ -476,15 +463,13 @@ export function createMapLayers({
       },
     }),
     ...(taste ? tasteLayers(taste, positionOf, zoom, suffix, positionKey, overlay) : []),
-    // Overlap-free placement is computed on the CPU (App.tsx visibleLabels on the map,
-    // lib/globeLabelPlan on the globe), so no GPU collision extension is needed.
+    // Overlap-free placement is computed on the CPU (App.tsx visibleLabels), so no
+    // GPU collision extension is needed.
     new TextLayer<MapPoint>({
       id: `artist-labels${suffix}`,
       ...overlay,
-      // Globe: names fade toward the rim, where the curve would crowd them.
-      ...(globe ? { extensions: LABEL_GLOBE_EXTENSIONS } : {}),
       data: visibleLabels,
-      pickable: interactive,
+      pickable: true,
       getPosition: positionOf,
       getText: (band) => band.name,
       getColor: (band) => {
