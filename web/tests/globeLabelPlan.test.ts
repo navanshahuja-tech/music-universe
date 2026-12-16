@@ -7,7 +7,7 @@ import {
   type LabelRegion,
   type PlanInput,
 } from '../src/lib/globeLabelPlan'
-import { pixelsPerRadian, releaseVelocity, unitVector } from '../src/globe'
+import { GLIDE_TIME_CONSTANT, glideDistance, glideSpeed, pixelsPerRadian, releaseVelocity, unitVector } from '../src/globe'
 import { startLabelPlan } from '../src/lib/labelPlanJob'
 
 type Artist = { id: string; lon: number; lat: number }
@@ -272,5 +272,29 @@ describe('releaseVelocity', () => {
 
   it('has none for no movement', () => {
     expect(releaseVelocity([], 100)).toEqual([0, 0])
+  })
+})
+
+describe('glide after a flick', () => {
+  it('starts at the release speed and slows smoothly to a stop', () => {
+    expect(glideSpeed(2, 0)).toBe(2)
+    const speeds = [0, 100, 200, 400, 800, 1600].map((elapsed) => glideSpeed(2, elapsed))
+    for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeLessThan(speeds[i - 1])
+    expect(glideSpeed(2, GLIDE_TIME_CONSTANT)).toBeCloseTo(2 / Math.E)
+    expect(glideSpeed(2, 3000)).toBeLessThan(0.01)
+  })
+
+  it('travels further for a faster flick, and no further than its limit', () => {
+    expect(glideDistance(2, 0)).toBe(0)
+    expect(glideDistance(1, 5000)).toBeLessThan(glideDistance(2, 5000))
+    expect(glideDistance(2, 1e6)).toBeCloseTo(2 * GLIDE_TIME_CONSTANT)
+    // A wild flick is capped.
+    expect(glideDistance(100, 1e6)).toBe(glideDistance(5, 1e6))
+  })
+
+  it('moves at the glide speed', () => {
+    const elapsed = 300
+    const rate = (glideDistance(2, elapsed + 0.01) - glideDistance(2, elapsed)) / 0.01
+    expect(rate).toBeCloseTo(glideSpeed(2, elapsed), 3)
   })
 })

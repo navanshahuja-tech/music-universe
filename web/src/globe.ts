@@ -54,15 +54,18 @@ export class FreeGlobeController extends GlobeController {
 
   /** Recent pointer positions during a drag, for the release speed. */
   private dragSamples: { time: number; x: number; y: number }[] = []
+  /** The running glide after a flick, if any. */
+  private glideFrame = 0
 
   protected _onPanStart(event: Parameters<GlobeController['_onPanStart']>[0]) {
+    this.stopGlide()
     this.dragSamples = []
     return super._onPanStart(event)
   }
 
   protected _onPan(event: Parameters<GlobeController['_onPan']>[0]) {
     const [x, y] = this.getCenter(event)
-    const time = performance.now()
+    const time = inputTime(event)
     const samples = this.dragSamples
     const last = samples[samples.length - 1]
     // Only real movement counts: holding still must not refresh the last move's time.
@@ -73,16 +76,80 @@ export class FreeGlobeController extends GlobeController {
     return super._onPan(event)
   }
 
-  /** Flick inertia from the pointer's own last 100 ms (see releaseVelocity). */
-  protected _onPanEnd(event: Parameters<GlobeController['_onPanEnd']>[0]) {
-    const [velocityX, velocityY] = releaseVelocity(this.dragSamples, performance.now())
+  /**
+   * Release of a drag: the globe keeps turning at the pointer's own release speed and
+   * slows down smoothly to a stop, like a flicked list on a phone. deck.gl's globe
+   * inertia instead measured the speed over the drag's last five moves, however long
+   * ago they were, so a globe that had been stopped drifted on after the finger left.
+   */
+  protected _onPanMoveEnd(event: Parameters<GlobeController['_onPanEnd']>[0]) {
+    const samples = this.dragSamples
     this.dragSamples = []
-    return super._onPanEnd({
-      ...event,
-      velocityX,
-      velocityY,
-      velocity: Math.hypot(velocityX, velocityY),
+    const last = samples[samples.length - 1]
+    const [vx, vy] = releaseVelocity(samples, inputTime(event))
+    if (!this.dragPan || !this.inertia || !last || (vx === 0 && vy === 0)) {
+      return this.endPan()
+    }
+    this.glide(last.x, last.y, vx, vy)
+    return true
+  }
+
+  /** Keeps the drag going from (x, y) at (vx, vy) pixels per ms, slowing to a stop. */
+  private glide(x: number, y: number, vx: number, vy: number) {
+    this.stopGlide()
+    const start = performance.now()
+    const speed = Math.hypot(vx, vy)
+    const step = () => {
+      const elapsed = performance.now() - start
+      // The glide's position follows from time alone, so an uneven frame rate cannot
+      // make it stutter or travel further.
+      const distance = glideDistance(speed, elapsed)
+      const pos: [number, number] = [x + (vx / speed) * distance, y + (vy / speed) * distance]
+      // As in handleEvent: rebuild the state from the latest props.
+      ;(this as unknown as { _controllerState?: unknown })._controllerState = undefined
+      this.updateViewport(this.controllerState.pan({ pos }), { transitionDuration: 0 }, {
+        isDragging: false,
+        isPanning: true,
+      })
+      if (glideSpeed(speed, elapsed) < GLIDE_STOP_SPEED) {
+        this.glideFrame = 0
+        this.endPan()
+      } else {
+        this.glideFrame = requestAnimationFrame(step)
+      }
+    }
+    this.glideFrame = requestAnimationFrame(step)
+  }
+
+  private endPan() {
+    ;(this as unknown as { _controllerState?: unknown })._controllerState = undefined
+    this.updateViewport(this.controllerState.panEnd(), { transitionDuration: 0 }, {
+      isDragging: false,
+      isPanning: false,
     })
+    return true
+  }
+
+  /** Stops a running glide where it is (a new touch, wheel or key takes over). */
+  private stopGlide() {
+    if (!this.glideFrame) return
+    cancelAnimationFrame(this.glideFrame)
+    this.glideFrame = 0
+    this.endPan()
+  }
+
+  handleEvent(event: Parameters<GlobeController['handleEvent']>[0]) {
+    // Any other input stops the glide first; a new drag does so in _onPanStart.
+    if (this.glideFrame && event.type !== 'panstart' && event.type !== 'panmove' && event.type !== 'panend') {
+      this.stopGlide()
+    }
+    return super.handleEvent(event)
+  }
+
+  finalize() {
+    if (this.glideFrame) cancelAnimationFrame(this.glideFrame)
+    this.glideFrame = 0
+    super.finalize()
   }
 
   constructor(...args: ConstructorParameters<typeof GlobeController>) {
@@ -126,10 +193,39 @@ export class FreeGlobeController extends GlobeController {
   }
 }
 
+/**
+ * When an input happened (the browser's own timestamp, on performance.now()'s clock),
+ * not when it was handled: after a slow frame the release is handled late, and timing
+ * it then made a flick look like a hold.
+ */
+function inputTime(event: { srcEvent?: Event }) {
+  const stamp = event.srcEvent?.timeStamp
+  return typeof stamp === 'number' && stamp > 0 ? stamp : performance.now()
+}
+
 /** The release speed is the pointer's movement over this last stretch of the drag. */
 const RELEASE_WINDOW_MS = 100
-/** Slower than this at release (pixels per ms) is a stop, not a flick: no inertia. */
-const MIN_FLICK_SPEED = 0.3
+/** Slower than this at release (pixels per ms) is a stop, not a flick: no glide. */
+const MIN_FLICK_SPEED = 0.1
+/** Fastest glide start, pixels per ms, so a wild flick does not spin the globe away. */
+const MAX_GLIDE_SPEED = 5
+/**
+ * How quickly a glide slows: its speed falls by e every GLIDE_TIME_CONSTANT ms, and it
+ * travels speed × this in all (iOS lists use about 325–500 ms).
+ */
+export const GLIDE_TIME_CONSTANT = 400
+/** A glide ends once it is slower than this (pixels per ms). */
+const GLIDE_STOP_SPEED = 0.01
+
+/** Speed of a glide `elapsed` ms after a release at `speed` (pixels per ms). */
+export function glideSpeed(speed: number, elapsed: number) {
+  return Math.min(speed, MAX_GLIDE_SPEED) * Math.exp(-elapsed / GLIDE_TIME_CONSTANT)
+}
+
+/** Distance a glide has covered `elapsed` ms after a release at `speed` (pixels). */
+export function glideDistance(speed: number, elapsed: number) {
+  return Math.min(speed, MAX_GLIDE_SPEED) * GLIDE_TIME_CONSTANT * (1 - Math.exp(-elapsed / GLIDE_TIME_CONSTANT))
+}
 
 /**
  * Release speed of a drag, in pixels per ms: the pointer's movement over the last
