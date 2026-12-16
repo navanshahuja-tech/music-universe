@@ -48,7 +48,7 @@ import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Mapping, NamedTuple
 from xml.etree import ElementTree
 
 import numpy as np
@@ -74,6 +74,7 @@ from tag_sources import (
     save_discogs_styles,
 )
 
+from artist_area import NO_TYPES, read_area_types
 from artist_filters import is_hate_music, is_non_artist, normalize_tag
 from build_musicbrainz_map import (
     CSV_COLUMNS,
@@ -226,6 +227,23 @@ def discogs_source(
     raise SystemExit("Discogs refused the download and no saved Discogs styles exist (--discogs-cache)")
 
 
+def load_area_types(
+    args: argparse.Namespace, session: requests.Session, dump_name: str, work: Path
+) -> dict[str, str]:
+    """Area MBID -> type, from the area dump published with the artist dump. The
+    artist dump leaves area types out, and the city needs them."""
+    if args.areas:
+        path = args.areas
+    else:
+        name = latest_dump_name(session) if args.input else dump_name
+        path = download(session, f"{DUMP_BASE}/{name}/area.tar.xz", work / "area.tar.xz")
+    types = read_area_types(path)
+    logger.info("%s area types read", f"{len(types):,}")
+    if not args.areas:
+        path.unlink(missing_ok=True)
+    return types
+
+
 def select_artists(
     dump_path: Path,
     extra: ExtraTags,
@@ -233,6 +251,7 @@ def select_artists(
     map_size: int,
     min_music_tags: int,
     limit: int | None,
+    area_types: Mapping[str, str] = NO_TYPES,
 ) -> Selection:
     """The top ``map_size`` artists with at least ``min_music_tags`` music tags.
 
@@ -258,7 +277,7 @@ def select_artists(
     started = time.perf_counter()
     seen = 0
     for entity in stream_dump(dump_path):
-        record = extract_artist(entity, 0)
+        record = extract_artist(entity, 0, area_types)
         if record is None:
             continue
         record = enrich(record, extra)
@@ -609,6 +628,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--limit", type=int, help="Stop after this many artists (quick tests).")
     parser.add_argument("--input", type=Path, help="A local artist.tar.xz instead of downloading the latest.")
+    parser.add_argument("--areas", type=Path, help="A local area.tar.xz instead of downloading the latest.")
     parser.add_argument("--release-group", type=Path, help="A local release-group.tar.xz.")
     parser.add_argument("--discogs-masters", type=Path, help="A local Discogs masters.xml.gz.")
     parser.add_argument(
@@ -713,9 +733,11 @@ def main() -> None:
         dump_path = download(session, f"{DUMP_BASE}/{dump_name}/artist.tar.xz", work / "artist.tar.xz")
 
     extra, genres = extra_tags(args, session, dump_name, dump_path, work)
+    area_types = load_area_types(args, session, dump_name, work)
     selection = select_artists(
-        dump_path, extra, genres, args.map_size, args.min_music_tags, args.limit
+        dump_path, extra, genres, args.map_size, args.min_music_tags, args.limit, area_types
     )
+    del area_types
     del extra
     gc.collect()
     if args.report:
