@@ -4,8 +4,10 @@ For each artist with a Wikidata id and no city (or a city that came from Wikidat
 before), it asks the Wikidata Query Service where the group was formed (P740) or,
 failing that, where the person was born (P19), and keeps the place only if it is a
 human settlement (a town or a city, not a country or a state). When Wikidata links the
-place to a MusicBrainz area (P982), that id goes in city_mbid, so the city matches the
-ones the monthly sync takes from MusicBrainz. Rows get city_source = 'wikidata'; the
+place to a MusicBrainz area (P982), that id goes in city_mbid and the city takes
+MusicBrainz's name for that area (from the area dump, as in the monthly sync), so the
+same city is spelled the same whichever source it came from: "New York", not "New York
+City"; MusicBrainz uses local names, such as "Köln" and "Roma". Rows get city_source = 'wikidata'; the
 sync leaves those alone until MusicBrainz has a city of its own.
 
     SUPABASE_DB_URL=... python pipeline/wikidata_cities.py [--dry-run] [--limit N]
@@ -16,7 +18,9 @@ from __future__ import annotations
 import argparse
 import logging
 import re
+import shutil
 import sys
+import tempfile
 import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -24,6 +28,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "pipeline"))
 
 logger = logging.getLogger("wikidata_cities")
@@ -107,6 +112,12 @@ def pick_places(bindings: Iterable[Mapping[str, Any]]) -> dict[str, Place]:
     return {artist: place for artist, (_, place) in best.items()}
 
 
+def musicbrainz_name(place: Place, area_names: Mapping[str, str]) -> str:
+    """MusicBrainz's name for the place when Wikidata links it to an area, else
+    Wikidata's English name."""
+    return area_names.get(place.mbid, place.name) if place.mbid else place.name
+
+
 def query_places(session: Any, qids: Sequence[str], attempts: int = 4) -> dict[str, Place]:
     """Places for a batch of artist QIDs; halves the batch when the service times out."""
     values = " ".join(f"wd:{qid}" for qid in qids)
@@ -141,6 +152,7 @@ def query_places(session: Any, qids: Sequence[str], attempts: int = 4) -> dict[s
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="Look up and count only; write nothing.")
+    parser.add_argument("--areas", type=Path, help="A local MusicBrainz area.tar.xz instead of the latest.")
     parser.add_argument("--limit", type=int, help="Look up only the N most popular artists (for a test).")
     return parser.parse_args()
 
@@ -152,7 +164,19 @@ def main() -> None:
     import requests
     from psycopg2.extras import execute_values
 
-    from sync_artists import database_url, write_summary
+    from artist_area import read_area_names
+    from sync_artists import DUMP_BASE, database_url, dump_session, latest_dump_name, write_summary
+    from tag_sources import download
+
+    work = Path(tempfile.mkdtemp(prefix="mu-wd-cities-"))
+    if args.areas:
+        areas_path = args.areas
+    else:
+        dump = dump_session()
+        areas_path = download(dump, f"{DUMP_BASE}/{latest_dump_name(dump)}/area.tar.xz", work / "area.tar.xz")
+    area_names = read_area_names(areas_path)
+    shutil.rmtree(work, ignore_errors=True)
+    logger.info("%s MusicBrainz area names read", f"{len(area_names):,}")
 
     connection = psycopg2.connect(database_url())
     try:
@@ -168,6 +192,7 @@ def main() -> None:
         counts: Counter[str] = Counter()
         cities: Counter[str] = Counter()
         examples: list[str] = []
+        renamed: set[str] = set()
         pending: list[tuple[str, str | None, str | None]] = []
         updated = 0
 
@@ -197,12 +222,16 @@ def main() -> None:
                     pending.append((artist_id, None, None))
                     continue
                 counts["with a city"] += 1
+                name = musicbrainz_name(place, area_names)
+                counts["named as in MusicBrainz"] += name != place.name
                 counts["formed in" if place.prop == "P740" else "born in"] += 1
                 counts["linked to MusicBrainz"] += bool(place.mbid)
-                cities[place.name] += 1
+                cities[name] += 1
                 if len(examples) < 15 and start % (BATCH * 20) == 0:
-                    examples.append(f"{qid} → {place.name} ({'formed' if place.prop == 'P740' else 'born'})")
-                pending.append((artist_id, place.name, place.mbid or None))
+                    examples.append(f"{qid} → {name} ({'formed' if place.prop == 'P740' else 'born'})")
+                if name != place.name and len(renamed) < 15:
+                    renamed.add(f"{place.name} → {name}")
+                pending.append((artist_id, name, place.mbid or None))
             if len(pending) >= WRITE_BATCH:
                 flush()
             if (start // BATCH) % 20 == 0:
@@ -221,6 +250,7 @@ def main() -> None:
             f"| … where the group formed | {counts['formed in']:,} |",
             f"| … where the person was born | {counts['born in']:,} |",
             f"| … city linked to a MusicBrainz area | {counts['linked to MusicBrainz']:,} |",
+            f"| … … named as in MusicBrainz (Wikidata's name differs) | {counts['named as in MusicBrainz']:,} |",
             f"| No town or city on Wikidata | {counts['no town or city']:,} |",
             f"| Lookups that failed (left as they were) | {counts['lookup failed']:,} |",
             f"| Rows updated | {updated:,} |",
@@ -228,6 +258,8 @@ def main() -> None:
             "Top cities: " + ", ".join(f"{name} ({n})" for name, n in cities.most_common(15)),
             "",
             "Examples: " + "; ".join(examples),
+            "",
+            "Renamed to MusicBrainz's name, e.g.: " + "; ".join(sorted(renamed)),
         ]
         write_summary("Wikidata cities", "\n".join(lines))
     finally:
