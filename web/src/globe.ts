@@ -55,6 +55,145 @@ export class FreeGlobeController extends GlobeController {
     }
   }
 
+  /** Recent pointer positions during a drag, for the release speed. */
+  private dragSamples: { time: number; x: number; y: number }[] = []
+  /** The running glide after a flick, if any. */
+  private glideFrame = 0
+  /** Between a drag's press and its release (the button may still be down mid-glide). */
+  private pressed = false
+  /** Fires when a trackpad drag's movement stops while its button is still held. */
+  private liftTimer: ReturnType<typeof setTimeout> | undefined
+
+  protected _onPanStart(event: Parameters<GlobeController['_onPanStart']>[0]) {
+    this.stopGlide()
+    this.clearLiftTimer()
+    this.dragSamples = []
+    const started = super._onPanStart(event)
+    this.pressed = started
+    return started
+  }
+
+  protected _onPan(event: Parameters<GlobeController['_onPan']>[0]) {
+    // The fingers came back after a lift-off glide began while macOS still held the
+    // button: carry on dragging from here.
+    if (this.pressed && !this.isDragging()) return this._onPanStart(event)
+    const [x, y] = this.getCenter(event)
+    const time = inputTime(event)
+    const samples = this.dragSamples
+    const last = samples[samples.length - 1]
+    // Only real movement counts: holding still must not refresh the last move's time.
+    if (!last || last.x !== x || last.y !== y) samples.push({ time, x, y })
+    // Drop old samples, but keep the last one from before the window: after holding
+    // still it is where the pointer has been all along.
+    while (samples.length > 1 && time - samples[1].time > RELEASE_WINDOW_MS) samples.shift()
+    if (holdsButtonAfterLift(event)) this.armLiftTimer()
+    return super._onPan(event)
+  }
+
+  /**
+   * macOS three-finger drag keeps the button down for about half a second after the
+   * fingers leave the trackpad, so the release always looks like a held stop. A fast
+   * drag whose movement suddenly ends is a lift-off instead: glide from there.
+   */
+  private armLiftTimer() {
+    this.clearLiftTimer()
+    this.liftTimer = setTimeout(() => {
+      this.liftTimer = undefined
+      if (!this.pressed || !this.isDragging() || !(this as unknown as { _panMove: boolean })._panMove || !this.dragPan || !this.inertia) return
+      const samples = this.dragSamples
+      const last = samples[samples.length - 1]
+      if (!last) return
+      const [vx, vy] = liftOffVelocity(samples)
+      if (vx !== 0 || vy !== 0) this.glide(last.x, last.y, vx, vy)
+    }, LIFT_IDLE_MS)
+  }
+
+  private clearLiftTimer() {
+    if (this.liftTimer !== undefined) clearTimeout(this.liftTimer)
+    this.liftTimer = undefined
+  }
+
+  /**
+   * Release of a drag: the globe keeps turning at the pointer's own release speed and
+   * slows down smoothly to a stop, like a flicked list on a phone. deck.gl's globe
+   * inertia instead measured the speed over the drag's last five moves, however long
+   * ago they were, so a globe that had been stopped drifted on after the finger left.
+   */
+  protected _onPanMoveEnd(event: Parameters<GlobeController['_onPanEnd']>[0]) {
+    const samples = this.dragSamples
+    this.dragSamples = []
+    const last = samples[samples.length - 1]
+    const [vx, vy] = releaseVelocity(samples, inputTime(event))
+    if (!this.dragPan || !this.inertia || !last || (vx === 0 && vy === 0)) {
+      return this.endPan()
+    }
+    this.glide(last.x, last.y, vx, vy)
+    return true
+  }
+
+  /** Keeps the drag going from (x, y) at (vx, vy) pixels per ms, slowing to a stop. */
+  private glide(x: number, y: number, vx: number, vy: number) {
+    this.stopGlide()
+    const start = performance.now()
+    const speed = Math.hypot(vx, vy)
+    const step = () => {
+      const elapsed = performance.now() - start
+      // The glide's position follows from time alone, so an uneven frame rate cannot
+      // make it stutter or travel further.
+      const distance = glideDistance(speed, elapsed)
+      const pos: [number, number] = [x + (vx / speed) * distance, y + (vy / speed) * distance]
+      // As in handleEvent: rebuild the state from the latest props.
+      ;(this as unknown as { _controllerState?: unknown })._controllerState = undefined
+      this.updateViewport(this.controllerState.pan({ pos }), { transitionDuration: 0 }, {
+        isDragging: false,
+        isPanning: true,
+      })
+      if (glideSpeed(speed, elapsed) < GLIDE_STOP_SPEED) {
+        this.glideFrame = 0
+        this.endPan()
+      } else {
+        this.glideFrame = requestAnimationFrame(step)
+      }
+    }
+    this.glideFrame = requestAnimationFrame(step)
+  }
+
+  private endPan() {
+    ;(this as unknown as { _controllerState?: unknown })._controllerState = undefined
+    this.updateViewport(this.controllerState.panEnd(), { transitionDuration: 0 }, {
+      isDragging: false,
+      isPanning: false,
+    })
+    return true
+  }
+
+  /** Stops a running glide where it is (a new touch, wheel or key takes over). */
+  private stopGlide() {
+    if (!this.glideFrame) return
+    cancelAnimationFrame(this.glideFrame)
+    this.glideFrame = 0
+    this.endPan()
+  }
+
+  handleEvent(event: Parameters<GlobeController['handleEvent']>[0]) {
+    if (event.type === 'panend') {
+      this.pressed = false
+      this.clearLiftTimer()
+    }
+    // Any other input stops the glide first; a new drag does so in _onPanStart.
+    if (this.glideFrame && event.type !== 'panstart' && event.type !== 'panmove' && event.type !== 'panend') {
+      this.stopGlide()
+    }
+    return super.handleEvent(event)
+  }
+
+  finalize() {
+    this.clearLiftTimer()
+    if (this.glideFrame) cancelAnimationFrame(this.glideFrame)
+    this.glideFrame = 0
+    super.finalize()
+  }
+
   constructor(...args: ConstructorParameters<typeof GlobeController>) {
     super(...args)
     const self = this as unknown as { ControllerState: new (...a: never[]) => object }
@@ -94,6 +233,90 @@ export class FreeGlobeController extends GlobeController {
       }
     } as unknown as new (...a: never[]) => object
   }
+}
+
+/**
+ * When an input happened (the browser's own timestamp, on performance.now()'s clock),
+ * not when it was handled: after a slow frame the release is handled late, and timing
+ * it then made a flick look like a hold.
+ */
+function inputTime(event: { srcEvent?: Event }) {
+  const stamp = event.srcEvent?.timeStamp
+  return typeof stamp === 'number' && stamp > 0 ? stamp : performance.now()
+}
+
+/** A trackpad drag still for this long after moving fast counts as a lift-off. */
+const LIFT_IDLE_MS = 50
+
+/**
+ * Whether this drag may outlast the fingers: a mouse-type drag on a Mac, where
+ * three-finger drag releases the button only after a delay. Touch screens release at
+ * once, so their glide waits for the real release.
+ */
+function holdsButtonAfterLift(event: { srcEvent?: Event }) {
+  const pointer = event.srcEvent as PointerEvent | undefined
+  return pointer?.pointerType === 'mouse' && typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
+}
+
+/**
+ * Release speed of a drag whose movement stopped LIFT_IDLE_MS ago with the button held:
+ * the still time counts in, so only a drag that was fast right up to the end glides.
+ */
+export function liftOffVelocity(samples: readonly { time: number; x: number; y: number }[]) {
+  const last = samples[samples.length - 1]
+  return last ? releaseVelocity(samples, last.time + LIFT_IDLE_MS) : ([0, 0] as [number, number])
+}
+
+/** The release speed is the pointer's movement over this last stretch of the drag. */
+const RELEASE_WINDOW_MS = 100
+/** Slower than this at release (pixels per ms) is a stop, not a flick: no glide. */
+const MIN_FLICK_SPEED = 0.1
+/** Fastest glide start, pixels per ms, so a wild flick does not spin the globe away. */
+const MAX_GLIDE_SPEED = 5
+/**
+ * How quickly a glide slows: its speed falls by e every GLIDE_TIME_CONSTANT ms, and it
+ * travels speed × this in all (iOS lists use about 325–500 ms).
+ */
+export const GLIDE_TIME_CONSTANT = 400
+/** A glide ends once it is slower than this (pixels per ms). */
+const GLIDE_STOP_SPEED = 0.01
+
+/** Speed of a glide `elapsed` ms after a release at `speed` (pixels per ms). */
+export function glideSpeed(speed: number, elapsed: number) {
+  return Math.min(speed, MAX_GLIDE_SPEED) * Math.exp(-elapsed / GLIDE_TIME_CONSTANT)
+}
+
+/** Distance a glide has covered `elapsed` ms after a release at `speed` (pixels). */
+export function glideDistance(speed: number, elapsed: number) {
+  return Math.min(speed, MAX_GLIDE_SPEED) * GLIDE_TIME_CONSTANT * (1 - Math.exp(-elapsed / GLIDE_TIME_CONSTANT))
+}
+
+/**
+ * Release speed of a drag, in pixels per ms: the pointer's movement over the last
+ * RELEASE_WINDOW_MS, or nothing when that is slower than a flick. deck.gl's gesture
+ * library measures it over the last ~25 ms instead, so holding still and then lifting
+ * a finger (which shifts a pixel or two as it leaves the glass) read as a fast flick
+ * and the globe drifted on by itself.
+ */
+export function releaseVelocity(
+  samples: readonly { time: number; x: number; y: number }[],
+  now: number,
+): [number, number] {
+  const last = samples[samples.length - 1]
+  if (!last) return [0, 0]
+  const from = now - RELEASE_WINDOW_MS
+  // Where the pointer was at the start of the window: the last sample at or before it
+  // (or the drag's first, for a drag shorter than the window).
+  let start = samples[0]
+  for (const sample of samples) {
+    if (sample.time > from) break
+    start = sample
+  }
+  const elapsed = now - Math.max(start.time, from)
+  if (elapsed <= 0) return [0, 0]
+  const velocityX = (last.x - start.x) / elapsed
+  const velocityY = (last.y - start.y) / elapsed
+  return Math.hypot(velocityX, velocityY) < MIN_FLICK_SPEED ? [0, 0] : [velocityX, velocityY]
 }
 
 // farZMultiplier: artists lifted by fame can sit beyond the default far plane near the rim.
