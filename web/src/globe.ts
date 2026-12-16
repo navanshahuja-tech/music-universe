@@ -269,8 +269,8 @@ export class GlobeLabelFade extends LayerExtension {
 }
 
 /** Names fade out between these facings (1: face-on, 0: at the rim). */
-const LABEL_FADE_FROM = 0.3
-const LABEL_FADE_TO = 0.55
+const LABEL_FADE_FROM = 0.15
+const LABEL_FADE_TO = 0.35
 
 /** Layer props for globe artists, arcs and labels: culled, not depth-tested. */
 export const GLOBE_OVERLAY_PROPS = {

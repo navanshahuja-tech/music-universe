@@ -8,6 +8,7 @@ import {
   type PlanInput,
 } from '../src/lib/globeLabelPlan'
 import { pixelsPerRadian, unitVector } from '../src/globe'
+import { startLabelPlan } from '../src/lib/labelPlanJob'
 
 type Artist = { id: string; lon: number; lat: number }
 
@@ -196,5 +197,48 @@ describe('planGlobeLabels', () => {
   it('stops at the label limit', () => {
     const plan = planGlobeLabels(input(scatter(3000), { maxLabels: 25 }))
     expect(plan.labels).toHaveLength(25)
+  })
+})
+
+describe('startLabelPlan (the worker job)', () => {
+  it('gives the same names as planning directly, and leaves priority artists out of the rest', () => {
+    const artists = scatter(2000)
+    const direct = planGlobeLabels(input(artists, { radiusAt: (base) => Math.min(15, Math.max(0.7, base * 1.5)) }))
+    const data = {
+      units: input(artists).orderedUnits,
+      radius: new Float32Array(artists.length).fill(2),
+      width: new Float32Array(artists.length).fill(60),
+      lift: new Float32Array(artists.length),
+    }
+    const job = {
+      priority: [],
+      include: new Uint8Array(artists.length).fill(1),
+      region: WHOLE,
+      pixelsPerRadian: pixelsPerRadian(2),
+      dot: { scale: 1.5, min: 0.7, max: 15 },
+      liftPixels: 0,
+      obstacles: [],
+      maxLabels: 10_000,
+    }
+    const plan = startLabelPlan(data, job)
+    while (!plan.step(-Infinity));
+    const result = plan.result()
+    expect([...result.ordered].map((index) => artists[index].id)).toEqual(direct.labels.map((artist) => artist.id))
+    expect(
+      [...result.ordered].filter((_, position) => result.orderedLeft[position]).map((index) => artists[index].id),
+    ).toEqual(direct.labels.filter((artist) => direct.left.has(artist.id)).map((artist) => artist.id))
+
+    // A priority artist is named by id, first, and (left out by `include`) only once.
+    const include = job.include.slice()
+    include[5] = 0
+    const withPriority = startLabelPlan(data, {
+      ...job,
+      include,
+      priority: [{ id: artists[5].id, unit: unitVector(artists[5].lon, artists[5].lat), radius: 2, width: 60, lift: 0 }],
+    })
+    withPriority.step(Infinity)
+    const second = withPriority.result()
+    expect(second.priority).toEqual([artists[5].id])
+    expect([...second.ordered]).not.toContain(5)
   })
 })

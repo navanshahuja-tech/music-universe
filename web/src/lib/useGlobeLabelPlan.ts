@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PlacedLabels } from './labelGrid'
-import { createLabelPlanner, nextLabelRegion, type LabelRegion, type PlanInput } from './globeLabelPlan'
+import { nextLabelRegion, type LabelRegion } from './globeLabelPlan'
+import { startLabelPlan, type LabelPlanData, type LabelPlanJob, type LabelPlanResult } from './labelPlanJob'
 
-/** Longest stretch of label planning between two frames, in milliseconds. */
+/** Longest stretch of label planning between two frames when no worker is available. */
 const SLICE_MS = 6
 
 /**
@@ -24,35 +25,93 @@ export function useLabelRegion(
   return next
 }
 
+function createWorker(): Worker | null {
+  try {
+    return typeof Worker === 'undefined'
+      ? null
+      : new Worker(new URL('./labelPlan.worker.ts', import.meta.url), { type: 'module' })
+  } catch {
+    return null
+  }
+}
+
 /**
- * Plans labels in slices of a few milliseconds between frames. Until a new plan is
- * finished the previous one stays on screen, so the globe keeps turning smoothly
- * while names for a new zoom step or region are worked out.
+ * Plans labels in a Web Worker, so drawing the globe never waits for it (or, without
+ * workers, in slices of a few milliseconds between frames). Until a new plan is
+ * finished the previous one stays on screen.
+ *
+ * `ordered` are the artists `data` is aligned with; `byId` finds the priority artists.
  */
 export function useGlobeLabelPlan<T extends { id: string }>(
-  input: PlanInput<T> | null,
+  data: LabelPlanData | null,
+  job: LabelPlanJob | null,
+  ordered: readonly T[],
+  byId: (id: string) => T | undefined,
 ): PlacedLabels<T> | null {
-  const [plan, setPlan] = useState<PlacedLabels<T> | null>(null)
+  const [result, setResult] = useState<{ job: LabelPlanJob; plan: LabelPlanResult } | null>(null)
+  const workerRef = useRef<Worker | null | undefined>(undefined)
+  const sentData = useRef<LabelPlanData | null>(null)
+  const jobId = useRef(0)
+  // A worker that fails to start (an older browser) is dropped for the slices below.
+  const [workerFailed, setWorkerFailed] = useState(false)
 
   useEffect(() => {
-    if (!input) return
-    const planner = createLabelPlanner(input)
-    let timer = 0
-    let cancelled = false
-    const run = () => {
-      if (cancelled) return
-      if (planner.step(performance.now() + SLICE_MS)) {
-        setPlan(planner.result())
-        return
+    if (workerFailed) return
+    const worker = createWorker()
+    workerRef.current = worker
+    const onError = () => setWorkerFailed(true)
+    worker?.addEventListener('error', onError)
+    return () => {
+      worker?.removeEventListener('error', onError)
+      worker?.terminate()
+      workerRef.current = undefined
+      sentData.current = null
+    }
+  }, [workerFailed])
+
+  useEffect(() => {
+    if (!data || !job) return
+    const id = ++jobId.current
+    const worker = workerRef.current
+    if (worker) {
+      if (sentData.current !== data) {
+        worker.postMessage({ type: 'data', data })
+        sentData.current = data
       }
-      timer = window.setTimeout(run, 0)
+      const onMessage = (event: MessageEvent<{ id: number; result: LabelPlanResult }>) => {
+        if (event.data.id === id) setResult({ job, plan: event.data.result })
+      }
+      worker.addEventListener('message', onMessage)
+      worker.postMessage({ type: 'plan', id, job })
+      return () => worker.removeEventListener('message', onMessage)
+    }
+    // No worker: the same plan in short slices on this thread.
+    const plan = startLabelPlan(data, job)
+    let timer = 0
+    const run = () => {
+      if (plan.step(performance.now() + SLICE_MS)) setResult({ job, plan: plan.result() })
+      else timer = window.setTimeout(run, 0)
     }
     run()
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [input])
+    return () => window.clearTimeout(timer)
+  }, [data, job, workerFailed])
 
-  return input ? plan : null
+  // The result as artists, once per plan.
+  return useMemo(() => {
+    if (!result) return null
+    const labels: T[] = []
+    const left = new Set<string>()
+    for (const id of result.plan.priority) {
+      const band = byId(id)
+      if (band) labels.push(band)
+    }
+    for (const id of result.plan.priorityLeft) left.add(id)
+    result.plan.ordered.forEach((index, position) => {
+      const band = ordered[index]
+      if (!band) return
+      labels.push(band)
+      if (result.plan.orderedLeft[position]) left.add(band.id)
+    })
+    return { labels, left }
+  }, [byId, ordered, result])
 }

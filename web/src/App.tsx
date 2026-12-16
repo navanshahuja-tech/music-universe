@@ -40,10 +40,11 @@ import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
 import { besideBox, LabelGrid, type PlacedLabels } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
-import { LABEL_ZOOM_STEP, type PlanInput } from './lib/globeLabelPlan'
+import { LABEL_ZOOM_STEP } from './lib/globeLabelPlan'
+import type { LabelPlanData, LabelPlanJob } from './lib/labelPlanJob'
 import { useGlobeLabelPlan, useLabelRegion } from './lib/useGlobeLabelPlan'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
-import { baseDotRadius, createMapLayers, dotRadiusAt, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
+import { baseDotRadius, createMapLayers, dotRadiusParams, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
 import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
 import { artistPath, loadArtistSlugs, slugFromPath, type ArtistSlugs } from './lib/artistSlugs'
@@ -1531,17 +1532,42 @@ function App() {
     }
   }, [labelView, viewMode])
   const labelRegion = useLabelRegion(labelRegionView, stageSize.width, stageSize.height)
-  const globeLabelInput = useMemo((): PlanInput<MapPoint> | null => {
+  // Per-artist numbers for the planning worker, sent to it once.
+  const globeLabelData = useMemo(
+    (): LabelPlanData | null =>
+      globePositions
+        ? {
+            units: globeOrderedUnits,
+            radius: globeOrderedTraits.radius,
+            width: globeOrderedTraits.width,
+            lift: globeOrderedTraits.lift,
+          }
+        : null,
+    [globeOrderedTraits, globeOrderedUnits, globePositions],
+  )
+  // Which artists the filters let through, aligned with bandsByPopularity.
+  const globeLabelInclude = useMemo(
+    () => Uint8Array.from(bandsByPopularity, (band) => (matchesAll(band) ? 1 : 0)),
+    [bandsByPopularity, matchesAll],
+  )
+  const bandIndex = useMemo(
+    () => new Map(bandsByPopularity.map((band, index) => [band.id, index])),
+    [bandsByPopularity],
+  )
+  const bandById = useCallback(
+    (id: string) => {
+      const index = bandIndex.get(id)
+      return index === undefined ? undefined : bandsByPopularity[index]
+    },
+    [bandIndex, bandsByPopularity],
+  )
+  const globeLabelJob = useMemo((): LabelPlanJob | null => {
     if (viewMode !== '3d' || !globePositions || !labelRegion) return null
     if (!stageSize.width || !stageSize.height) return null
     const scale = pixelsPerRadian(labelRegion.step)
     const shortSide = Math.min(stageSize.width, stageSize.height)
     // Dots as big as they get within this zoom step, so a name never covers its dot.
-    const radiusAt = dotRadiusAt(sizeZoomForGlobe(labelRegion.step + LABEL_ZOOM_STEP, shortSide, INITIAL_ZOOM))
-    const unitOf = (band: MapPoint) => {
-      const position = globePositions.get(band.id)
-      return position ? unitVector(position[0], position[1]) : null
-    }
+    const dot = dotRadiusParams(sizeZoomForGlobe(labelRegion.step + LABEL_ZOOM_STEP, shortSide, INITIAL_ZOOM))
     // About MAX_LABELS names per screenful: the region's area in screens (at least two,
     // for the whole globe's two sides). The spacing usually binds before this does.
     const regionArea = 2 * Math.PI * (1 - Math.cos(labelRegion.radius)) * scale * scale
@@ -1549,8 +1575,9 @@ function App() {
       MAX_LABELS * Math.max(2, regionArea / (stageSize.width * stageSize.height)),
     )
     // Fame height lifts the best-known dots off the globe when zoomed out; seen at an
-    // angle they shift by up to their height (sin of the angle where names have faded:
-    // about 0.85), so the plan keeps that much room between names at different heights.
+    // angle they shift by up to their height times the sine of that angle. The plan
+    // keeps 0.6 of it between names at different heights: enough for most of the face
+    // of the globe without leaving wide gaps round famous artists.
     const liftShare = fameHeight ? fameLiftScale(labelRegion.step, globeFitZoom(shortSide)) : 0
     const marker = tasteMarkerRect(0, 0)
     const obstacles = tasteShown
@@ -1558,35 +1585,51 @@ function App() {
           centre.globe ? [{ unit: unitVector(centre.globe[0], centre.globe[1]), ...marker }] : [],
         )
       : []
+    const priorityBands = [
+      ...new Map(
+        [...(selectedBand ? [selectedBand, ...nearestNeighbors] : []), ...(tasteShown ? tastePicks : [])].map(
+          (band) => [band.id, band],
+        ),
+      ).values(),
+    ]
+    const priority = priorityBands.flatMap((band) => {
+      const position = globePositions.get(band.id)
+      return position
+        ? [
+            {
+              id: band.id,
+              unit: unitVector(position[0], position[1]),
+              radius: baseDotRadius(band),
+              width: Math.max(26, labelTextWidth(band.name)),
+              lift: fameLiftShare(band.s),
+            },
+          ]
+        : []
+    })
+    // Priority artists are placed first; leave them out of the ordered pass.
+    let include = globeLabelInclude
+    if (priorityBands.length) {
+      include = include.slice()
+      for (const band of priorityBands) {
+        const index = bandIndex.get(band.id)
+        if (index !== undefined) include[index] = 0
+      }
+    }
     return {
-      priority: [
-        ...(selectedBand ? [selectedBand, ...nearestNeighbors] : []),
-        ...(tasteShown ? tastePicks : []),
-      ],
-      unitOf,
-      baseRadiusOf: baseDotRadius,
-      labelWidthOf: (band: MapPoint) => Math.max(26, labelTextWidth(band.name)),
-      ordered: bandsByPopularity,
-      orderedUnits: globeOrderedUnits,
-      orderedRadius: globeOrderedTraits.radius,
-      orderedWidth: globeOrderedTraits.width,
-      orderedLift: globeOrderedTraits.lift,
-      liftOf: (band: MapPoint) => fameLiftShare(band.s),
-      liftPixels: liftShare * scale * 0.85,
-      include: matchesAll,
+      priority,
+      include,
       region: labelRegion,
       pixelsPerRadian: scale,
-      radiusAt,
+      dot,
+      liftPixels: liftShare * scale * 0.6,
       obstacles,
       maxLabels,
     }
   }, [
-    bandsByPopularity,
+    bandIndex,
     fameHeight,
-    matchesAll,
+    globeLabelInclude,
     globePositions,
-    globeOrderedUnits,
-    globeOrderedTraits,
     labelRegion,
     nearestNeighbors,
     selectedBand,
@@ -1596,7 +1639,8 @@ function App() {
     tasteShown,
     viewMode,
   ])
-  const globeLabels = useGlobeLabelPlan(globeLabelInput) ?? NO_LABELS
+  const globeLabels =
+    useGlobeLabelPlan(globeLabelData, globeLabelJob, bandsByPopularity, bandById) ?? NO_LABELS
 
   const deckRecovery = useDeckRecovery({
     active: viewMode === '3d',
@@ -1713,10 +1757,12 @@ function App() {
             },
             favourites: favouriteRings,
             taste: tasteLayerGlobe,
+            interactive: !cameraMoving,
           })
         : [],
     [
       bandsDrawOrder,
+      cameraMoving,
       matchesAll,
       matchKey,
       anyFilterActive,

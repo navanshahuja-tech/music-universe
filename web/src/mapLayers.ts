@@ -37,6 +37,12 @@ export type MapPoint = {
 }
 
 type MapLayerOptions = {
+  /**
+   * False while the camera moves: dots and names are then left out of picking, so
+   * deck.gl does not redraw all 155k dots off-screen and wait on the GPU to read the
+   * pointer's pixel back (hovers are ignored while moving anyway). Default true.
+   */
+  interactive?: boolean
   bands: MapPoint[]
   visibleLabels: MapPoint[]
   /** Labels drawn left of their dot (the right side was taken). */
@@ -182,6 +188,11 @@ export const baseDotRadius = getRadius
  * dotRadiusPixels for a precomputed baseDotRadius, with the zoom scale worked out
  * once: label placement asks for thousands of radii per pass.
  */
+/** dotRadiusAt as plain numbers (for the label planning worker): base × scale, clamped. */
+export function dotRadiusParams(zoom: number): { scale: number; min: number; max: number } {
+  return { scale: zoomScale(zoom), min: RADIUS_MIN_PIXELS, max: RADIUS_MAX_PIXELS }
+}
+
 export function dotRadiusAt(zoom: number): (base: number) => number {
   const scale = zoomScale(zoom)
   return (base) => Math.min(RADIUS_MAX_PIXELS, Math.max(RADIUS_MIN_PIXELS, base * scale))
@@ -204,6 +215,7 @@ export function createMapLayers({
   globe,
   favourites,
   taste,
+  interactive = true,
 }: MapLayerOptions) {
   const positionOf = globe
     ? globe.position
@@ -346,7 +358,7 @@ export function createMapLayers({
       ...overlay,
       ...(globe ? { extensions: ARTIST_GLOBE_EXTENSIONS } : {}),
       data: bands,
-      pickable: true,
+      pickable: interactive,
       getPosition: globe ? globe.surface : positionOf,
       billboard: Boolean(globe),
       getRadius,
@@ -472,7 +484,7 @@ export function createMapLayers({
       // Globe: names fade toward the rim, where the curve would crowd them.
       ...(globe ? { extensions: LABEL_GLOBE_EXTENSIONS } : {}),
       data: visibleLabels,
-      pickable: true,
+      pickable: interactive,
       getPosition: positionOf,
       getText: (band) => band.name,
       getColor: (band) => {
