@@ -1,6 +1,6 @@
 import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, type RGB } from './genres'
-import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeShading } from './globe'
+import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
 
 export type MapPoint = {
@@ -129,6 +129,7 @@ const ATMOSPHERE_SHELL: Array<Array<[number, number, number]>> = GLOBE_SURFACE.m
 const SURFACE_SHADING = [new GlobeShading({ mode: 'surface' })]
 const ATMOSPHERE_SHADING = [new GlobeShading({ mode: 'atmosphere' })]
 const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDepthFade()]
+const LABEL_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeLabelFade()]
 
 const NO_IDS: ReadonlySet<string> = new Set()
 
@@ -463,11 +464,13 @@ export function createMapLayers({
       },
     }),
     ...(taste ? tasteLayers(taste, positionOf, zoom, suffix, positionKey, overlay) : []),
-    // Overlap-free placement is computed on the CPU (App.tsx visibleLabels), so no
-    // GPU collision extension is needed.
+    // Overlap-free placement is computed on the CPU (App.tsx visibleLabels on the map,
+    // lib/globeLabelPlan on the globe), so no GPU collision extension is needed.
     new TextLayer<MapPoint>({
       id: `artist-labels${suffix}`,
       ...overlay,
+      // Globe: names fade toward the rim, where the curve would crowd them.
+      ...(globe ? { extensions: LABEL_GLOBE_EXTENSIONS } : {}),
       data: visibleLabels,
       pickable: true,
       getPosition: positionOf,

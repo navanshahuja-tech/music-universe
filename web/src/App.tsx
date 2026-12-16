@@ -40,6 +40,8 @@ import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
 import { besideBox, LabelGrid, type PlacedLabels } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
+import { LABEL_ZOOM_STEP, type PlanInput } from './lib/globeLabelPlan'
+import { useGlobeLabelPlan, useLabelRegion } from './lib/useGlobeLabelPlan'
 import { formatUpdated, loadFestivals, type Festival } from './festivals'
 import { baseDotRadius, createMapLayers, dotRadiusAt, dotRadiusPixels, type MapPoint, type TasteMarker } from './mapLayers'
 import { fetchJsonWithProgress } from './lib/fetchWithProgress'
@@ -68,7 +70,6 @@ import { artistTypeOf, regionOf, UNKNOWN_REGION } from './places'
 import {
   angularDistance,
   centroid,
-  deckGlobeDirection,
   offsetGlobeCenter,
   deckZoom,
   effectiveZoom,
@@ -77,11 +78,10 @@ import {
   GLOBE_MAX_ZOOM,
   GLOBE_VIEW,
   globeFitZoom,
-  makeGlobeProjector,
   pixelsPerRadian,
   orderedLabelTraits,
-  placeGlobeLabels,
   fameLiftMeters,
+  fameLiftShare,
   fameLiftScale,
   sizeZoomForGlobe,
   unitVector,
@@ -1346,21 +1346,7 @@ function App() {
     })
     return units
   }, [bandsByPopularity, globePositions])
-  // deck.gl world directions aligned with bandsByPopularity (fast label projection).
-  const globeOrderedWorld = useMemo(() => {
-    const world = new Float64Array(bandsByPopularity.length * 3).fill(Number.NaN)
-    if (!globePositions) return world
-    bandsByPopularity.forEach((band, index) => {
-      const position = globePositions.get(band.id)
-      if (!position) return
-      const [x, y, z] = deckGlobeDirection(position[0], position[1])
-      world[index * 3] = x
-      world[index * 3 + 1] = y
-      world[index * 3 + 2] = z
-    })
-    return world
-  }, [bandsByPopularity, globePositions])
-  // Lift, dot size and label width per artist, for the same label fast path.
+  // Dot size and label width per artist, for globe label planning.
   const globeOrderedTraits = useMemo(
     () => orderedLabelTraits(globePositions ? bandsByPopularity : [], baseDotRadius),
     [bandsByPopularity, globePositions],
@@ -1529,57 +1515,80 @@ function App() {
     })
   }, [sharedTaste, tasteCentres, tastePicks, tasteShown, viewMode])
 
-  // While the camera moves, labels are re-placed for a held view a few times a second
-  // instead of on every frame (see useHeldWhileMoving).
+  // Globe names depend on the zoom, not on where the globe is turned (lib/globeLabelPlan):
+  // they are planned once per zoom step for the whole globe (zoomed out) or for a region
+  // a few screens wide (zoomed in), so a swing moves the names with the globe instead of
+  // re-placing them. The view is held while the camera moves (useHeldWhileMoving) so the
+  // region and zoom step are only checked a few times a second.
   const labelView = useHeldWhileMoving(globeViewState, cameraMoving, LABEL_HOLD_MS)
-  const globeLabels = useMemo(() => {
-    if (viewMode !== '3d' || !globePositions || !labelView) return NO_LABELS
-    if (!stageSize.width || !stageSize.height) return NO_LABELS
-    const project = makeGlobeProjector(labelView, stageSize.width, stageSize.height)
-    // Sizes and fame lift from the held view too: they drift with latitude while the
-    // globe turns, and following them live would re-place labels every frame.
+  const labelRegionView = useMemo(() => {
+    if (viewMode !== '3d' || !labelView) return null
+    const zoom = effectiveZoom(labelView)
+    return {
+      centre: unitVector(labelView.longitude, labelView.latitude),
+      effectiveZoom: zoom,
+      pixelsPerRadian: pixelsPerRadian(zoom),
+    }
+  }, [labelView, viewMode])
+  const labelRegion = useLabelRegion(labelRegionView, stageSize.width, stageSize.height)
+  const globeLabelInput = useMemo((): PlanInput<MapPoint> | null => {
+    if (viewMode !== '3d' || !globePositions || !labelRegion) return null
+    if (!stageSize.width || !stageSize.height) return null
+    const scale = pixelsPerRadian(labelRegion.step)
     const shortSide = Math.min(stageSize.width, stageSize.height)
-    const labelZoom = effectiveZoom(labelView)
-    const labelSizeZoom = sizeZoomForGlobe(labelZoom, shortSide, INITIAL_ZOOM)
-    const labelLiftScale = fameHeight ? fameLiftScale(labelZoom, globeFitZoom(shortSide)) : 0
-    const markers = tasteShown
-      ? tasteCentres.flatMap((centre) => {
-          const point = centre.globe ? project(centre.globe[0], centre.globe[1]) : null
-          return point ? [tasteMarkerRect(point[0], point[1])] : []
-        })
+    // Dots as big as they get within this zoom step, so a name never covers its dot.
+    const radiusAt = dotRadiusAt(sizeZoomForGlobe(labelRegion.step + LABEL_ZOOM_STEP, shortSide, INITIAL_ZOOM))
+    const unitOf = (band: MapPoint) => {
+      const position = globePositions.get(band.id)
+      return position ? unitVector(position[0], position[1]) : null
+    }
+    // About MAX_LABELS names per screenful: the region's area in screens (at least two,
+    // for the whole globe's two sides). The spacing usually binds before this does.
+    const regionArea = 2 * Math.PI * (1 - Math.cos(labelRegion.radius)) * scale * scale
+    const maxLabels = Math.round(
+      MAX_LABELS * Math.max(2, regionArea / (stageSize.width * stageSize.height)),
+    )
+    // Fame height lifts the best-known dots off the globe when zoomed out; seen at an
+    // angle they shift by up to their height (sin of the angle where names have faded:
+    // about 0.85), so the plan keeps that much room between names at different heights.
+    const liftShare = fameHeight ? fameLiftScale(labelRegion.step, globeFitZoom(shortSide)) : 0
+    const marker = tasteMarkerRect(0, 0)
+    const obstacles = tasteShown
+      ? tasteCentres.flatMap((centre) =>
+          centre.globe ? [{ unit: unitVector(centre.globe[0], centre.globe[1]), ...marker }] : [],
+        )
       : []
-    return placeGlobeLabels({
+    return {
       priority: [
         ...(selectedBand ? [selectedBand, ...nearestNeighbors] : []),
         ...(tasteShown ? tastePicks : []),
       ],
+      unitOf,
+      baseRadiusOf: baseDotRadius,
+      labelWidthOf: (band: MapPoint) => Math.max(26, labelTextWidth(band.name)),
       ordered: bandsByPopularity,
       orderedUnits: globeOrderedUnits,
-      orderedWorld: globeOrderedWorld,
-      orderedTraits: globeOrderedTraits,
-      position: (band) => globePositions.get(band.id),
-      view: labelView,
-      project,
-      liftScale: labelLiftScale,
-      baseRadiusOf: baseDotRadius,
-      radiusAt: dotRadiusAt(labelSizeZoom),
-      width: stageSize.width,
-      height: stageSize.height,
-      obstacles: markers.length ? [...overlayRects, ...markers] : overlayRects,
+      orderedRadius: globeOrderedTraits.radius,
+      orderedWidth: globeOrderedTraits.width,
+      orderedLift: globeOrderedTraits.lift,
+      liftOf: (band: MapPoint) => fameLiftShare(band.s),
+      liftPixels: liftShare * scale * 0.85,
       include: matchesAll,
-      maxLabels: MAX_LABELS,
-    })
+      region: labelRegion,
+      pixelsPerRadian: scale,
+      radiusAt,
+      obstacles,
+      maxLabels,
+    }
   }, [
     bandsByPopularity,
+    fameHeight,
     matchesAll,
     globePositions,
     globeOrderedUnits,
-    globeOrderedWorld,
     globeOrderedTraits,
-    fameHeight,
-    labelView,
+    labelRegion,
     nearestNeighbors,
-    overlayRects,
     selectedBand,
     stageSize,
     tasteCentres,
@@ -1587,6 +1596,7 @@ function App() {
     tasteShown,
     viewMode,
   ])
+  const globeLabels = useGlobeLabelPlan(globeLabelInput) ?? NO_LABELS
 
   const deckRecovery = useDeckRecovery({
     active: viewMode === '3d',
