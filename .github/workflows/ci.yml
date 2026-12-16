@@ -67,4 +67,4 @@ jobs:
       - name: Pipeline unit tests
         run: |
           pip install pytest
-          python -m pytest -q pipeline/test_build_artist_pages.py pipeline/test_artist_area.py
+          python -m pytest -q pipeline/test_build_artist_pages.py pipeline/test_artist_area.py pipeline/test_wikidata_cities.py

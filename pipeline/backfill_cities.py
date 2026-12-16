@@ -33,9 +33,12 @@ logger = logging.getLogger("backfill_cities")
 BATCH = 5_000
 UPDATE_SQL = """
 UPDATE public.bands AS b
-SET city = v.city, city_mbid = v.city_mbid
+SET city = v.city, city_mbid = v.city_mbid,
+    city_source = CASE WHEN v.city IS NOT NULL THEN 'musicbrainz' END
 FROM (VALUES %s) AS v(id, city, city_mbid)
 WHERE b.id = v.id
+  -- A city from Wikidata (pipeline/wikidata_cities.py) stays until MusicBrainz has one.
+  AND NOT (v.city IS NULL AND b.city_source IS NOT DISTINCT FROM 'wikidata')
   AND (b.city IS DISTINCT FROM v.city OR b.city_mbid IS DISTINCT FROM v.city_mbid)
 """
 

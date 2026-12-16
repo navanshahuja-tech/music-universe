@@ -15,6 +15,7 @@
 #   * pipeline/tier2_migration.sql, run in Supabase (adds the tier and synced_at columns).
 #   * supabase/migrations/20261216000000_bands_city.sql (adds city and city_mbid), applied
 #     before the first apply that writes them.
+#   * supabase/migrations/20261217000000_bands_city_source.sql (adds city_source), likewise.
 #   * Repository secret SUPABASE_DB_URL: the Supabase *Session pooler* connection string
 #     (GitHub runners have no IPv6, so the direct db.<ref>.supabase.co host fails).
 #   * Settings -> Actions -> General: "Allow GitHub Actions to create and approve pull
@@ -229,7 +230,7 @@ jobs:
   apply:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -278,3 +279,12 @@ jobs:
             exit 0
           fi
           python build_wiki_links.py --from-csv --upload --output output/wiki_links.csv
+
+      # New artists' Wikidata ids are in now; give the ones MusicBrainz has no city for
+      # a town from Wikidata. A bonus: if Wikidata is down, the sync still succeeds.
+      - name: Fill missing cities from Wikidata
+        continue-on-error: true
+        timeout-minutes: 90
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: python pipeline/wikidata_cities.py
