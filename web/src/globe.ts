@@ -52,6 +52,39 @@ export class FreeGlobeController extends GlobeController {
     }
   }
 
+  /** Recent pointer positions during a drag, for the release speed. */
+  private dragSamples: { time: number; x: number; y: number }[] = []
+
+  protected _onPanStart(event: Parameters<GlobeController['_onPanStart']>[0]) {
+    this.dragSamples = []
+    return super._onPanStart(event)
+  }
+
+  protected _onPan(event: Parameters<GlobeController['_onPan']>[0]) {
+    const [x, y] = this.getCenter(event)
+    const time = performance.now()
+    const samples = this.dragSamples
+    const last = samples[samples.length - 1]
+    // Only real movement counts: holding still must not refresh the last move's time.
+    if (!last || last.x !== x || last.y !== y) samples.push({ time, x, y })
+    // Drop old samples, but keep the last one from before the window: after holding
+    // still it is where the pointer has been all along.
+    while (samples.length > 1 && time - samples[1].time > RELEASE_WINDOW_MS) samples.shift()
+    return super._onPan(event)
+  }
+
+  /** Flick inertia from the pointer's own last 100 ms (see releaseVelocity). */
+  protected _onPanEnd(event: Parameters<GlobeController['_onPanEnd']>[0]) {
+    const [velocityX, velocityY] = releaseVelocity(this.dragSamples, performance.now())
+    this.dragSamples = []
+    return super._onPanEnd({
+      ...event,
+      velocityX,
+      velocityY,
+      velocity: Math.hypot(velocityX, velocityY),
+    })
+  }
+
   constructor(...args: ConstructorParameters<typeof GlobeController>) {
     super(...args)
     const self = this as unknown as { ControllerState: new (...a: never[]) => object }
@@ -91,6 +124,39 @@ export class FreeGlobeController extends GlobeController {
       }
     } as unknown as new (...a: never[]) => object
   }
+}
+
+/** The release speed is the pointer's movement over this last stretch of the drag. */
+const RELEASE_WINDOW_MS = 100
+/** Slower than this at release (pixels per ms) is a stop, not a flick: no inertia. */
+const MIN_FLICK_SPEED = 0.3
+
+/**
+ * Release speed of a drag, in pixels per ms: the pointer's movement over the last
+ * RELEASE_WINDOW_MS, or nothing when that is slower than a flick. deck.gl's gesture
+ * library measures it over the last ~25 ms instead, so holding still and then lifting
+ * a finger (which shifts a pixel or two as it leaves the glass) read as a fast flick
+ * and the globe drifted on by itself.
+ */
+export function releaseVelocity(
+  samples: readonly { time: number; x: number; y: number }[],
+  now: number,
+): [number, number] {
+  const last = samples[samples.length - 1]
+  if (!last) return [0, 0]
+  const from = now - RELEASE_WINDOW_MS
+  // Where the pointer was at the start of the window: the last sample at or before it
+  // (or the drag's first, for a drag shorter than the window).
+  let start = samples[0]
+  for (const sample of samples) {
+    if (sample.time > from) break
+    start = sample
+  }
+  const elapsed = now - Math.max(start.time, from)
+  if (elapsed <= 0) return [0, 0]
+  const velocityX = (last.x - start.x) / elapsed
+  const velocityY = (last.y - start.y) / elapsed
+  return Math.hypot(velocityX, velocityY) < MIN_FLICK_SPEED ? [0, 0] : [velocityX, velocityY]
 }
 
 // farZMultiplier: artists lifted by fame can sit beyond the default far plane near the rim.

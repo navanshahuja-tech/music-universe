@@ -7,7 +7,7 @@ import {
   type LabelRegion,
   type PlanInput,
 } from '../src/lib/globeLabelPlan'
-import { pixelsPerRadian, unitVector } from '../src/globe'
+import { pixelsPerRadian, releaseVelocity, unitVector } from '../src/globe'
 import { startLabelPlan } from '../src/lib/labelPlanJob'
 
 type Artist = { id: string; lon: number; lat: number }
@@ -240,5 +240,37 @@ describe('startLabelPlan (the worker job)', () => {
     const second = withPriority.result()
     expect(second.priority).toEqual([artists[5].id])
     expect([...second.ordered]).not.toContain(5)
+  })
+})
+
+describe('releaseVelocity', () => {
+  it('keeps a flick', () => {
+    const samples = Array.from({ length: 10 }, (_, index) => ({ time: index * 16, x: index * 30, y: 0 }))
+    const [x, y] = releaseVelocity(samples, 150)
+    expect(x).toBeGreaterThan(1.5)
+    expect(y).toBe(0)
+  })
+
+  it('has no inertia after holding still', () => {
+    const samples = [
+      { time: 0, x: 0, y: 0 },
+      { time: 16, x: 30, y: 0 },
+      { time: 32, x: 60, y: 0 },
+    ]
+    expect(releaseVelocity(samples, 400)).toEqual([0, 0])
+  })
+
+  it('ignores a finger shifting as it lifts off after a hold', () => {
+    // Held at x = 60 from 32 ms; two tiny moves just before release.
+    const samples = [
+      { time: 32, x: 60, y: 0 },
+      { time: 392, x: 62, y: 1 },
+      { time: 400, x: 65, y: 1 },
+    ]
+    expect(releaseVelocity(samples, 401)).toEqual([0, 0])
+  })
+
+  it('has none for no movement', () => {
+    expect(releaseVelocity([], 100)).toEqual([0, 0])
   })
 })
