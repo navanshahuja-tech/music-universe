@@ -59,14 +59,24 @@ export class FreeGlobeController extends GlobeController {
   private dragSamples: { time: number; x: number; y: number }[] = []
   /** The running glide after a flick, if any. */
   private glideFrame = 0
+  /** Between a drag's press and its release (the button may still be down mid-glide). */
+  private pressed = false
+  /** Fires when a trackpad drag's movement stops while its button is still held. */
+  private liftTimer: ReturnType<typeof setTimeout> | undefined
 
   protected _onPanStart(event: Parameters<GlobeController['_onPanStart']>[0]) {
     this.stopGlide()
+    this.clearLiftTimer()
     this.dragSamples = []
-    return super._onPanStart(event)
+    const started = super._onPanStart(event)
+    this.pressed = started
+    return started
   }
 
   protected _onPan(event: Parameters<GlobeController['_onPan']>[0]) {
+    // The fingers came back after a lift-off glide began while macOS still held the
+    // button: carry on dragging from here.
+    if (this.pressed && !this.isDragging()) return this._onPanStart(event)
     const [x, y] = this.getCenter(event)
     const time = inputTime(event)
     const samples = this.dragSamples
@@ -76,7 +86,31 @@ export class FreeGlobeController extends GlobeController {
     // Drop old samples, but keep the last one from before the window: after holding
     // still it is where the pointer has been all along.
     while (samples.length > 1 && time - samples[1].time > RELEASE_WINDOW_MS) samples.shift()
+    if (holdsButtonAfterLift(event)) this.armLiftTimer()
     return super._onPan(event)
+  }
+
+  /**
+   * macOS three-finger drag keeps the button down for about half a second after the
+   * fingers leave the trackpad, so the release always looks like a held stop. A fast
+   * drag whose movement suddenly ends is a lift-off instead: glide from there.
+   */
+  private armLiftTimer() {
+    this.clearLiftTimer()
+    this.liftTimer = setTimeout(() => {
+      this.liftTimer = undefined
+      if (!this.pressed || !this.isDragging() || !(this as unknown as { _panMove: boolean })._panMove || !this.dragPan || !this.inertia) return
+      const samples = this.dragSamples
+      const last = samples[samples.length - 1]
+      if (!last) return
+      const [vx, vy] = liftOffVelocity(samples)
+      if (vx !== 0 || vy !== 0) this.glide(last.x, last.y, vx, vy)
+    }, LIFT_IDLE_MS)
+  }
+
+  private clearLiftTimer() {
+    if (this.liftTimer !== undefined) clearTimeout(this.liftTimer)
+    this.liftTimer = undefined
   }
 
   /**
@@ -142,6 +176,10 @@ export class FreeGlobeController extends GlobeController {
   }
 
   handleEvent(event: Parameters<GlobeController['handleEvent']>[0]) {
+    if (event.type === 'panend') {
+      this.pressed = false
+      this.clearLiftTimer()
+    }
     // Any other input stops the glide first; a new drag does so in _onPanStart.
     if (this.glideFrame && event.type !== 'panstart' && event.type !== 'panmove' && event.type !== 'panend') {
       this.stopGlide()
@@ -150,6 +188,7 @@ export class FreeGlobeController extends GlobeController {
   }
 
   finalize() {
+    this.clearLiftTimer()
     if (this.glideFrame) cancelAnimationFrame(this.glideFrame)
     this.glideFrame = 0
     super.finalize()
@@ -204,6 +243,28 @@ export class FreeGlobeController extends GlobeController {
 function inputTime(event: { srcEvent?: Event }) {
   const stamp = event.srcEvent?.timeStamp
   return typeof stamp === 'number' && stamp > 0 ? stamp : performance.now()
+}
+
+/** A trackpad drag still for this long after moving fast counts as a lift-off. */
+const LIFT_IDLE_MS = 50
+
+/**
+ * Whether this drag may outlast the fingers: a mouse-type drag on a Mac, where
+ * three-finger drag releases the button only after a delay. Touch screens release at
+ * once, so their glide waits for the real release.
+ */
+function holdsButtonAfterLift(event: { srcEvent?: Event }) {
+  const pointer = event.srcEvent as PointerEvent | undefined
+  return pointer?.pointerType === 'mouse' && typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
+}
+
+/**
+ * Release speed of a drag whose movement stopped LIFT_IDLE_MS ago with the button held:
+ * the still time counts in, so only a drag that was fast right up to the end glides.
+ */
+export function liftOffVelocity(samples: readonly { time: number; x: number; y: number }[]) {
+  const last = samples[samples.length - 1]
+  return last ? releaseVelocity(samples, last.time + LIFT_IDLE_MS) : ([0, 0] as [number, number])
 }
 
 /** The release speed is the pointer's movement over this last stretch of the drag. */

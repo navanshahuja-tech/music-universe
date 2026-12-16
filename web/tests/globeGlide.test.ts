@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GLIDE_TIME_CONSTANT, glideDistance, glideSpeed, releaseVelocity } from '../src/globe'
+import { GLIDE_TIME_CONSTANT, glideDistance, glideSpeed, liftOffVelocity, releaseVelocity } from '../src/globe'
 
 describe('releaseVelocity', () => {
   it('keeps a flick', () => {
@@ -54,5 +54,28 @@ describe('glide after a flick', () => {
     const elapsed = 300
     const rate = (glideDistance(2, elapsed + 0.01) - glideDistance(2, elapsed)) / 0.01
     expect(rate).toBeCloseTo(glideSpeed(2, elapsed), 3)
+  })
+})
+
+describe('liftOffVelocity (macOS three-finger drag)', () => {
+  it('glides when a fast drag suddenly stops moving', () => {
+    const samples = Array.from({ length: 11 }, (_, index) => ({ time: index * 8, x: index * 16, y: 0 }))
+    const [x, y] = liftOffVelocity(samples)
+    expect(x).toBeGreaterThan(0.5)
+    expect(y).toBe(0)
+  })
+
+  it('does not glide when the drag slowed to a stop', () => {
+    const samples = [
+      { time: 0, x: 0, y: 0 },
+      { time: 100, x: 200, y: 0 },
+      { time: 160, x: 203, y: 0 },
+      { time: 220, x: 205, y: 0 },
+    ]
+    expect(liftOffVelocity(samples)).toEqual([0, 0])
+  })
+
+  it('has none for no movement', () => {
+    expect(liftOffVelocity([])).toEqual([0, 0])
   })
 })
