@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import io
+import json
 import sys
+import tarfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from artist_area import NO_CITY, City, compact_area, extract_city  # noqa: E402
+from artist_area import NO_CITY, City, compact_area, extract_city, read_area_types  # noqa: E402
 
 LIVERPOOL = {"id": "liverpool-id", "name": "Liverpool", "type": "City"}
 BROOKLYN = {"id": "brooklyn-id", "name": "Brooklyn", "type": "District"}
@@ -46,3 +49,31 @@ def test_compact_area_keeps_what_the_pipeline_reads():
     full = {**UK, "sort-name": "United Kingdom", "disambiguation": "", "type-id": "t"}
     assert compact_area(full) == UK
     assert compact_area(None) is None
+
+
+# As in the real artist dump: areas carry an id and name, but their type is null.
+UNTYPED_LIVERPOOL = {"id": "liverpool-id", "name": "Liverpool", "type": None, "type-id": None}
+UNTYPED_ENGLAND = {"id": "england-id", "name": "England", "type": None}
+TYPES = {"liverpool-id": "City", "england-id": "Subdivision"}
+
+
+def test_untyped_areas_take_their_type_from_the_area_table():
+    assert extract_city({"begin-area": UNTYPED_LIVERPOOL}) == NO_CITY
+    assert extract_city({"begin-area": UNTYPED_LIVERPOOL}, TYPES) == City("Liverpool", "liverpool-id")
+    assert extract_city({"begin-area": UNTYPED_ENGLAND, "area": UNTYPED_LIVERPOOL}, TYPES).name == "Liverpool"
+    assert extract_city({"begin-area": UNTYPED_ENGLAND}, TYPES) == NO_CITY
+
+
+def test_read_area_types_from_an_area_dump(tmp_path):
+    lines = [
+        {"id": "liverpool-id", "name": "Liverpool", "type": "City"},
+        {"id": "uk-id", "name": "United Kingdom", "type": "Country"},
+        {"id": "nowhere-id", "name": "Nowhere", "type": None},
+    ]
+    payload = b"".join(json.dumps(line).encode() + b"\n" for line in lines) + b"not json\n"
+    path = tmp_path / "area.tar.xz"
+    with tarfile.open(path, "w:xz") as archive:
+        info = tarfile.TarInfo("mbdump/area")
+        info.size = len(payload)
+        archive.addfile(info, io.BytesIO(payload))
+    assert read_area_types(path) == {"liverpool-id": "City", "uk-id": "Country"}

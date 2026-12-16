@@ -5,11 +5,18 @@ born or a group was formed), ``area`` (where they are based, often just a countr
 and ``end-area``. An area can be anything from a country down to a district, so only
 city-level areas count as a city. MusicBrainz areas carry no coordinates; the area's
 MusicBrainz id (MBID) is kept so they can be looked up later.
+
+In the artist dump an artist's areas carry their id and name but no type (it is
+null), so the types come from the area dump (``area.tar.xz``, published next to
+``artist.tar.xz``): ``read_area_types`` builds an id -> type table from it.
 """
 
 from __future__ import annotations
 
-from typing import Any, Mapping, NamedTuple, Optional
+import json
+import tarfile
+from pathlib import Path
+from typing import Any, Iterable, Mapping, NamedTuple, Optional
 
 # MusicBrainz area types at city level. "District" is part of a city (Brooklyn,
 # Camden); "Municipality" is a city-sized local authority in many countries. Countries,
@@ -23,27 +30,55 @@ class City(NamedTuple):
 
 
 NO_CITY = City("", "")
+NO_TYPES: Mapping[str, str] = {}
 
 
-def _city_area(area: Any) -> Optional[City]:
+def _city_area(area: Any, types: Mapping[str, str]) -> Optional[City]:
     if not isinstance(area, Mapping):
         return None
     name = area.get("name")
-    mbid = area.get("id")
-    if area.get("type") not in CITY_AREA_TYPES or not isinstance(name, str) or not name.strip():
+    mbid = area.get("id") if isinstance(area.get("id"), str) else ""
+    area_type = area.get("type") or types.get(mbid)
+    if area_type not in CITY_AREA_TYPES or not isinstance(name, str) or not name.strip():
         return None
-    return City(name.strip(), mbid.strip() if isinstance(mbid, str) else "")
+    return City(name.strip(), mbid.strip())
 
 
-def extract_city(artist: Mapping[str, Any]) -> City:
+def extract_city(artist: Mapping[str, Any], types: Mapping[str, str] = NO_TYPES) -> City:
     """The artist's home city: the begin area (birthplace or where the group formed)
     when that is a city, else the area they are based in when that is a city, else
-    none."""
+    none. ``types`` maps area MBIDs to their type, for areas that carry none (as in
+    the artist dump)."""
     for key in ("begin-area", "begin_area", "area"):
-        city = _city_area(artist.get(key))
+        city = _city_area(artist.get(key), types)
         if city is not None:
             return city
     return NO_CITY
+
+
+def area_types_from_lines(lines: Iterable[bytes | str]) -> dict[str, str]:
+    """MBID -> type for every typed area in JSON-lines area records."""
+    types: dict[str, str] = {}
+    for line in lines:
+        try:
+            area = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(area, dict) and isinstance(area.get("id"), str) and isinstance(area.get("type"), str):
+            types[area["id"]] = area["type"]
+    return types
+
+
+def read_area_types(dump_path: Path) -> dict[str, str]:
+    """MBID -> type for every area in a MusicBrainz JSON area dump (area.tar.xz)."""
+    with tarfile.open(dump_path, mode="r|xz") as archive:
+        for member in archive:
+            if member.name.lstrip("./") == "mbdump/area" and member.isfile():
+                stream = archive.extractfile(member)
+                if stream is not None:
+                    with stream:
+                        return area_types_from_lines(stream)
+    raise FileNotFoundError(f"Archive member 'mbdump/area' was not found in {dump_path}")
 
 
 def compact_area(area: Any) -> Any:

@@ -13,7 +13,7 @@ import re
 import tarfile
 import time
 from pathlib import Path
-from typing import Any, Iterator, NamedTuple, Optional
+from typing import Any, Iterator, Mapping, NamedTuple, Optional
 
 import numpy as np
 import orjson
@@ -26,7 +26,7 @@ from sklearn.feature_extraction.text import TfidfTransformer
 from sklearn.preprocessing import normalize
 from tqdm import tqdm
 
-from artist_area import compact_area, extract_city
+from artist_area import NO_TYPES, compact_area, extract_city
 from artist_filters import is_non_artist, normalize_tag
 
 logging.basicConfig(
@@ -288,7 +288,9 @@ def popularity_score(
     return int(round(score * max(factor, MIN_SPAM_FACTOR) * 10))
 
 
-def extract_artist(artist: dict[str, Any], min_tags: int) -> Optional[ArtistRecord]:
+def extract_artist(
+    artist: dict[str, Any], min_tags: int, area_types: Mapping[str, str] = NO_TYPES
+) -> Optional[ArtistRecord]:
     artist_id = str(artist.get("id") or "").strip()
     name = str(artist.get("name") or "").strip()
     if not artist_id or not name:
@@ -347,7 +349,7 @@ def extract_artist(artist: dict[str, Any], min_tags: int) -> Optional[ArtistReco
     else:
         ended = bool(ended_value)
 
-    city = extract_city(artist)
+    city = extract_city(artist, area_types)
     return ArtistRecord(
         artist_id=artist_id,
         name=name,
