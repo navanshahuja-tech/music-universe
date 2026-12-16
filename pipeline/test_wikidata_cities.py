@@ -42,3 +42,12 @@ def test_place_linked_to_musicbrainz_wins_then_lowest_qid():
 
 def test_unlabelled_or_odd_rows_are_skipped():
     assert pick_places([row("Q1", "P19", "Q77", "Q77"), row("Q2", "P31", "Q8", "Paris"), {}]) == {}
+
+
+def test_musicbrainz_name_wins_when_the_place_is_linked():
+    from wikidata_cities import musicbrainz_name
+
+    names = {"mb-nyc": "New York"}
+    assert musicbrainz_name(Place("New York City", "mb-nyc", "Q60", "P19"), names) == "New York"
+    assert musicbrainz_name(Place("Smalltown", "", "Q5", "P19"), names) == "Smalltown"
+    assert musicbrainz_name(Place("Elsewhere", "mb-unknown", "Q6", "P19"), names) == "Elsewhere"

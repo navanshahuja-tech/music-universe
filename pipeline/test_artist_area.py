@@ -77,3 +77,15 @@ def test_read_area_types_from_an_area_dump(tmp_path):
         info.size = len(payload)
         archive.addfile(info, io.BytesIO(payload))
     assert read_area_types(path) == {"liverpool-id": "City", "uk-id": "Country"}
+
+
+def test_read_area_names(tmp_path):
+    from artist_area import read_area_names
+
+    payload = b'{"id": "koln-id", "name": "K\\u00f6ln", "type": "City"}\n{"id": "x", "name": " "}\n'
+    path = tmp_path / "area.tar.xz"
+    with tarfile.open(path, "w:xz") as archive:
+        info = tarfile.TarInfo("mbdump/area")
+        info.size = len(payload)
+        archive.addfile(info, io.BytesIO(payload))
+    assert read_area_names(path) == {"koln-id": "Köln"}

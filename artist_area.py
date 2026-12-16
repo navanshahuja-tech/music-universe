@@ -56,29 +56,39 @@ def extract_city(artist: Mapping[str, Any], types: Mapping[str, str] = NO_TYPES)
     return NO_CITY
 
 
-def area_types_from_lines(lines: Iterable[bytes | str]) -> dict[str, str]:
-    """MBID -> type for every typed area in JSON-lines area records."""
-    types: dict[str, str] = {}
+def area_types_from_lines(lines: Iterable[bytes | str], field: str = "type") -> dict[str, str]:
+    """MBID -> ``field`` ("type" or "name") for every area in JSON-lines area records
+    that has one."""
+    values: dict[str, str] = {}
     for line in lines:
         try:
             area = json.loads(line)
         except ValueError:
             continue
-        if isinstance(area, dict) and isinstance(area.get("id"), str) and isinstance(area.get("type"), str):
-            types[area["id"]] = area["type"]
-    return types
+        if not isinstance(area, dict) or not isinstance(area.get("id"), str):
+            continue
+        value = area.get(field)
+        if isinstance(value, str) and value.strip():
+            values[area["id"]] = value.strip()
+    return values
 
 
-def read_area_types(dump_path: Path) -> dict[str, str]:
-    """MBID -> type for every area in a MusicBrainz JSON area dump (area.tar.xz)."""
+def read_area_types(dump_path: Path, field: str = "type") -> dict[str, str]:
+    """MBID -> type (or another field, such as "name") for every area in a
+    MusicBrainz JSON area dump (area.tar.xz)."""
     with tarfile.open(dump_path, mode="r|xz") as archive:
         for member in archive:
             if member.name.lstrip("./") == "mbdump/area" and member.isfile():
                 stream = archive.extractfile(member)
                 if stream is not None:
                     with stream:
-                        return area_types_from_lines(stream)
+                        return area_types_from_lines(stream, field)
     raise FileNotFoundError(f"Archive member 'mbdump/area' was not found in {dump_path}")
+
+
+def read_area_names(dump_path: Path) -> dict[str, str]:
+    """MBID -> MusicBrainz name for every area in an area dump (area.tar.xz)."""
+    return read_area_types(dump_path, "name")
 
 
 def compact_area(area: Any) -> Any:
