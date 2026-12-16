@@ -1,6 +1,6 @@
 # Handoff — My Music Universe
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-16_
 
 ## 1. Goal
 
@@ -22,6 +22,25 @@ Rounds of work so far:
 11. **Artist panel polish** (PRs #21–#23): the tabs sit above the Wikipedia text, Live song names link to Apple Music, and the panel header is frozen with only the tab content scrolling. This also fixed a sideways-scroll bug (Opeth).
 12. **Fame height switch hidden** (PR #24): the 3D globe's "Fame height" button is hidden but kept in code.
 13. **Phone music bar fix** (PR #26): on phones the play/pause button was cut off at the bottom of the bottom sheet and jumped up and down when paused or played. Fixed.
+14. **PRs #27–#86:** taste centre (Release 3), monthly artist sync, globe only (#80), profile menu (#81), phone hover fix (#82), SEO (#83), artist pages `/artist/<slug>` (#84–#86). See `git log` for details.
+15. **Smooth globe** (PRs #87 and #88, 2026-12-16): the globe glides after a flick and slows to a stop, and artist names fade in and out instead of popping.
+
+## Latest session (2026-12-16): smooth globe
+
+**Status:** both PRs are merged and live on www.mymusicuniverse.com. The user confirmed both on the test site: the glide on phone and on Chrome on a Mac (three-finger drag), and the fades.
+
+- **PR #87: flick glide** (`FreeGlobeController` in `web/src/globe.ts`, tests in `web/tests/globeGlide.test.ts`).
+  - **Why:** after a drag the globe stopped, then moved again by itself. deck.gl's globe inertia ignores the release speed and uses the drag's last five moves, however old. macOS three-finger drag also holds the button for about 0.5 s after the fingers lift, so every release came late and threw the globe on from stale moves.
+  - **Release speed:** the pointer's movement over its last 100 ms (`releaseVelocity`), timed by the input events' own `timeStamp`s. Under 0.1 px/ms counts as a stop; the glide start is capped at 5 px/ms.
+  - **Glide:** a requestAnimationFrame loop continues the pan. Its speed decays exponentially (time constant 400 ms, `GLIDE_TIME_CONSTANT`), and its position is computed from elapsed time. Any new drag, wheel, pinch or key stops it.
+  - **Mac three-finger drag:** on a Mac, a mouse-type drag that was fast and then goes still for 50 ms starts the glide straight away (`liftOffVelocity`); moving again resumes the drag without a jump.
+  - Pinch release still has no zoom inertia, as before.
+- **PR #88: name fades** (`web/src/lib/labelFades.ts`, `GlobeLabelFade` in `web/src/globe.ts`, tests in `web/tests/labelFades.test.ts`).
+  - Whenever names are re-chosen (every 150 ms while moving, and when the globe stops), new names fade in and dropped names fade out over 250 ms (`LABEL_FADE_MS`). A name that comes back mid-fade turns round from its current opacity.
+  - Names turning toward the back fade out by the view angle (`LABEL_RIM_FADE_FROM`/`TO` = 0.05/0.3) before the globe hides them.
+  - The fade runs on the GPU: a per-name attribute (start time and direction) plus a time uniform. While a fade runs, the extension keeps requesting frames.
+  - Only the globe uses it; the 2D map is unchanged.
+- **Tried and reverted (do not redo as it was):** planning all globe names per zoom step in a Web Worker, so a swing never re-placed names. The user found zooming and scrolling still not smooth, with fewer names on the face of the globe. It also turned off hover picking while the camera moved. It was removed before PR #87; only the glide stayed.
 
 ## Release 1 (Wikipedia bios, deep links, analytics)
 
@@ -59,7 +78,18 @@ Rounds of work so far:
 
 ## 2. Current state
 
-Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #25 were handoff updates). Nothing is waiting for review.
+Everything on `main` is merged and live: PRs #1–#88. Nothing is waiting for review.
+
+**Redesign (paused, not merged):** the Apple-style redesign is on branch `claude/eloquent-bell-ug4gzz`, 3 commits ahead of `main`:
+- `82bbde6`: blue accent, system font, frosted panels, sentence case;
+- `f018ef3`: Light daylight theme plus automatic dark mode, with a light globe palette and shading;
+- `37a522a`: its own `HANDOFF.md`, which describes that work in detail.
+
+Before merging that branch, fold its `HANDOFF.md` into this `handoff.md` and delete it. On a Mac's case-insensitive disk the two names clash.
+
+The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was started that session (more colour tokens such as `--gold` and `--festival` in `index.css`, sentence-case labels, and light/dark tutorial screenshots), but it was **not saved**: it lived only in the cloud container. Redo it from the redesign branch's next steps.
+
+**Test site:** https://preview.music-universe.pages.dev currently shows the name-fades branch (the same code as `main`), not the redesign. To show the redesign again, run Actions → "Deploy to Cloudflare Pages" → Run workflow on `claude/eloquent-bell-ug4gzz`.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -115,7 +145,9 @@ Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #2
 | `web/src/App.css` | Welcome, hover, `.fav-*`, `.account-*` and `.artist-name-row` styles |
 | `web/src/WelcomePanel.tsx` | First-visit "what this is / how to use it" modal |
 | `web/src/AboutPanel.tsx` | "Show the quick guide" and "Privacy policy" links |
-| `web/src/mapLayers.ts` | deck.gl layers (dots, labels, hover ring, connections) |
+| `web/src/mapLayers.ts` | deck.gl layers (dots, labels, hover ring, connections). On the globe the name layer uses `GlobeLabelFade` and the `labelFades` option. |
+| `web/src/globe.ts` | Globe view and maths. `FreeGlobeController` (free rotation, flick glide, Mac three-finger lift-off) and `GlobeLabelFade` (timed and rim fades of names). |
+| `web/src/lib/labelFades.ts` | `nextLabelFades` / `useLabelFades`: which names are fading in or out, and since when. |
 | `web/public/privacy.html` | Static privacy policy page |
 | `.github/workflows/deploy-pages.yml` | Builds and deploys to Cloudflare Pages on pushes to `main` that touch `web/**`. Public settings are in the top-level `env:`; the only secret is `CLOUDFLARE_API_TOKEN`. |
 | `README.md` | Setup for "Sign-in and favourites", "Wikipedia links", "Usage events", "Shareable artist links", "Custom domain" and "Auto-deploy to Cloudflare Pages" |
@@ -196,21 +228,33 @@ Everything is merged and live. `main` includes PRs #1–#26 (PRs #18, #20 and #2
 | Second `/api/live` call came back `cached:false` | It went to a different Cloudflare data centre (MRS, then DEL); the Cache API is per colo | Expected; repeats in the same colo are cached |
 | Testing Safari-only layout bugs in the cloud session | Playwright's WebKit isn't installed; only Chromium | Emulate the iPhone in Chromium and confirm on a real phone |
 | Browser bridge: `Cannot read properties of undefined (reading 'content')` | `/tmp/mu-pw/session` held the old server's session id | `rm /tmp/mu-pw/session` after restarting the server |
+| Globe jerk fixed by passing a release speed to deck.gl (2026-12-16) | `GlobeController._onPanMoveEnd` ignores `event.velocity` and uses its own last five moves | Replaced with our own glide in PR #87 |
+| Headless checks of smoothness or inertia | The cloud's software GPU runs at about 4 fps and handles events late | Time with the events' `timeStamp`; slow `performance.now` 20× to see fades; the user checks feel on real devices |
+| Using the Playwright extension token from the cloud session | Its bridge must run on the same machine as the user's Chrome | Not usable from the cloud; the token was pasted in chat again, so regenerate it |
+| Force-pushing the merged session branch, and pushing a new branch without asking | Claude Code's auto-mode check blocked them | The user granted the exact push command; new work went on `claude/globe-name-fades-*` |
+| CI e2e "Skip tutorial closes it for good" failed twice on PR #88 (no canvas within 5 s after reload) | Not reproduced locally, in parallel or repeated; a single CI re-run passed | Likely a slow runner (the canvas mounts after the map data loads). If it recurs, give that assertion a longer timeout |
+| oxlint `react(purity)` / `set-state-in-effect` in `useLabelFades` | Reading the clock during render isn't allowed | The clock is read in an effect, with the repo's usual `eslint-disable-next-line` and a reason |
 
 ## 6. Next steps
 
-1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat again (for Release 2).
-2. **Watch the first data:** check `public.events` (including `live_tab_opened`: share of panels, `ms`, `cached`) and Cloudflare Web Analytics after a few days of traffic. Keep an eye on the setlist.fm daily limit (1,440 calls, about 700 new artists a day); if it's hit, raise the fresh window for inactive artists or pre-warm popular ones, as the PRD suggests.
-3. **Next PRD work:** Release 3 (taste centre, using starred favourites: T1–T8, T10), then Release 4 (polish: recently viewed, Surprise me, share cards, shortcuts, coach marks, accessibility). Optional from Release 2: L7 "on tour" badge (needs a call per panel open, so maybe only from cached data).
-4. **Optional:** raise Wikipedia coverage for the top 10,000 with name-based Wikipedia matching (must avoid wrong-article matches).
-5. **Optional, paid:** Google brand verification (see "Known limitation" above).
-6. **Optional:** let users delete their account themselves. Today the privacy policy asks them to contact the support email on Google's sign-in screen.
-7. **Monthly artist sync:** `pipeline/sync_artists.py`, `pipeline/tag_sources.py` and `.github/workflows/sync-artists.yml` (README, "Monthly artist sync").
-   - One-time setup (done): `pipeline/tier2_migration.sql`, the `SUPABASE_DB_URL` secret (Session pooler URL), and Actions allowed to create pull requests.
-   - Done 2026-12-05: the first sync (#39: 75,000 on the map + 197,466 Tier 2 artists) and Wikipedia links, which the workflow now refreshes too.
-   - 2026-12-06: Tier 2 dropped, at the owner's request (dots that weren't clickable artists, visible patterns). The map is now the top 150,000 artists with ≥ 3 music tags, from their own tags plus album tags and Discogs styles. Everyone else leaves the database at the next sync's upload, except starred artists. After that, run `pipeline/drop_tier2_lookup.sql` once.
-   - Next: grow the map as far as its quality holds (`report_only` run for counts per size; the build's quality numbers). The map file must stay under Cloudflare's 25 MiB per file, about 170,000 artists; beyond that it has to be split into several files.
-8. **Locally:** switch to the latest `main`:
+1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat again on 2026-12-16.
+2. **Globe follow-ups, if the user wants them:**
+   - Zooming (wheel or trackpad pinch) is still not as smooth as the rotation; the user mentioned it before the glide work.
+   - A two-finger trackpad swipe zooms the globe; it could turn it instead.
+   - The glide and fade feel can be tuned with `GLIDE_TIME_CONSTANT`, `MIN_FLICK_SPEED`, `LABEL_FADE_MS` and `LABEL_RIM_FADE_FROM`/`TO`.
+3. **Resume the redesign** on `claude/eloquent-bell-ug4gzz` when the user asks (it was paused):
+   - get feedback on light and dark;
+   - tidy leftover accents and check contrast;
+   - retake the tutorial screenshots;
+   - the logo is on hold until the user picks one;
+   - open a PR, and merge only with the user's OK.
+4. **Still open from before:**
+   - the user's choice of colour families for the dots;
+   - the parked topic "city information in database";
+   - growing the map past 150,000 artists (keep the map file under 25 MiB);
+   - optional: Wikipedia coverage, Google brand verification, self-service account deletion.
+5. **Watch the data:** `public.events` and Cloudflare Web Analytics; the setlist.fm daily limit.
+6. **Locally:** switch to the latest `main`:
 
 ```bash
 git checkout main && git pull
@@ -227,4 +271,11 @@ git config --add remote.origin.fetch '+refs/heads/<b>:refs/remotes/origin/<b>' &
 
 - **Checking the live site:** the cloud session's proxy blocks `www.mymusicuniverse.com`; run `curl` on the owner's Mac and grep the `/assets/index-*.js` bundle for a new class name.
 - **Testing:** in `web/`, build with the workflow's `VITE_*` values, run `npx vite preview --port 4173`, then use Playwright. Set `localStorage['mu-welcome-seen']='1'` to skip the intro. To simulate sign-in, put a fake session in `localStorage['sb-bgampwegdzazptfejnle-auth-token']` and route `…supabase.co/rest/v1/favourites`.
+- **E2E in the cloud session:** `PW_CHROMIUM=/opt/pw-browsers/chromium npx playwright test --trace off`. Three tests ("taste centre", "globe only…", "phone profile icon") fail in the cloud container on `main` too; CI passes them.
+- **Deploying a branch to the test site:** `gh api -X POST repos/navanshahuja-tech/music-universe/actions/workflows/deploy-pages.yml/dispatches -f ref=<branch>`.
+- **Working rules:**
+  - Small PRs; every merge needs the user's OK.
+  - Test on the test site before live.
+  - Never commit secrets.
+  - Only run SELECTs on Supabase unless the user approves otherwise.
 - **Owner's Mac:** the project is at `~/Documents/Music Universe`. Its `.env` holds `SUPABASE_DB_URL`, and `.venv` has `psycopg`, which is how SQL can be run against the database.
