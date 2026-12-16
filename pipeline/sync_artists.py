@@ -492,7 +492,7 @@ def write_outputs(
 UPSERT_SQL = """
 INSERT INTO public.bands (
     id, name, type, country, begin_year, end_year, ended, primary_genre,
-    tags, x, y, popularity, similar_ids, tier, family, city, city_mbid, synced_at
+    tags, x, y, popularity, similar_ids, tier, family, city, city_mbid, city_source, synced_at
 ) VALUES %s
 ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,
@@ -509,12 +509,17 @@ ON CONFLICT (id) DO UPDATE SET
     similar_ids = EXCLUDED.similar_ids,
     tier = EXCLUDED.tier,
     family = EXCLUDED.family,
-    city = EXCLUDED.city,
-    city_mbid = EXCLUDED.city_mbid,
+    -- A city from Wikidata (pipeline/wikidata_cities.py) stays until MusicBrainz has one.
+    city = CASE WHEN EXCLUDED.city IS NULL AND public.bands.city_source = 'wikidata'
+                THEN public.bands.city ELSE EXCLUDED.city END,
+    city_mbid = CASE WHEN EXCLUDED.city IS NULL AND public.bands.city_source = 'wikidata'
+                     THEN public.bands.city_mbid ELSE EXCLUDED.city_mbid END,
+    city_source = CASE WHEN EXCLUDED.city IS NOT NULL THEN EXCLUDED.city_source
+                       WHEN public.bands.city_source = 'wikidata' THEN 'wikidata' END,
     synced_at = EXCLUDED.synced_at
 """
 UPSERT_TEMPLATE = (
-    "(%s, %s, %s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s::text[], %s, %s, %s, %s, %s)"
+    "(%s, %s, %s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s::text[], %s, %s, %s, %s, %s, %s)"
 )
 # Rows this sync did not write: deleted, unless somebody starred them (the favourites
 # foreign key is ON DELETE RESTRICT); those stay, as Tier 2.
@@ -591,7 +596,8 @@ def upload(csv_path: Path, database_url: str, force: bool) -> None:
             batch.clear()
 
         for row in read_sync_rows(csv_path):
-            batch.append((*row, started))
+            city = row[SYNC_COLUMNS.index("city")]
+            batch.append((*row, "musicbrainz" if city else None, started))
             if len(batch) >= UPSERT_BATCH:
                 flush()
         if batch:

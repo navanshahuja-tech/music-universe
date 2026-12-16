@@ -1,0 +1,52 @@
+# Fills public.bands.city from Wikidata for artists MusicBrainz gives no city
+# (pipeline/wikidata_cities.py): where a group formed, else where a person was born,
+# towns and cities only. Run it from Actions -> "Wikidata cities" -> Run workflow; the
+# monthly sync's apply job also runs it, for new artists. Needs the city_source column
+# (supabase/migrations/20261217000000_bands_city_source.sql).
+name: Wikidata cities
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only look up and count; write nothing"
+        type: boolean
+        default: true
+      limit:
+        description: "Look up only this many artists, most popular first (empty: all)"
+        type: string
+        default: ""
+
+concurrency:
+  group: artist-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Install pipeline dependencies
+        run: pip install -r pipeline/requirements.txt
+
+      - name: Fill cities from Wikidata
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Missing repository secret SUPABASE_DB_URL"
+            exit 1
+          fi
+          python pipeline/wikidata_cities.py ${{ inputs.dry_run && '--dry-run' || '' }} ${LIMIT:+--limit "$LIMIT"}
