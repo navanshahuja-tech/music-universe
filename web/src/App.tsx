@@ -1360,6 +1360,8 @@ function App() {
 
   const currentZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
   // On the globe, dot sizes and the star/dust cut-off follow an equivalent 2D zoom.
+  // Screen pixels per km on the globe's surface (world globe country names).
+  const globePixelsPerKm = globeViewState ? pixelsPerRadian(effectiveZoom(globeViewState)) / 6371 : 0
   const globeSizeZoom = globeViewState
     ? sizeZoomForGlobe(effectiveZoom(globeViewState), Math.min(stageSize.width, stageSize.height), INITIAL_ZOOM)
     : INITIAL_ZOOM
@@ -1756,6 +1758,7 @@ function App() {
                 morph,
                 morphing,
                 base: worldBase,
+                pixelsPerKm: globePixelsPerKm,
               },
               fameLift: (band: MapPoint) => fameLiftMeters(band.s),
               baseLift: globeLift,
@@ -1796,6 +1799,7 @@ function App() {
       favouriteRings,
       viewMode,
       deckEpoch,
+      globePixelsPerKm,
     ],
   )
 
@@ -2750,8 +2754,8 @@ function App() {
           <div className="globe-switch" role="group" aria-label="Globe">
             {(
               [
-                ['universe', 'Music universe'],
-                ['world', 'World'],
+                ['universe', 'Echoes'],
+                ['world', 'Origins'],
               ] as const
             ).map(([kind, label]) => (
               <button

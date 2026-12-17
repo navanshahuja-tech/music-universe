@@ -36,6 +36,23 @@ export type WorldBase = {
   land: number[][][]
   /** Country borders on land, flat [lon, lat, …] lists. */
   borders: number[][]
+  /** Country names: [name, label lon, label lat, letter height in km], largest first. */
+  countries?: CountryLabel[]
+}
+
+export type CountryLabel = [name: string, longitude: number, latitude: number, heightKm: number]
+
+/** On-screen letter height (px) from which a country's name starts to show, and fully shows. */
+export const COUNTRY_LABEL_FADE_PX: [number, number] = [7, 11]
+
+/**
+ * How visible a country's name is (0–1) at `pixelsPerKm`: names are painted on the
+ * globe at a fixed size, so small countries' names appear as the globe is zoomed in.
+ */
+export function countryLabelAlpha(heightKm: number, pixelsPerKm: number): number {
+  const [from, to] = COUNTRY_LABEL_FADE_PX
+  const t = Math.min(1, Math.max(0, (heightKm * pixelsPerKm - from) / (to - from)))
+  return t * t * (3 - 2 * t)
 }
 
 /** A stable start delay in [0, 1) per artist, so dots set off one after another. */

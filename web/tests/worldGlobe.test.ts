@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { morphProgress } from '../src/lib/artistPointsLayer'
-import { angleBetween, morphDelay, morphedPosition, parseWorldPositions, slerpLonLat } from '../src/lib/worldGlobe'
+import {
+  angleBetween,
+  countryLabelAlpha,
+  morphDelay,
+  morphedPosition,
+  parseWorldPositions,
+  slerpLonLat,
+} from '../src/lib/worldGlobe'
 
 describe('world globe morph', () => {
   it('eases every dot from 0 to 1, later dots starting later', () => {
@@ -38,5 +45,16 @@ describe('world globe morph', () => {
     expect(positions.get('a')).toEqual([-0.13, 51.5])
     expect(positions.has('b')).toBe(false)
     expect(() => parseWorldPositions({ version: 1, count: 1, first: 'a', last: 'a', lonLat: [0, 0] }, ['a', 'b'])).toThrow()
+  })
+})
+
+describe('countryLabelAlpha', () => {
+  it('fades a name in as its letters grow on screen', () => {
+    // 100 km letters: 5 px hidden, 9 px half way, 12 px full.
+    expect(countryLabelAlpha(100, 0.05)).toBe(0)
+    expect(countryLabelAlpha(100, 0.09)).toBeCloseTo(0.5)
+    expect(countryLabelAlpha(100, 0.12)).toBe(1)
+    // A bigger country shows from further out.
+    expect(countryLabelAlpha(400, 0.05)).toBe(1)
   })
 })

@@ -2,7 +2,7 @@ import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer, SolidPolygonLayer, Te
 import { familyOf, type RGB } from './genres'
 import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
-import { morphDelay, type WorldBase } from './lib/worldGlobe'
+import { countryLabelAlpha, morphDelay, type CountryLabel, type WorldBase } from './lib/worldGlobe'
 
 export type MapPoint = {
   id: string
@@ -98,6 +98,8 @@ type MapLayerOptions = {
       morph: number
       morphing: boolean
       base: WorldBase | null
+      /** Screen pixels per km at the globe's surface (country names show by size). */
+      pixelsPerKm: number
     }
   }
   /** The signed-in user's favourites, ringed in gold. */
@@ -554,7 +556,14 @@ export function createMapLayers({
   return globe?.world?.morphing ? layers.filter((layer) => MORPH_KEEPS.has(layer.id)) : layers
 }
 
-const MORPH_KEEPS = new Set(['globe-surface', 'globe-atmosphere', 'world-land', 'world-borders', 'artist-points-globe'])
+const MORPH_KEEPS = new Set([
+  'globe-surface',
+  'globe-atmosphere',
+  'world-land',
+  'world-borders',
+  'world-countries',
+  'artist-points-globe',
+])
 
 // The map is depth-tested against the globe (not culled per vertex like the dots: a
 // polygon or line crossing the horizon would stretch into streaks), and pulled slightly
@@ -588,6 +597,42 @@ function worldBaseLayers(world: NonNullable<NonNullable<MapLayerOptions['globe']
       opacity,
       pickable: false,
       parameters: MAP_DEPTH,
+    }),
+    ...countryNameLayers(world.base.countries ?? [], world.pixelsPerKm, opacity),
+  ]
+}
+
+/**
+ * Country names painted flat on the globe (not facing the camera) in dark ink, at a
+ * fixed size on the ground: the big countries read from far out, smaller ones fade in
+ * as their letters grow large enough while zooming in.
+ */
+function countryNameLayers(countries: CountryLabel[], pixelsPerKm: number, opacity: number) {
+  // Names large enough to read; recomputed only when the visible set or fades change.
+  const shown = countries.filter((country) => countryLabelAlpha(country[3], pixelsPerKm) > 0)
+  if (!shown.length) return []
+  const fadeKey = shown.map((country) => Math.round(countryLabelAlpha(country[3], pixelsPerKm) * 20)).join(',')
+  return [
+    new TextLayer<CountryLabel>({
+      id: 'world-countries',
+      data: shown,
+      getText: (country) => country[0].toUpperCase(),
+      getPosition: (country) => [country[1], country[2]],
+      getSize: (country) => country[3] * 1000,
+      sizeUnits: 'meters',
+      sizeMaxPixels: 72,
+      billboard: false,
+      // deck.gl lays flat text on the globe upside down; turn it the right way up.
+      getAngle: 180,
+      getColor: (country) => [4, 8, 12, Math.round(150 * countryLabelAlpha(country[3], pixelsPerKm))],
+      fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+      fontWeight: 700,
+      fontSettings: { sdf: true, fontSize: 64, buffer: 6 },
+      characterSet: 'auto',
+      opacity,
+      pickable: false,
+      parameters: MAP_DEPTH,
+      updateTriggers: { getColor: [fadeKey] },
     }),
   ]
 }
