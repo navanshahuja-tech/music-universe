@@ -43,6 +43,18 @@ function cross(a: Vec3, b: Vec3): Vec3 {
  * With the controller option `northUp` (GLOBE_VIEW_NORTH_UP) deck.gl's lock is kept
  * instead: north stays up and the globe turns on its own axis.
  */
+/** Controllers whose globe is still gliding after a release, or may start to (stopGlobeGlides). */
+const gliding = new Set<FreeGlobeController>()
+
+/**
+ * Stops any glide where it is, and any lift-off about to start one. A glide's slow tail
+ * looks still but keeps turning the globe, and its frames count as the user's own
+ * panning: a camera move started meanwhile (the compass) would be cancelled at once.
+ */
+export function stopGlobeGlides() {
+  for (const controller of [...gliding]) controller.halt()
+}
+
 export class FreeGlobeController extends GlobeController {
   /**
    * Pinch release without zoom inertia (pan/flick inertia is kept). deck.gl derives the
@@ -141,6 +153,7 @@ export class FreeGlobeController extends GlobeController {
    */
   private armLiftTimer() {
     this.clearLiftTimer()
+    gliding.add(this)
     this.liftTimer = setTimeout(() => {
       this.liftTimer = undefined
       if (!this.pressed || !this.isDragging() || !(this as unknown as { _panMove: boolean })._panMove || !this.dragPan || !this.inertia) return
@@ -194,12 +207,22 @@ export class FreeGlobeController extends GlobeController {
       })
       if (glideSpeed(speed, elapsed) < GLIDE_STOP_SPEED) {
         this.glideFrame = 0
+        gliding.delete(this)
         this.endPan()
       } else {
         this.glideFrame = requestAnimationFrame(step)
       }
     }
+    gliding.add(this)
     this.glideFrame = requestAnimationFrame(step)
+  }
+
+  /** Ends any glide, and drops the drag so far so its release cannot start a new one. */
+  halt() {
+    gliding.delete(this)
+    this.clearLiftTimer()
+    this.dragSamples = []
+    this.stopGlide()
   }
 
   private endPan() {

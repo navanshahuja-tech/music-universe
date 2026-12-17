@@ -92,6 +92,7 @@ import {
   northAngle,
   globeFitZoom,
   globeLimbRadius,
+  stopGlobeGlides,
   makeGlobeProjector,
   pixelsPerRadian,
   orderedLabelTraits,
@@ -2008,8 +2009,9 @@ function App() {
    */
   const toggleNorthUp = () => {
     if (!northUp) {
+      stopGlobeGlides()
       cancelFlight()
-      let from: { bearing: number; latitude: number } | null = null
+      let from: { bearing: number; latitude: number; zoom: number } | null = null
       let start: number | null = null
       const step = (now: number) => {
         start ??= now
@@ -2018,11 +2020,18 @@ function App() {
         setGlobeViewState((current) => {
           if (!current) return current
           // The shorter way round to north: a bearing of 350° turns 10°, not 350°.
-          from ??= { bearing: (((current.bearing ?? 0) % 360) + 540) % 360 - 180, latitude: current.latitude }
+          from ??= {
+            bearing: ((((current.bearing ?? 0) % 360) + 540) % 360) - 180,
+            latitude: current.latitude,
+            zoom: effectiveZoom(current),
+          }
+          const latitude = from.latitude * (1 - eased)
           return {
             ...current,
             bearing: from.bearing * (1 - eased),
-            latitude: from.latitude * (1 - eased),
+            latitude,
+            // The same size on screen all the way (deck.gl's zoom depends on latitude).
+            zoom: deckZoom(from.zoom, latitude),
           }
         })
         flightRef.current = progress < 1 ? requestAnimationFrame(step) : null
