@@ -1409,10 +1409,13 @@ function App() {
     [bandsByPopularity, globePositions],
   )
   const globeLift = globeAltitude(globeViewState ? effectiveZoom(globeViewState) : 0)
-  // Fame height is full over the whole globe and eases to zero as you zoom in.
+  // Fame height is full over the whole globe and eases to zero as you zoom in. On the
+  // world globe the dots sit on the ground at their cities: the height settles as the
+  // dots morph there and comes back on the way to the music universe.
   const fameScale =
     fameHeight && globeViewState
-      ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height)))
+      ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height))) *
+        (1 - morph)
       : 0
   // The atmosphere glow follows the same fade as fame height, whether or not that is on.
   const atmosphere = globeViewState
@@ -1594,7 +1597,8 @@ function App() {
     const shortSide = Math.min(stageSize.width, stageSize.height)
     const labelZoom = effectiveZoom(labelView)
     const labelSizeZoom = sizeZoomForGlobe(labelZoom, shortSide, INITIAL_ZOOM)
-    const labelLiftScale = fameHeight ? fameLiftScale(labelZoom, globeFitZoom(shortSide)) : 0
+    // No fame height on the world globe (names are only placed there once the morph ends).
+    const labelLiftScale = fameHeight && globeKind !== 'world' ? fameLiftScale(labelZoom, globeFitZoom(shortSide)) : 0
     const markers = tasteShown
       ? tasteCentres.flatMap((centre) => {
           const point = centre.globe ? project(centre.globe[0], centre.globe[1]) : null
@@ -1630,6 +1634,7 @@ function App() {
     globeOrderedWorld,
     globeOrderedTraits,
     fameHeight,
+    globeKind,
     labelView,
     nearestNeighbors,
     overlayRects,
