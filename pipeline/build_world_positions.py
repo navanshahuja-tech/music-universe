@@ -1,0 +1,313 @@
+"""Write web/public/map_points_world.json: each artist's spot on the world globe.
+
+Artists with a city (public.bands.city) are placed in a cloud around that city;
+artists without one get no spot (null) and are not drawn on the world globe.
+
+Cities' coordinates come from Wikidata (P625): through the MusicBrainz area id
+(P982) for cities with one, and for Wikidata cities without one, from the artist's
+own formation place / birthplace as wikidata_cities.py picks it.
+
+Inside a city's cloud, similar artists sit together: each artist's spot on the music
+universe globe (map_points_sphere.json) is projected onto a disc around the city
+(Lambert azimuthal equal-area, centred on the city's artists' mean direction, so
+neighbours stay neighbours), then spread evenly by rank so the cloud is uniformly
+filled. Bigger cities get bigger clouds.
+
+    SUPABASE_DB_URL=... python pipeline/build_world_positions.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import math
+import re
+import sys
+import time
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "pipeline"))
+
+logger = logging.getLogger("build_world_positions")
+
+PUBLIC = ROOT / "web" / "public"
+EARTH_RADIUS_KM = 6371.0
+# Cloud radius in km for a city with n artists: CLOUD_BASE_KM + CLOUD_KM_PER_SQRT * sqrt(n)
+# (London, ~2,800 artists: about 70 km).
+CLOUD_BASE_KM = 2.0
+CLOUD_KM_PER_SQRT = 1.3
+POINT = re.compile(r"Point\(\s*(-?[0-9.eE+-]+)\s+(-?[0-9.eE+-]+)\s*\)")
+
+MBID_QUERY = """
+SELECT ?mb ?coord WHERE {
+  VALUES ?mb { %s }
+  ?place wdt:P982 ?mb ; wdt:P625 ?coord .
+}
+"""
+ARTIST_QUERY = """
+SELECT ?artist ?prop ?place ?placeLabel ?mbArea ?coord WHERE {
+  VALUES ?artist { %s }
+  VALUES (?prop ?claim) { ("P740" wdt:P740) ("P19" wdt:P19) }
+  ?artist ?claim ?place .
+  ?place wdt:P31/wdt:P279* wd:Q486972 ; wdt:P625 ?coord .
+  OPTIONAL { ?place wdt:P982 ?mbArea . }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
+}
+"""
+
+
+def parse_point(literal: str) -> tuple[float, float] | None:
+    """(lon, lat) from a WKT literal such as 'Point(-0.1275 51.507222222)'."""
+    match = POINT.search(literal or "")
+    if not match:
+        return None
+    lon, lat = float(match.group(1)), float(match.group(2))
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        return None
+    return lon, lat
+
+
+def unit_vectors(lon_lat: np.ndarray) -> np.ndarray:
+    lon, lat = np.radians(lon_lat[:, 0]), np.radians(lon_lat[:, 1])
+    return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1)
+
+
+def cloud_offsets(universe_lon_lat: np.ndarray) -> np.ndarray:
+    """2-D offsets in a unit disc for one city's artists, from their music-universe
+    positions: similar artists (near each other on the universe globe) end up near each
+    other in the disc, and the disc is evenly filled."""
+    n = len(universe_lon_lat)
+    if n == 1:
+        return np.zeros((1, 2))
+    vectors = unit_vectors(universe_lon_lat)
+    centre = vectors.mean(axis=0)
+    if np.linalg.norm(centre) < 1e-9:
+        centre = vectors[0]
+    centre = centre / np.linalg.norm(centre)
+    # Tangent basis at the centre.
+    helper = np.array([0.0, 0.0, 1.0]) if abs(centre[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    east = np.cross(helper, centre)
+    east /= np.linalg.norm(east)
+    north = np.cross(centre, east)
+    # Lambert azimuthal equal-area projection: radius 2*sin(angle/2), in [0, 2].
+    cos_angle = np.clip(vectors @ centre, -1.0, 1.0)
+    radius = np.sqrt(np.maximum(2.0 - 2.0 * cos_angle, 0.0))
+    direction = np.stack([vectors @ east, vectors @ north], axis=1)
+    length = np.linalg.norm(direction, axis=1)
+    length[length < 1e-12] = 1.0
+    direction /= length[:, None]
+    # Spread evenly: the k-th nearest to the centre goes to radius sqrt((k + 0.5) / n).
+    order = np.argsort(radius, kind="stable")
+    even = np.empty(n)
+    even[order] = np.sqrt((np.arange(n) + 0.5) / n)
+    return direction * even[:, None]
+
+
+def cloud_radius_km(n: int) -> float:
+    return CLOUD_BASE_KM + CLOUD_KM_PER_SQRT * math.sqrt(n)
+
+
+def offset_lon_lat(lon: float, lat: float, offsets_km: np.ndarray) -> np.ndarray:
+    """Move from (lon, lat) by east/north offsets in km (small-distance approximation,
+    good to well under 1% at cloud sizes)."""
+    lat_rad = math.radians(lat)
+    d_lat = np.degrees(offsets_km[:, 1] / EARTH_RADIUS_KM)
+    d_lon = np.degrees(offsets_km[:, 0] / (EARTH_RADIUS_KM * max(math.cos(lat_rad), 0.05)))
+    out = np.stack([lon + d_lon, np.clip(lat + d_lat, -89.9, 89.9)], axis=1)
+    out[:, 0] = (out[:, 0] + 180.0) % 360.0 - 180.0
+    return out
+
+
+def layout(
+    ids: Sequence[str],
+    universe: np.ndarray,
+    city_of: Mapping[str, str],
+    coord_of_city: Mapping[str, tuple[float, float]],
+) -> tuple[np.ndarray, dict[str, int]]:
+    """World [lon, lat] per artist (NaN where none), in ``ids`` order."""
+    groups: dict[str, list[int]] = defaultdict(list)
+    for index, artist_id in enumerate(ids):
+        key = city_of.get(artist_id)
+        if key is not None and key in coord_of_city:
+            groups[key].append(index)
+    world = np.full((len(ids), 2), np.nan)
+    for key, members in groups.items():
+        lon, lat = coord_of_city[key]
+        offsets = cloud_offsets(universe[members]) * cloud_radius_km(len(members))
+        world[members] = offset_lon_lat(lon, lat, offsets)
+    sizes = {key: len(members) for key, members in groups.items()}
+    return world, sizes
+
+
+def sparql(session: Any, query: str, attempts: int = 5) -> list[dict[str, Any]]:
+    from wikidata_cities import ENDPOINT, USER_AGENT
+
+    for attempt in range(attempts):
+        try:
+            response = session.post(
+                ENDPOINT,
+                data={"query": query},
+                headers={"Accept": "application/sparql-results+json", "User-Agent": USER_AGENT},
+                timeout=90,
+            )
+        except Exception as error:
+            logger.warning("Query failed (%s); retrying", error)
+            time.sleep(5 * (attempt + 1))
+            continue
+        if response.status_code == 429:
+            time.sleep(int(response.headers.get("Retry-After", "30") or 30))
+            continue
+        if response.status_code >= 500:
+            time.sleep(5 * (attempt + 1))
+            continue
+        response.raise_for_status()
+        return response.json().get("results", {}).get("bindings", [])
+    raise RuntimeError("Wikidata query failed")
+
+
+def _value(binding: Mapping[str, Any], key: str) -> str:
+    cell = binding.get(key)
+    return cell.get("value", "") if isinstance(cell, Mapping) else ""
+
+
+def chunks(items: Sequence[str], size: int) -> Iterable[Sequence[str]]:
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
+def mbid_coordinates(session: Any, mbids: Sequence[str]) -> dict[str, tuple[float, float]]:
+    coords: dict[str, tuple[float, float]] = {}
+    for batch in chunks(sorted(mbids), 300):
+        values = " ".join(f'"{mbid}"' for mbid in batch)
+        for binding in sparql(session, MBID_QUERY % values):
+            point = parse_point(_value(binding, "coord"))
+            mbid = _value(binding, "mb")
+            if point and mbid and mbid not in coords:
+                coords[mbid] = point
+        time.sleep(0.5)
+    return coords
+
+
+def artist_place_coordinates(session: Any, qids: Sequence[str]) -> dict[str, tuple[float, float]]:
+    """Artist QID -> coordinates of the place wikidata_cities.py picks for it."""
+    from wikidata_cities import pick_places
+
+    coords: dict[str, tuple[float, float]] = {}
+    for batch in chunks(sorted(qids), 100):
+        bindings = sparql(session, ARTIST_QUERY % " ".join(f"wd:{qid}" for qid in batch))
+        place_coord: dict[str, tuple[float, float]] = {}
+        for binding in bindings:
+            point = parse_point(_value(binding, "coord"))
+            if point:
+                place_coord.setdefault(_value(binding, "place").rsplit("/", 1)[-1], point)
+        for artist, place in pick_places(bindings).items():
+            if place.qid in place_coord:
+                coords[artist] = place_coord[place.qid]
+        time.sleep(0.5)
+    return coords
+
+
+def write_world(path: Path, ids: Sequence[str], world: np.ndarray) -> None:
+    flat: list[float | None] = []
+    for lon, lat in world:
+        if math.isnan(lon):
+            flat.extend((None, None))
+        else:
+            flat.extend((round(float(lon), 4), round(float(lat), 4)))
+    payload = {
+        "version": 1,
+        "count": len(ids),
+        "first": ids[0],
+        "last": ids[-1],
+        "lonLat": flat,
+    }
+    path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--output", type=Path, default=PUBLIC / "map_points_world.json")
+    return parser.parse_args()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    args = parse_args()
+    import psycopg2
+    import requests
+
+    from sync_artists import database_url, write_summary
+
+    points = json.loads((PUBLIC / "map_points.json").read_text(encoding="utf-8"))
+    sphere = json.loads((PUBLIC / "map_points_sphere.json").read_text(encoding="utf-8"))
+    ids = [point["id"] for point in points]
+    if sphere["count"] != len(ids) or sphere["first"] != ids[0] or sphere["last"] != ids[-1]:
+        raise SystemExit("map_points_sphere.json does not match map_points.json")
+    universe = np.asarray(sphere["lonLat"], dtype=float).reshape(-1, 2)
+
+    connection = psycopg2.connect(database_url())
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, city, city_mbid, city_source, wikidata_id FROM public.bands WHERE city IS NOT NULL"
+            )
+            rows = cursor.fetchall()
+    finally:
+        connection.close()
+    on_map = set(ids)
+    rows = [row for row in rows if row[0] in on_map]
+    logger.info("%s artists on the map have a city", f"{len(rows):,}")
+
+    session = requests.Session()
+    mbids = sorted({row[2] for row in rows if row[2]})
+    by_mbid = mbid_coordinates(session, mbids)
+    logger.info("Coordinates for %s of %s MusicBrainz cities", f"{len(by_mbid):,}", f"{len(mbids):,}")
+    loose = sorted({row[4] for row in rows if not row[2] and row[3] == "wikidata" and row[4]})
+    by_artist = artist_place_coordinates(session, loose)
+    logger.info("Coordinates for %s of %s Wikidata cities without a MusicBrainz id", f"{len(by_artist):,}", f"{len(loose):,}")
+
+    city_of: dict[str, str] = {}
+    coord_of_city: dict[str, tuple[float, float]] = {}
+    names: dict[str, str] = {}
+    for artist_id, city, mbid, _source, qid in rows:
+        if mbid and mbid in by_mbid:
+            key = f"mb:{mbid}"
+            coord_of_city[key] = by_mbid[mbid]
+        elif not mbid and qid in by_artist:
+            lon, lat = by_artist[qid]
+            key = f"wd:{city}:{lon:.2f}:{lat:.2f}"
+            coord_of_city[key] = (lon, lat)
+        else:
+            continue
+        city_of[artist_id] = key
+        names[key] = city
+
+    world, sizes = layout(ids, universe, city_of, coord_of_city)
+    write_world(args.output, ids, world)
+    placed = int(np.sum(~np.isnan(world[:, 0])))
+    top = sorted(sizes.items(), key=lambda item: -item[1])[:12]
+    lines = [
+        "| | Artists |",
+        "|---|---|",
+        f"| On the map | {len(ids):,} |",
+        f"| With a city | {len(rows):,} |",
+        f"| Placed on the world globe | {placed:,} ({placed / len(ids):.1%}) |",
+        f"| City without coordinates (not placed) | {len(rows) - placed:,} |",
+        "",
+        f"{len(sizes):,} cities. Largest: "
+        + ", ".join(f"{names[key]} ({n}, {cloud_radius_km(n):.0f} km)" for key, n in top),
+        f"Wrote {args.output.relative_to(ROOT)} ({args.output.stat().st_size / 1e6:.1f} MB).",
+    ]
+    write_summary("World globe positions", "\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()

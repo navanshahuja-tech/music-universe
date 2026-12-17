@@ -1,0 +1,48 @@
+"""Tests for pipeline/build_world_positions.py (artists' spots on the world globe)."""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from build_world_positions import cloud_offsets, cloud_radius_km, layout, parse_point  # noqa: E402
+
+
+def test_parse_point():
+    assert parse_point("Point(-0.1275 51.507222222)") == (-0.1275, 51.507222222)
+    assert parse_point("Point(200 10)") is None
+    assert parse_point("") is None
+
+
+def test_cloud_fills_a_unit_disc_and_keeps_neighbours_together():
+    rng = np.random.default_rng(1)
+    # Two genre groups far apart on the universe globe, 50 artists each.
+    group_a = np.column_stack([rng.normal(-100, 3, 50), rng.normal(20, 3, 50)])
+    group_b = np.column_stack([rng.normal(60, 3, 50), rng.normal(-30, 3, 50)])
+    offsets = cloud_offsets(np.vstack([group_a, group_b]))
+    radius = np.linalg.norm(offsets, axis=1)
+    assert radius.max() <= 1.0 + 1e-9
+    assert np.isclose(np.sort(radius)[-1], math.sqrt(99.5 / 100))
+    # Each group stays on its own side: the groups' centres are far apart.
+    gap = np.linalg.norm(offsets[:50].mean(axis=0) - offsets[50:].mean(axis=0))
+    assert gap > 0.6
+
+
+def test_single_artist_sits_on_the_city():
+    assert np.allclose(cloud_offsets(np.array([[10.0, 20.0]])), 0)
+
+
+def test_layout_places_only_artists_with_a_known_city():
+    ids = ["a", "b", "c"]
+    universe = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]])
+    world, sizes = layout(ids, universe, {"a": "mb:x", "b": "mb:x", "c": "mb:unknown"}, {"mb:x": (-0.13, 51.5)})
+    assert sizes == {"mb:x": 2}
+    assert np.isnan(world[2]).all()
+    for lon, lat in world[:2]:
+        km = math.hypot((lon + 0.13) * 111.2 * math.cos(math.radians(51.5)), (lat - 51.5) * 111.2)
+        assert km <= cloud_radius_km(2) * 1.01
