@@ -25,7 +25,7 @@ import math
 import re
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -47,21 +47,93 @@ CLOUD_KM_PER_SQRT = 1.3
 POINT = re.compile(r"Point\(\s*(-?[0-9.eE+-]+)\s+(-?[0-9.eE+-]+)\s*\)")
 
 MBID_QUERY = """
-SELECT ?mb ?coord WHERE {
+SELECT ?mb ?coord ?iso WHERE {
   VALUES ?mb { %s }
   ?place wdt:P982 ?mb ; wdt:P625 ?coord .
+  OPTIONAL { ?place wdt:P17/wdt:P297 ?iso . }
 }
 """
 ARTIST_QUERY = """
-SELECT ?artist ?prop ?place ?placeLabel ?mbArea ?coord WHERE {
+SELECT ?artist ?prop ?place ?placeLabel ?mbArea ?coord ?iso WHERE {
   VALUES ?artist { %s }
   VALUES (?prop ?claim) { ("P740" wdt:P740) ("P19" wdt:P19) }
   ?artist ?claim ?place .
   ?place wdt:P31/wdt:P279* wd:Q486972 ; wdt:P625 ?coord .
   OPTIONAL { ?place wdt:P982 ?mbArea . }
+  OPTIONAL { ?place wdt:P17/wdt:P297 ?iso . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
 }
 """
+
+
+# Former countries (MusicBrainz codes) and the countries their cities are in today.
+FORMER_COUNTRIES = {
+    "SU": {"RU", "UA", "BY", "KZ", "GE", "AM", "AZ", "LT", "LV", "EE", "MD", "UZ", "TM", "TJ", "KG"},
+    "YU": {"RS", "HR", "SI", "BA", "MK", "ME", "XK"},
+    "CS": {"RS", "ME", "XK"},
+    "XC": {"CZ", "SK"},
+    "XG": {"DE"},
+    "DD": {"DE"},
+}
+# Territories and the country they belong to: an artist from either may be in a city of either.
+SOVEREIGN = {
+    **{code: "US" for code in ("PR", "GU", "VI", "AS", "MP", "UM")},
+    **{code: "CN" for code in ("HK", "MO")},
+    **{code: "DK" for code in ("GL", "FO")},
+    **{code: "NL" for code in ("AW", "CW", "SX", "BQ")},
+    **{code: "FR" for code in ("GP", "MQ", "GF", "RE", "YT", "PF", "NC", "PM", "BL", "MF", "WF")},
+    **{code: "GB" for code in ("GI", "BM", "KY", "VG", "AI", "MS", "TC", "FK", "IM", "JE", "GG", "SH")},
+    **{code: "NO" for code in ("SJ",)},
+    **{code: "AU" for code in ("CX", "CC", "NF")},
+}
+
+
+def country_family(code: str) -> set[str]:
+    """A country code, the country it belongs to, and today's countries of a former one."""
+    code = code.upper()
+    family = {code, SOVEREIGN.get(code, code)}
+    family |= FORMER_COUNTRIES.get(code, set())
+    return family
+
+
+def city_in_country(artist_country: str | None, city_countries: set[str]) -> bool:
+    """Whether an artist's city lies in their country (unknown either way counts as yes).
+
+    Catches cities that are a birthplace abroad, e.g. Cliff Richard (GB) born in Lucknow.
+    """
+    if not artist_country or artist_country.upper() in {"XE", "XW", "XX"} or not city_countries:
+        return True
+    artist = country_family(artist_country)
+    return any(artist & country_family(code) for code in city_countries)
+
+
+# Where a former country's artists go when placed by country.
+FORMER_COUNTRY_SPOT = {"SU": "RU", "YU": "RS", "CS": "RS", "XC": "CZ", "XG": "DE", "DD": "DE"}
+# Natural Earth 1:50m label points by ISO code: [lon, lat, name, span_km] (made from
+# ne_50m_admin_0_countries.geojson, the same points the world globe writes names at;
+# span_km as in tools/build_world_base.py).
+COUNTRY_POINTS = Path(__file__).resolve().parent / "country_points.json"
+KM_PER_DEGREE = math.pi * EARTH_RADIUS_KM / 180
+
+
+def country_spot(
+    code: str | None, points: Mapping[str, list], count: int = 1
+) -> tuple[str, tuple[float, float], str] | None:
+    """The cloud `count` artists placed by country join: (key, lon/lat, country name).
+
+    The cloud sits south of the country's label point, where its name is written, so
+    the name stays readable: its top edge is a fifth of the country's size (and of
+    its own radius) below the name, which keeps a small country's cloud inside it.
+    """
+    if not code:
+        return None
+    code = FORMER_COUNTRY_SPOT.get(code.upper(), code.upper())
+    point = points.get(code)
+    if not point:
+        return None
+    lon, lat, name, span_km = float(point[0]), float(point[1]), str(point[2]), float(point[3])
+    offset_km = 1.2 * cloud_radius_km(count) + 0.2 * span_km
+    return f"country:{code}", (lon, max(-89.0, lat - offset_km / KM_PER_DEGREE)), name
 
 
 def parse_point(literal: str) -> tuple[float, float] | None:
@@ -183,8 +255,12 @@ def chunks(items: Sequence[str], size: int) -> Iterable[Sequence[str]]:
         yield items[start : start + size]
 
 
-def mbid_coordinates(session: Any, mbids: Sequence[str]) -> dict[str, tuple[float, float]]:
+def mbid_coordinates(
+    session: Any, mbids: Sequence[str]
+) -> tuple[dict[str, tuple[float, float]], dict[str, set[str]]]:
+    """MusicBrainz area id -> coordinates, and -> the ISO codes of its country (P17)."""
     coords: dict[str, tuple[float, float]] = {}
+    countries: dict[str, set[str]] = {}
     for batch in chunks(sorted(mbids), 300):
         values = " ".join(f'"{mbid}"' for mbid in batch)
         for binding in sparql(session, MBID_QUERY % values):
@@ -192,27 +268,38 @@ def mbid_coordinates(session: Any, mbids: Sequence[str]) -> dict[str, tuple[floa
             mbid = _value(binding, "mb")
             if point and mbid and mbid not in coords:
                 coords[mbid] = point
+            if mbid and _value(binding, "iso"):
+                countries.setdefault(mbid, set()).add(_value(binding, "iso").upper())
         time.sleep(0.5)
-    return coords
+    return coords, countries
 
 
-def artist_place_coordinates(session: Any, qids: Sequence[str]) -> dict[str, tuple[float, float]]:
-    """Artist QID -> coordinates of the place wikidata_cities.py picks for it."""
+def artist_place_coordinates(
+    session: Any, qids: Sequence[str]
+) -> tuple[dict[str, tuple[float, float]], dict[str, set[str]]]:
+    """Artist QID -> coordinates of the place wikidata_cities.py picks for it, and -> the
+    ISO codes of that place's country."""
     from wikidata_cities import pick_places
 
     coords: dict[str, tuple[float, float]] = {}
+    countries: dict[str, set[str]] = {}
     for batch in chunks(sorted(qids), 100):
         bindings = sparql(session, ARTIST_QUERY % " ".join(f"wd:{qid}" for qid in batch))
         place_coord: dict[str, tuple[float, float]] = {}
+        place_iso: dict[str, set[str]] = {}
         for binding in bindings:
+            place = _value(binding, "place").rsplit("/", 1)[-1]
             point = parse_point(_value(binding, "coord"))
             if point:
-                place_coord.setdefault(_value(binding, "place").rsplit("/", 1)[-1], point)
+                place_coord.setdefault(place, point)
+            if _value(binding, "iso"):
+                place_iso.setdefault(place, set()).add(_value(binding, "iso").upper())
         for artist, place in pick_places(bindings).items():
             if place.qid in place_coord:
                 coords[artist] = place_coord[place.qid]
+                countries[artist] = place_iso.get(place.qid, set())
         time.sleep(0.5)
-    return coords
+    return coords, countries
 
 
 def write_world(path: Path, ids: Sequence[str], world: np.ndarray) -> None:
@@ -257,38 +344,66 @@ def main() -> None:
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT id, city, city_mbid, city_source, wikidata_id FROM public.bands WHERE city IS NOT NULL"
+                "SELECT id, city, city_mbid, city_source, wikidata_id, country FROM public.bands WHERE city IS NOT NULL"
             )
             rows = cursor.fetchall()
     finally:
         connection.close()
+    by_id = {point["id"]: point for point in points}
     on_map = set(ids)
     rows = [row for row in rows if row[0] in on_map]
     logger.info("%s artists on the map have a city", f"{len(rows):,}")
 
     session = requests.Session()
     mbids = sorted({row[2] for row in rows if row[2]})
-    by_mbid = mbid_coordinates(session, mbids)
+    by_mbid, mbid_countries = mbid_coordinates(session, mbids)
     logger.info("Coordinates for %s of %s MusicBrainz cities", f"{len(by_mbid):,}", f"{len(mbids):,}")
     loose = sorted({row[4] for row in rows if not row[2] and row[3] == "wikidata" and row[4]})
-    by_artist = artist_place_coordinates(session, loose)
+    by_artist, artist_countries = artist_place_coordinates(session, loose)
     logger.info("Coordinates for %s of %s Wikidata cities without a MusicBrainz id", f"{len(by_artist):,}", f"{len(loose):,}")
 
     city_of: dict[str, str] = {}
     coord_of_city: dict[str, tuple[float, float]] = {}
     names: dict[str, str] = {}
-    for artist_id, city, mbid, _source, qid in rows:
+    abroad: list[tuple[str, str, str]] = []
+    # Artists whose city is outside their country, by country, placed after the loop
+    # once each country cloud's size is known.
+    by_country_of: dict[str, list[str]] = defaultdict(list)
+    for artist_id, city, mbid, _source, qid, country in rows:
         if mbid and mbid in by_mbid:
             key = f"mb:{mbid}"
-            coord_of_city[key] = by_mbid[mbid]
+            city_countries = mbid_countries.get(mbid, set())
+            coord = by_mbid[mbid]
         elif not mbid and qid in by_artist:
             lon, lat = by_artist[qid]
             key = f"wd:{city}:{lon:.2f}:{lat:.2f}"
-            coord_of_city[key] = (lon, lat)
+            city_countries = artist_countries.get(qid, set())
+            coord = (lon, lat)
         else:
             continue
+        # A city outside the artist's country is usually a birthplace abroad: place
+        # the artist by country instead (below the country's name), not in the wrong
+        # country.
+        if not city_in_country(country, city_countries):
+            abroad.append((artist_id, city, f"{country} vs {'/'.join(sorted(city_countries))}"))
+            by_country_of[country.upper()].append(artist_id)
+            continue
+        coord_of_city[key] = coord
         city_of[artist_id] = key
         names[key] = city
+    country_points = json.loads(COUNTRY_POINTS.read_text(encoding="utf-8"))
+    by_country = 0
+    for country, artist_ids in by_country_of.items():
+        spot = country_spot(country, country_points, len(artist_ids))
+        if not spot:
+            continue
+        key, coord, name = spot
+        # Two former countries can share a spot (SU and RU): the last size wins, nearly alike.
+        coord_of_city[key] = coord
+        names[key] = name
+        for artist_id in artist_ids:
+            city_of[artist_id] = key
+        by_country += len(artist_ids)
 
     world, sizes = layout(ids, universe, city_of, coord_of_city)
     write_world(args.output, ids, world)
@@ -300,11 +415,25 @@ def main() -> None:
         f"| On the map | {len(ids):,} |",
         f"| With a city | {len(rows):,} |",
         f"| Placed on the world globe | {placed:,} ({placed / len(ids):.1%}) |",
-        f"| City without coordinates (not placed) | {len(rows) - placed:,} |",
+        f"| City outside the artist's country: placed at their country instead | {by_country:,} |",
+        f"| City outside the artist's country, country unknown (not placed) | {len(abroad) - by_country:,} |",
+        f"| City without coordinates (not placed) | {len(rows) - placed - (len(abroad) - by_country):,} |",
         "",
         f"{len(sizes):,} cities. Largest: "
         + ", ".join(f"{names[key]} ({n}, {cloud_radius_km(n):.0f} km)" for key, n in top),
         f"Wrote {args.output.relative_to(ROOT)} ({args.output.stat().st_size / 1e6:.1f} MB).",
+        "",
+        "Best known of them: "
+        + ", ".join(
+            f"{point['name']} ({city}, {pair})"
+            for point, city, pair in sorted(
+                ((by_id[artist_id], city, pair) for artist_id, city, pair in abroad),
+                key=lambda item: -float(item[0].get("p") or 0),
+            )[:25]
+        ),
+        "",
+        "Most common country mismatches: "
+        + ", ".join(f"{pair} ({n})" for pair, n in Counter(pair for _, _, pair in abroad).most_common(15)),
     ]
     write_summary("World globe positions", "\n".join(lines))
 
