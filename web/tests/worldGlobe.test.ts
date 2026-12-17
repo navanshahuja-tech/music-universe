@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { morphProgress } from '../src/lib/artistPointsLayer'
 import {
   angleBetween,
+  countryFontPixels,
   countryLabelAlpha,
+  type CountryLabel,
   morphDelay,
   morphedPosition,
   parseWorldPositions,
@@ -48,13 +50,18 @@ describe('world globe morph', () => {
   })
 })
 
-describe('countryLabelAlpha', () => {
-  it('fades a name in as its letters grow on screen', () => {
-    // 100 km letters: 5 px hidden, 9 px half way, 12 px full.
-    expect(countryLabelAlpha(100, 0.05)).toBe(0)
-    expect(countryLabelAlpha(100, 0.09)).toBeCloseTo(0.5)
-    expect(countryLabelAlpha(100, 0.12)).toBe(1)
-    // A bigger country shows from further out.
-    expect(countryLabelAlpha(400, 0.05)).toBe(1)
+describe('country names', () => {
+  it('uses one font size for every country, a little larger close in', () => {
+    expect(countryFontPixels(300 / 6371)).toBe(12)
+    expect(countryFontPixels(6000 / 6371)).toBe(16)
+  })
+
+  it('names a country once it is wide enough on screen to hold its name', () => {
+    const chad: CountryLabel = ['Chad', 18.6, 15.3, 800]
+    // "Chad" at 11 px is about 25 px wide.
+    expect(countryLabelAlpha(chad, 0.02, 11)).toBe(0)
+    expect(countryLabelAlpha(chad, 0.06, 11)).toBe(1)
+    // A longer name needs more room.
+    expect(countryLabelAlpha(['Central African Rep.', 20.9, 7, 800], 0.06, 11)).toBe(0)
   })
 })

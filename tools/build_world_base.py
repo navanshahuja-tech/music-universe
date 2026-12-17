@@ -8,9 +8,9 @@ geojson/ne_50m_admin_0_countries.geojson).
 
 Compact format: {"land": [polygon, ...], "borders": [line, ...], "countries": [label, ...]},
 where a polygon is a list of rings and each ring or line is a flat [lon, lat, lon, lat,
-...] list, rounded to 0.01° (about 1 km). A country label is [name, lon, lat, height_km]:
-Natural Earth's label point, and a letter height that makes the name span about
-three-quarters of the country's size, as if painted on the globe.
+...] list, rounded to 0.01° (about 1 km). A country label is [name, lon, lat, span_km]:
+Natural Earth's label point, and the room its name has (about three-quarters of the
+mainland's size), so the app shows a name once the country is wide enough to hold it.
 """
 
 from __future__ import annotations
@@ -47,9 +47,6 @@ def lines(geometry: dict) -> list[list[float]]:
 
 
 EARTH_RADIUS_KM = 6371.0
-# A letter's advance, in letter heights (wide-spaced capitals).
-LETTER_WIDTH = 0.78
-MIN_HEIGHT_KM, MAX_HEIGHT_KM = 18.0, 420.0
 
 
 def ring_area_km2(ring: list[list[float]]) -> float:
@@ -74,8 +71,7 @@ def country_label(feature: dict) -> list | None:
     if not name or lon is None or lat is None:
         return None
     span_km = 0.75 * math.sqrt(largest_part_km2(feature["geometry"]))
-    height = min(MAX_HEIGHT_KM, max(MIN_HEIGHT_KM, span_km / (LETTER_WIDTH * len(name))))
-    return [name, round(lon, 2), round(lat, 2), round(height)]
+    return [name, round(lon, 2), round(lat, 2), max(1, round(span_km))]
 
 
 def main() -> None:

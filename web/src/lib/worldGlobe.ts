@@ -36,22 +36,40 @@ export type WorldBase = {
   land: number[][][]
   /** Country borders on land, flat [lon, lat, …] lists. */
   borders: number[][]
-  /** Country names: [name, label lon, label lat, letter height in km], largest first. */
+  /** Country names: [name, label lon, label lat, room for the name in km], largest first. */
   countries?: CountryLabel[]
 }
 
-export type CountryLabel = [name: string, longitude: number, latitude: number, heightKm: number]
-
-/** On-screen letter height (px) from which a country's name starts to show, and fully shows. */
-export const COUNTRY_LABEL_FADE_PX: [number, number] = [7, 11]
+export type CountryLabel = [name: string, longitude: number, latitude: number, spanKm: number]
 
 /**
- * How visible a country's name is (0–1) at `pixelsPerKm`: names are painted on the
- * globe at a fixed size, so small countries' names appear as the globe is zoomed in.
+ * Country name size, the same for every country at a time (as on Google Maps): small
+ * with the whole globe in view, a little larger close in. `pixelsPerKm` is the scale
+ * at the globe's surface.
  */
-export function countryLabelAlpha(heightKm: number, pixelsPerKm: number): number {
-  const [from, to] = COUNTRY_LABEL_FADE_PX
-  const t = Math.min(1, Math.max(0, (heightKm * pixelsPerKm - from) / (to - from)))
+export function countryFontPixels(pixelsPerKm: number): number {
+  const globeRadius = pixelsPerKm * 6371
+  const t = Math.min(1, Math.max(0, Math.log2(Math.max(1, globeRadius) / 300) / 3.5))
+  return 12 + 4 * t * t * (3 - 2 * t)
+}
+
+/** Rough width of a name in pixels at `fontPixels` (Inter, mixed case). */
+export function countryNameWidth(name: string, fontPixels: number): number {
+  return name.length * fontPixels * 0.56
+}
+
+/** Tiny countries still get a name once zoomed in far enough. */
+const MIN_ROOM_KM = 40
+
+/**
+ * How visible a country's name is (0–1): a name shows once the country is wide enough
+ * on screen to hold it, so the big countries are named first and smaller ones follow
+ * while zooming in.
+ */
+export function countryLabelAlpha(country: CountryLabel, pixelsPerKm: number, fontPixels: number): number {
+  const room = Math.max(MIN_ROOM_KM, country[3]) * pixelsPerKm
+  const fit = room / countryNameWidth(country[0], fontPixels)
+  const t = Math.min(1, Math.max(0, (fit - 1) / 0.35))
   return t * t * (3 - 2 * t)
 }
 

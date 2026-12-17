@@ -2,7 +2,13 @@ import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer, SolidPolygonLayer, Te
 import { familyOf, type RGB } from './genres'
 import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
-import { countryLabelAlpha, morphDelay, type CountryLabel, type WorldBase } from './lib/worldGlobe'
+import {
+  countryFontPixels,
+  countryLabelAlpha,
+  morphDelay,
+  type CountryLabel,
+  type WorldBase,
+} from './lib/worldGlobe'
 
 export type MapPoint = {
   id: string
@@ -603,30 +609,30 @@ function worldBaseLayers(world: NonNullable<NonNullable<MapLayerOptions['globe']
 }
 
 /**
- * Country names painted flat on the globe (not facing the camera) in dark ink, at a
- * fixed size on the ground: the big countries read from far out, smaller ones fade in
- * as their letters grow large enough while zooming in.
+ * Country names written flat on the globe (not facing the camera) in dark ink, all at
+ * one size like Google Maps: a country is named once it is wide enough on screen to
+ * hold its name, so smaller countries appear while zooming in.
  */
 function countryNameLayers(countries: CountryLabel[], pixelsPerKm: number, opacity: number) {
-  // Names large enough to read; recomputed only when the visible set or fades change.
-  const shown = countries.filter((country) => countryLabelAlpha(country[3], pixelsPerKm) > 0)
+  const fontPixels = countryFontPixels(pixelsPerKm)
+  const alphaOf = (country: CountryLabel) => countryLabelAlpha(country, pixelsPerKm, fontPixels)
+  const shown = countries.filter((country) => alphaOf(country) > 0)
   if (!shown.length) return []
-  const fadeKey = shown.map((country) => Math.round(countryLabelAlpha(country[3], pixelsPerKm) * 20)).join(',')
+  const fadeKey = shown.map((country) => Math.round(alphaOf(country) * 20)).join(',')
   return [
     new TextLayer<CountryLabel>({
       id: 'world-countries',
       data: shown,
-      getText: (country) => country[0].toUpperCase(),
+      getText: (country) => country[0],
       getPosition: (country) => [country[1], country[2]],
-      getSize: (country) => country[3] * 1000,
-      sizeUnits: 'meters',
-      sizeMaxPixels: 72,
+      getSize: fontPixels,
+      sizeUnits: 'pixels',
       billboard: false,
       // deck.gl lays flat text on the globe upside down; turn it the right way up.
       getAngle: 180,
-      getColor: (country) => [4, 8, 12, Math.round(150 * countryLabelAlpha(country[3], pixelsPerKm))],
+      getColor: (country) => [4, 8, 12, Math.round(200 * alphaOf(country))],
       fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-      fontWeight: 700,
+      fontWeight: 600,
       fontSettings: { sdf: true, fontSize: 64, buffer: 6 },
       characterSet: 'auto',
       opacity,
