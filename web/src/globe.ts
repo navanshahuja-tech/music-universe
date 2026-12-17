@@ -43,6 +43,18 @@ function cross(a: Vec3, b: Vec3): Vec3 {
  * With the controller option `northUp` (GLOBE_VIEW_NORTH_UP) deck.gl's lock is kept
  * instead: north stays up and the globe turns on its own axis.
  */
+/** Controllers whose globe is still gliding after a release, or may start to (stopGlobeGlides). */
+const gliding = new Set<FreeGlobeController>()
+
+/**
+ * Stops any glide where it is, and any lift-off about to start one. A glide's slow tail
+ * looks still but keeps turning the globe, and its frames count as the user's own
+ * panning: a camera move started meanwhile (the compass) would be cancelled at once.
+ */
+export function stopGlobeGlides() {
+  for (const controller of [...gliding]) controller.halt()
+}
+
 export class FreeGlobeController extends GlobeController {
   /**
    * Pinch release without zoom inertia (pan/flick inertia is kept). deck.gl derives the
@@ -141,6 +153,7 @@ export class FreeGlobeController extends GlobeController {
    */
   private armLiftTimer() {
     this.clearLiftTimer()
+    gliding.add(this)
     this.liftTimer = setTimeout(() => {
       this.liftTimer = undefined
       if (!this.pressed || !this.isDragging() || !(this as unknown as { _panMove: boolean })._panMove || !this.dragPan || !this.inertia) return
@@ -194,12 +207,22 @@ export class FreeGlobeController extends GlobeController {
       })
       if (glideSpeed(speed, elapsed) < GLIDE_STOP_SPEED) {
         this.glideFrame = 0
+        gliding.delete(this)
         this.endPan()
       } else {
         this.glideFrame = requestAnimationFrame(step)
       }
     }
+    gliding.add(this)
     this.glideFrame = requestAnimationFrame(step)
+  }
+
+  /** Ends any glide, and drops the drag so far so its release cannot start a new one. */
+  halt() {
+    gliding.delete(this)
+    this.clearLiftTimer()
+    this.dragSamples = []
+    this.stopGlide()
   }
 
   private endPan() {
@@ -758,6 +781,41 @@ export function makeGlobeProjector(
     const [x, y] = viewport.project([lon, lat, altitude + extraAltitude])
     return [x, y]
   }
+}
+
+/**
+ * On-screen radius in pixels of the globe's outline (its limb) for a view. The camera
+ * sees the globe in perspective, so this is less than pixelsPerRadian and the gap
+ * changes with zoom: walk out from the view centre along the ground and keep the
+ * farthest point that still projects outward.
+ */
+export function globeLimbRadius(state: GlobeState, width: number, height: number): number {
+  const viewport = new GlobeViewport({
+    width,
+    height,
+    longitude: state.longitude,
+    latitude: state.latitude,
+    zoom: state.zoom,
+    bearing: state.bearing ?? 0,
+  })
+  const [cx, cy] = viewport.project([state.longitude, state.latitude, 0])
+  const lat0 = (state.latitude * Math.PI) / 180
+  // Distance on screen of the ground point `angle` degrees east of the centre.
+  const reach = (angle: number) => {
+    const d = (angle * Math.PI) / 180
+    const lat = Math.asin(Math.sin(lat0) * Math.cos(d))
+    const lon = state.longitude + (Math.atan2(Math.sin(d) * Math.cos(lat0), Math.cos(d) - Math.sin(lat0) * Math.sin(lat)) * 180) / Math.PI
+    const [x, y] = viewport.project([lon, (lat * 180) / Math.PI, 0])
+    return Math.hypot(x - cx, y - cy)
+  }
+  let best = 0
+  let bestAngle = 0
+  for (let angle = 2; angle <= 90; angle += 2) {
+    const r = reach(angle)
+    if (r > best) [best, bestAngle] = [r, angle]
+  }
+  for (let angle = bestAngle - 2; angle <= bestAngle + 2; angle += 0.1) best = Math.max(best, reach(angle))
+  return best
 }
 
 /** deck.gl's globe world radius (GlobeViewport GLOBE_RADIUS). */

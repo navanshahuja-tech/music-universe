@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import DeckGL from '@deck.gl/react'
 import { OrthographicView } from '@deck.gl/core'
 import { supabase } from './lib/supabase'
@@ -62,6 +62,7 @@ import {
   type GlobeKind,
   type WorldBase,
 } from './lib/worldGlobe'
+import { longitudeUnwrapper, starOffsets, starTiles } from './lib/starfield'
 import { morphProgress } from './lib/artistPointsLayer'
 import {
   ERAS,
@@ -90,6 +91,8 @@ import {
   GLOBE_VIEW_NORTH_UP,
   northAngle,
   globeFitZoom,
+  globeLimbRadius,
+  stopGlobeGlides,
   makeGlobeProjector,
   pixelsPerRadian,
   orderedLabelTraits,
@@ -151,10 +154,10 @@ const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
-/** The compass's turn back to north up. */
-const COMPASS_TURN_MS = 650
-/** deck.gl's north-up globe stops short of the poles (web-mercator MAX_LATITUDE). */
-const MAX_NORTH_UP_LATITUDE = 85
+/** The compass's turn back to north up, with the equator in the middle. */
+const COMPASS_TURN_MS = 800
+/** How far the glow round the globe reaches, as a multiple of its radius (App.css .globe-glow). */
+const GLOW_REACH = 1.6
 const smoothstep = (t: number) => t * t * (3 - 2 * t)
 const NO_LABELS: PlacedLabels<MapPoint> = { labels: [], left: new Set() }
 const NO_POSITIONS: ReadonlyMap<string, [number, number]> = new Map()
@@ -629,6 +632,10 @@ function App() {
   const [morph, setMorph] = useState(0)
   const [morphing, setMorphing] = useState(false)
   const morphRef = useRef(0)
+  // The starry background, drawn once (lib/starfield).
+  const stars = useMemo(() => starTiles(), [])
+  // Longitude that runs on past the date line, so the sky never jumps there.
+  const [skyLongitude] = useState(longitudeUnwrapper)
   const morphFrameRef = useRef<number | null>(null)
   // World globe rotation, toggled by the compass: north up (turns on its axis), or
   // free (rolls any way, two-finger twist turns it). The music universe is always free.
@@ -1417,9 +1424,17 @@ function App() {
       ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height))) *
         (1 - morph)
       : 0
+  // On-screen radius of the globe's outline: the glow round it starts there.
+  const globeLimb = useMemo(
+    () => (globeViewState && stageSize.width ? globeLimbRadius(globeViewState, stageSize.width, stageSize.height) : 0),
+    [globeViewState, stageSize.width, stageSize.height],
+  )
   // The atmosphere glow follows the same fade as fame height, whether or not that is on.
+  // The world globe has no atmosphere: its dots lie on the ground, and the glow fades
+  // out (and back in) with the morph between the globes.
   const atmosphere = globeViewState
-    ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height)))
+    ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height))) *
+      (1 - morph)
     : 0
   const liftOf = useCallback(
     (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
@@ -1990,12 +2005,13 @@ function App() {
 
   /**
    * The compass: switches the world globe between north up and free rotation. Going
-   * north up turns the globe back upright (and off a pole) first, like Google Maps.
+   * north up turns the globe back upright, with the equator across the middle.
    */
   const toggleNorthUp = () => {
     if (!northUp) {
+      stopGlobeGlides()
       cancelFlight()
-      let from: { bearing: number; latitude: number } | null = null
+      let from: { bearing: number; latitude: number; zoom: number } | null = null
       let start: number | null = null
       const step = (now: number) => {
         start ??= now
@@ -2003,12 +2019,19 @@ function App() {
         const eased = smoothstep(progress)
         setGlobeViewState((current) => {
           if (!current) return current
-          from ??= { bearing: current.bearing ?? 0, latitude: current.latitude }
-          const latitude = Math.max(-MAX_NORTH_UP_LATITUDE, Math.min(MAX_NORTH_UP_LATITUDE, from.latitude))
+          // The shorter way round to north: a bearing of 350° turns 10°, not 350°.
+          from ??= {
+            bearing: ((((current.bearing ?? 0) % 360) + 540) % 360) - 180,
+            latitude: current.latitude,
+            zoom: effectiveZoom(current),
+          }
+          const latitude = from.latitude * (1 - eased)
           return {
             ...current,
             bearing: from.bearing * (1 - eased),
-            latitude: from.latitude + (latitude - from.latitude) * eased,
+            latitude,
+            // The same size on screen all the way (deck.gl's zoom depends on latitude).
+            zoom: deckZoom(from.zoom, latitude),
           }
         })
         flightRef.current = progress < 1 ? requestAnimationFrame(step) : null
@@ -2749,15 +2772,39 @@ function App() {
             )}
           </div>
         )}
+        {viewMode === '3d' && stars && globeViewState && (
+          // Stars behind the globe, drifting a little as it turns (lib/starfield).
+          <div
+            className="globe-stars"
+            aria-hidden="true"
+            style={{
+              backgroundImage: `url(${stars.near.url}), url(${stars.far.url})`,
+              backgroundSize: `${stars.near.width}px ${stars.near.height}px, ${stars.far.width}px ${stars.far.height}px`,
+              backgroundPosition: starOffsets(skyLongitude(globeViewState.longitude), globeViewState.latitude),
+              '--globe-limb': `${globeLimb.toFixed(1)}px`,
+            } as CSSProperties}
+          />
+        )}
+        {viewMode === '3d' && globeLimb > 0 && (
+          // Light from the globe's edge, fading out into the sky.
+          <div
+            className="globe-glow"
+            aria-hidden="true"
+            style={{ width: 2 * GLOW_REACH * globeLimb, height: 2 * GLOW_REACH * globeLimb }}
+          />
+        )}
         {viewMode === '3d' && globePositions && globeViewState && (
           // Soft atmosphere behind the globe, sized to its on-screen radius.
           <div
             className="globe-atmosphere"
             aria-hidden="true"
-            style={{
-              width: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
-              height: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
-            }}
+            style={
+              {
+                width: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
+                height: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
+                '--atmosphere-ring': 1 - morph,
+              } as CSSProperties
+            }
           />
         )}
         {viewMode === '3d' && universePositions && globeViewState && (
