@@ -1350,8 +1350,8 @@
   /* Stars come out gradually beyond the globe's glow (--globe-limb: its radius). */
   mask-image: radial-gradient(
     circle at 50% 50%,
-    transparent calc(var(--globe-limb, 0px) * 1.08),
-    #000 calc(var(--globe-limb, 0px) * 1.7)
+    transparent calc(var(--globe-limb, 0px) * 1.08 * var(--star-clear, 1)),
+    #000 calc(var(--globe-limb, 0px) * 1.7 * var(--star-clear, 1))
   );
 }
 
@@ -1377,37 +1377,6 @@
     rgba(100, 180, 220, 0.004) 91%,
     transparent 100%
   );
-}
-
-/* Glow behind the 3D globe; the deck.gl canvas above it is transparent. */
-.globe-atmosphere {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  left: 50%;
-  border-radius: 50%;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(circle, rgba(14, 24, 32, 0.95) 0%, rgba(14, 24, 32, 0.95) 69%, transparent 70.5%);
-  /* Echoes only: the dark backing behind the floating dots and its ring fade out on
-     the world globe (--atmosphere-ring), whose dots lie on the ground. */
-  opacity: var(--atmosphere-ring, 1);
-}
-
-/* The glowing ring round the dot cloud. */
-.globe-atmosphere::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    transparent 69%,
-    rgba(120, 230, 205, 0.16) 70.5%,
-    rgba(120, 230, 205, 0.05) 76%,
-    transparent 82%
-  );
-  box-shadow: 0 0 120px 10px rgba(110, 220, 200, 0.06);
 }
 
 /* 3D only: fame height on/off. */
@@ -2488,7 +2457,6 @@
 @media (max-width: 767px) {
   /* Decorations must never extend the page (iOS widens the layout viewport). */
   .ambient,
-  .globe-atmosphere,
   .map-crosshair,
   .map-instructions,
   .map-credit {

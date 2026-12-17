@@ -1429,13 +1429,6 @@ function App() {
     () => (globeViewState && stageSize.width ? globeLimbRadius(globeViewState, stageSize.width, stageSize.height) : 0),
     [globeViewState, stageSize.width, stageSize.height],
   )
-  // The atmosphere glow follows the same fade as fame height, whether or not that is on.
-  // The world globe has no atmosphere: its dots lie on the ground, and the glow fades
-  // out (and back in) with the morph between the globes.
-  const atmosphere = globeViewState
-    ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height))) *
-      (1 - morph)
-    : 0
   const liftOf = useCallback(
     (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
     [fameScale],
@@ -1788,7 +1781,6 @@ function App() {
               fameLift: (band: MapPoint) => fameLiftMeters(band.s),
               baseLift: globeLift,
               fameScale,
-              atmosphere,
             },
             favourites: favouriteRings,
             taste: tasteLayerGlobe,
@@ -1799,7 +1791,6 @@ function App() {
       matchesAll,
       matchKey,
       anyFilterActive,
-      atmosphere,
       fameScale,
       fadingGlobeLabels,
       globeLift,
@@ -2782,6 +2773,8 @@ function App() {
               backgroundSize: `${stars.near.width}px ${stars.near.height}px, ${stars.far.width}px ${stars.far.height}px`,
               backgroundPosition: starOffsets(skyLongitude(globeViewState.longitude), globeViewState.latitude),
               '--globe-limb': `${globeLimb.toFixed(1)}px`,
+              // Echoes' dots float above the globe: keep the stars clear of them.
+              '--star-clear': 1 + 0.3 * (1 - morph),
             } as CSSProperties}
           />
         )}
@@ -2791,20 +2784,6 @@ function App() {
             className="globe-glow"
             aria-hidden="true"
             style={{ width: 2 * GLOW_REACH * globeLimb, height: 2 * GLOW_REACH * globeLimb }}
-          />
-        )}
-        {viewMode === '3d' && globePositions && globeViewState && (
-          // Soft atmosphere behind the globe, sized to its on-screen radius.
-          <div
-            className="globe-atmosphere"
-            aria-hidden="true"
-            style={
-              {
-                width: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
-                height: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
-                '--atmosphere-ring': 1 - morph,
-              } as CSSProperties
-            }
           />
         )}
         {viewMode === '3d' && universePositions && globeViewState && (
