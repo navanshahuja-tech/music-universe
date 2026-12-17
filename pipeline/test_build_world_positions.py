@@ -78,9 +78,12 @@ def test_city_in_country():
 
 def test_country_spot():
     points = json.loads(COUNTRY_POINTS.read_text(encoding="utf-8"))
-    key, (lon, lat), name = country_spot("GB", points)
+    key, (lon, lat), name = country_spot("GB", points, 300)
     assert key == "country:GB" and name == "United Kingdom"
-    assert -8 < lon < 2 and 50 < lat < 59
+    # Below the name (label point 54.4° N), still in Great Britain.
+    assert lon == points["GB"][0] and 52.5 < lat < 53.8
+    # A small country's cloud stays close to its name.
+    assert points["LU"][1] - country_spot("LU", points)[1][1] < 0.2
     # A Soviet artist goes to Russia; an unknown code nowhere.
     assert country_spot("SU", points)[0] == "country:RU"
     assert country_spot("ZZ", points) is None

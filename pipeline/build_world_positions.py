@@ -109,18 +109,31 @@ def city_in_country(artist_country: str | None, city_countries: set[str]) -> boo
 
 # Where a former country's artists go when placed by country.
 FORMER_COUNTRY_SPOT = {"SU": "RU", "YU": "RS", "CS": "RS", "XC": "CZ", "XG": "DE", "DD": "DE"}
-# Natural Earth 1:50m label points by ISO code: [lon, lat, name] (made from
-# ne_50m_admin_0_countries.geojson, the same points the world globe writes names at).
+# Natural Earth 1:50m label points by ISO code: [lon, lat, name, span_km] (made from
+# ne_50m_admin_0_countries.geojson, the same points the world globe writes names at;
+# span_km as in tools/build_world_base.py).
 COUNTRY_POINTS = Path(__file__).resolve().parent / "country_points.json"
+KM_PER_DEGREE = math.pi * EARTH_RADIUS_KM / 180
 
 
-def country_spot(code: str | None, points: Mapping[str, list]) -> tuple[str, tuple[float, float], str] | None:
-    """The cloud an artist placed by country joins: (key, lon/lat, country name)."""
+def country_spot(
+    code: str | None, points: Mapping[str, list], count: int = 1
+) -> tuple[str, tuple[float, float], str] | None:
+    """The cloud `count` artists placed by country join: (key, lon/lat, country name).
+
+    The cloud sits south of the country's label point, where its name is written, so
+    the name stays readable: its top edge is a fifth of the country's size (and of
+    its own radius) below the name, which keeps a small country's cloud inside it.
+    """
     if not code:
         return None
     code = FORMER_COUNTRY_SPOT.get(code.upper(), code.upper())
     point = points.get(code)
-    return (f"country:{code}", (float(point[0]), float(point[1])), str(point[2])) if point else None
+    if not point:
+        return None
+    lon, lat, name, span_km = float(point[0]), float(point[1]), str(point[2]), float(point[3])
+    offset_km = 1.2 * cloud_radius_km(count) + 0.2 * span_km
+    return f"country:{code}", (lon, max(-89.0, lat - offset_km / KM_PER_DEGREE)), name
 
 
 def parse_point(literal: str) -> tuple[float, float] | None:
@@ -353,8 +366,9 @@ def main() -> None:
     coord_of_city: dict[str, tuple[float, float]] = {}
     names: dict[str, str] = {}
     abroad: list[tuple[str, str, str]] = []
-    by_country = 0
-    country_points = json.loads(COUNTRY_POINTS.read_text(encoding="utf-8"))
+    # Artists whose city is outside their country, by country, placed after the loop
+    # once each country cloud's size is known.
+    by_country_of: dict[str, list[str]] = defaultdict(list)
     for artist_id, city, mbid, _source, qid, country in rows:
         if mbid and mbid in by_mbid:
             key = f"mb:{mbid}"
@@ -368,19 +382,28 @@ def main() -> None:
         else:
             continue
         # A city outside the artist's country is usually a birthplace abroad: place
-        # the artist by country instead (at the country's label point), not in the
-        # wrong country.
+        # the artist by country instead (below the country's name), not in the wrong
+        # country.
         if not city_in_country(country, city_countries):
             abroad.append((artist_id, city, f"{country} vs {'/'.join(sorted(city_countries))}"))
-            spot = country_spot(country, country_points)
-            if spot:
-                key, coord, city = spot
-                by_country += 1
-            else:
-                continue
+            by_country_of[country.upper()].append(artist_id)
+            continue
         coord_of_city[key] = coord
         city_of[artist_id] = key
         names[key] = city
+    country_points = json.loads(COUNTRY_POINTS.read_text(encoding="utf-8"))
+    by_country = 0
+    for country, artist_ids in by_country_of.items():
+        spot = country_spot(country, country_points, len(artist_ids))
+        if not spot:
+            continue
+        key, coord, name = spot
+        # Two former countries can share a spot (SU and RU): the last size wins, nearly alike.
+        coord_of_city[key] = coord
+        names[key] = name
+        for artist_id in artist_ids:
+            city_of[artist_id] = key
+        by_country += len(artist_ids)
 
     world, sizes = layout(ids, universe, city_of, coord_of_city)
     write_world(args.output, ids, world)
