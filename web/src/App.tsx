@@ -1748,7 +1748,12 @@ function App() {
             hoveredBandId,
             selectedBand,
             hoveredBand: hoveredPoint,
-            connections: nearestNeighbors,
+            // Only lines to artists on the globe showing: on the world globe some
+            // similar artists have no city, and a line must not end in empty space.
+            connections:
+              selectedBand && globePositions?.has(selectedBand.id)
+                ? nearestNeighbors.filter((band) => globePositions.has(band.id))
+                : [],
             zoom: globeSizeZoom,
             labelCharacters,
             starThreshold,
