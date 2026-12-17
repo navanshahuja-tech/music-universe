@@ -760,6 +760,41 @@ export function makeGlobeProjector(
   }
 }
 
+/**
+ * On-screen radius in pixels of the globe's outline (its limb) for a view. The camera
+ * sees the globe in perspective, so this is less than pixelsPerRadian and the gap
+ * changes with zoom: walk out from the view centre along the ground and keep the
+ * farthest point that still projects outward.
+ */
+export function globeLimbRadius(state: GlobeState, width: number, height: number): number {
+  const viewport = new GlobeViewport({
+    width,
+    height,
+    longitude: state.longitude,
+    latitude: state.latitude,
+    zoom: state.zoom,
+    bearing: state.bearing ?? 0,
+  })
+  const [cx, cy] = viewport.project([state.longitude, state.latitude, 0])
+  const lat0 = (state.latitude * Math.PI) / 180
+  // Distance on screen of the ground point `angle` degrees east of the centre.
+  const reach = (angle: number) => {
+    const d = (angle * Math.PI) / 180
+    const lat = Math.asin(Math.sin(lat0) * Math.cos(d))
+    const lon = state.longitude + (Math.atan2(Math.sin(d) * Math.cos(lat0), Math.cos(d) - Math.sin(lat0) * Math.sin(lat)) * 180) / Math.PI
+    const [x, y] = viewport.project([lon, (lat * 180) / Math.PI, 0])
+    return Math.hypot(x - cx, y - cy)
+  }
+  let best = 0
+  let bestAngle = 0
+  for (let angle = 2; angle <= 90; angle += 2) {
+    const r = reach(angle)
+    if (r > best) [best, bestAngle] = [r, angle]
+  }
+  for (let angle = bestAngle - 2; angle <= bestAngle + 2; angle += 0.1) best = Math.max(best, reach(angle))
+  return best
+}
+
 /** deck.gl's globe world radius (GlobeViewport GLOBE_RADIUS). */
 const DECK_GLOBE_RADIUS = 256
 

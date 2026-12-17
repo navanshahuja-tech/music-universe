@@ -1,7 +1,7 @@
 /**
  * The starry background behind the 3D globe: two repeating tiles of stars drawn once
  * on a canvas, a far one of many faint stars and a near one of fewer, brighter stars
- * with a few faint constellations. The globe view shifts them a little as it turns
+ * with a few faint constellations. The globe view shifts them very slightly as it turns
  * (`starOffsets`), the near layer more than the far one, which gives the sky depth.
  */
 
@@ -135,15 +135,32 @@ export function starTiles(): { far: StarTile; near: StarTile } | null {
 }
 
 /**
- * Pixels the far and near layers move per degree the globe turns: one tile width per
- * full turn, so crossing the date line (longitude 180 → -180) moves them by exactly one
- * tile and nothing jumps.
+ * Pixels the far and near layers move per degree the globe turns: very little, so the
+ * sky drifts behind the globe without pulling the eye away from it (a full turn moves
+ * the near layer about a third of a screen).
  */
-export const STAR_PARALLAX = { far: 720 / 360, near: 1440 / 360 }
+export const STAR_PARALLAX = { far: 0.15, near: 0.35 }
+
+/**
+ * Longitude that keeps counting past the date line (179 → 181, not 179 → -179), so the
+ * sky never jumps when the globe turns across it. Each call takes the view's longitude
+ * and returns the running one; a step of more than half a turn counts the other way.
+ */
+export function longitudeUnwrapper(): (longitude: number) => number {
+  let last: number | null = null
+  let total = 0
+  return (longitude) => {
+    if (last !== null) total += ((((longitude - last) % 360) + 540) % 360) - 180
+    else total = longitude
+    last = longitude
+    return total
+  }
+}
 
 /**
  * CSS background positions for the two layers (near first, as in background-image),
- * from the view's centre: turning the globe east moves the sky west, a little.
+ * from the view's centre: turning the globe east moves the sky west, a little. Pass the
+ * running longitude (`longitudeUnwrapper`).
  */
 export function starOffsets(longitude: number, latitude: number): string {
   const layer = (perDegree: number) => `${(-longitude * perDegree).toFixed(1)}px ${(latitude * perDegree).toFixed(1)}px`

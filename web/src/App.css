@@ -1347,6 +1347,36 @@
   pointer-events: none;
   background-repeat: repeat;
   opacity: 0.9;
+  /* Stars come out gradually beyond the globe's glow (--globe-limb: its radius). */
+  mask-image: radial-gradient(
+    circle at 50% 50%,
+    transparent calc(var(--globe-limb, 0px) * 1.08),
+    #000 calc(var(--globe-limb, 0px) * 1.7)
+  );
+}
+
+/* Light from the globe's edge fading into the sky. Sized to 1.6 globe radii (GLOW_REACH),
+   so the globe's outline is at 62.5%; the solid middle sits behind the globe itself. */
+.globe-glow {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    circle closest-side,
+    rgb(12, 20, 27) 0%,
+    rgb(12, 20, 27) 62%,
+    rgba(125, 205, 235, 0.13) 62.5%,
+    rgba(120, 200, 232, 0.085) 65%,
+    rgba(112, 192, 228, 0.05) 69%,
+    rgba(105, 185, 222, 0.027) 75%,
+    rgba(100, 180, 220, 0.012) 83%,
+    rgba(100, 180, 220, 0.004) 91%,
+    transparent 100%
+  );
 }
 
 /* Glow behind the 3D globe; the deck.gl canvas above it is transparent. */
@@ -1359,9 +1389,12 @@
   pointer-events: none;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle, rgba(14, 24, 32, 0.95) 0%, rgba(14, 24, 32, 0.95) 69%, transparent 70.5%);
+  /* Echoes only: the dark backing behind the floating dots and its ring fade out on
+     the world globe (--atmosphere-ring), whose dots lie on the ground. */
+  opacity: var(--atmosphere-ring, 1);
 }
 
-/* The glowing ring round the globe; it fades out on the world globe (--atmosphere-ring). */
+/* The glowing ring round the dot cloud. */
 .globe-atmosphere::after {
   content: '';
   position: absolute;
@@ -1375,7 +1408,6 @@
     transparent 82%
   );
   box-shadow: 0 0 120px 10px rgba(110, 220, 200, 0.06);
-  opacity: var(--atmosphere-ring, 1);
 }
 
 /* 3D only: fame height on/off. */
