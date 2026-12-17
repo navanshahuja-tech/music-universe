@@ -849,9 +849,30 @@ export function orderedLabelTraits(
 }
 
 /**
+ * Remembers the names placed last time, for the next placement (sticky names). Kept
+ * outside React's state on purpose: a new placement must not trigger another render.
+ */
+export function labelMemory<T>() {
+  let last: PlacedLabels<T> = { labels: [], left: new Set() }
+  return {
+    previous: () => last,
+    remember: (placed: PlacedLabels<T>) => {
+      last = placed
+      return placed
+    },
+  }
+}
+
+/** A name already shown competes as if it ranked this many times higher (sticky names). */
+const STICKY_BOOST = 16
+/** Overlap a name already shown may have, in pixels on each edge, before it is dropped. */
+const STICKY_LEEWAY = 4
+
+/**
  * Overlap-free label placement for the globe: same rules as the 2D map (priority
  * artists first, then by size score; never under the floating panels), using the
- * globe projection and skipping the far side.
+ * globe projection and skipping the far side. Names shown last time (`previous`) are
+ * sticky: they keep their place while they fit.
  */
 export function placeGlobeLabels({
   priority,
@@ -870,6 +891,8 @@ export function placeGlobeLabels({
   obstacles,
   include,
   maxLabels,
+  previous,
+  orderIndex,
 }: {
   /** Labelled first, regardless of the filter (selection and its similar artists). */
   priority: MapPoint[]
@@ -899,6 +922,10 @@ export function placeGlobeLabels({
   obstacles: Rect[]
   include: (band: MapPoint) => boolean
   maxLabels: number
+  /** The names shown last time: they stay while they fit (sticky names). */
+  previous?: PlacedLabels<MapPoint>
+  /** Index of each artist in `ordered`, for the names in `previous`. */
+  orderIndex?: Map<string, number>
 }): PlacedLabels<MapPoint> {
   const grid = new LabelGrid(obstacles)
   const labels: MapPoint[] = []
@@ -948,27 +975,62 @@ export function placeGlobeLabels({
   // Same facing cut-off as makeGlobeProjector (minFacing 0.15) and the reach test.
   const threshold = Math.max(minDot, 0.15)
   const { lift, radius: baseRadius, width: labelWidth } = orderedTraits
-  for (let index = 0; index < ordered.length; index += 1) {
-    if (labels.length >= maxLabels) break
+  // Screen position of ordered[index] into `screen`, or false when it cannot be seen.
+  const screen = new Float64Array(2)
+  const toScreen = (index: number) => {
     const k = index * 3
     // NaN (unplaced) fails the comparison and is skipped too.
-    if (!(orderedUnits[k] * cx + orderedUnits[k + 1] * cy + orderedUnits[k + 2] * cz >= threshold)) {
-      continue
-    }
+    if (!(orderedUnits[k] * cx + orderedUnits[k + 1] * cy + orderedUnits[k + 2] * cz >= threshold)) return false
     const radius = ((baseAltitude + lift[index] * liftScale) / EARTH_RADIUS_METERS + 1) * DECK_GLOBE_RADIUS
     const wx = orderedWorld[k] * radius
     const wy = orderedWorld[k + 1] * radius
     const wz = orderedWorld[k + 2] * radius
     const w = m[3] * wx + m[7] * wy + m[11] * wz + m[15]
-    if (!(w > 0)) continue // behind the camera
+    if (!(w > 0)) return false // behind the camera
     const x = (m[0] * wx + m[4] * wy + m[8] * wz + m[12]) / w
     const y = (m[1] * wx + m[5] * wy + m[9] * wz + m[13]) / w
-    if (x < 0 || y < 9 || x > width || y > height - 9) continue
+    if (x < 0 || y < 9 || x > width || y > height - 9) return false
+    screen[0] = x
+    screen[1] = y
+    return true
+  }
+
+  // Sticky names: a name already on screen is tried as if it ranked STICKY_BOOST times
+  // higher, on the side it was on and with some leeway for overlaps. It stays while it
+  // is on screen and fits, and new names only fill the space around it, so turning or
+  // zooming the globe no longer reshuffles which names are shown.
+  const sticky: number[] = []
+  if (previous && orderIndex) {
+    for (const band of previous.labels) {
+      const index = orderIndex.get(band.id)
+      if (index !== undefined && !priorityIds.has(band.id)) sticky.push(index)
+    }
+    sticky.sort((a, b) => a - b)
+  }
+  const stickyIds = new Set(sticky.map((index) => ordered[index].id))
+  const placeSticky = (index: number) => {
+    const band = ordered[index]
+    if (!toScreen(index) || !include(band)) return
+    const keep = { onLeft: previous?.left.has(band.id) ?? false, leeway: STICKY_LEEWAY }
+    const slot = besideBox(grid, screen[0], screen[1], radiusAt(baseRadius[index]) + 4, labelWidth[index], width, keep)
+    if (!slot) return
+    grid.add(slot.box)
+    labels.push(band)
+    if (slot.onLeft) left.add(band.id)
+  }
+  let next = 0
+  for (let index = 0; index < ordered.length; index += 1) {
+    while (next < sticky.length && sticky[next] / STICKY_BOOST <= index && labels.length < maxLabels) {
+      placeSticky(sticky[next])
+      next += 1
+    }
+    if (labels.length >= maxLabels) break
+    if (!toScreen(index)) continue
     // Cheapest tests first: this runs for every artist facing the camera.
-    const slot = besideBox(grid, x, y, radiusAt(baseRadius[index]) + 4, labelWidth[index], width)
+    const slot = besideBox(grid, screen[0], screen[1], radiusAt(baseRadius[index]) + 4, labelWidth[index], width)
     if (!slot) continue
     const band = ordered[index]
-    if (priorityIds.has(band.id) || !include(band)) continue
+    if (priorityIds.has(band.id) || stickyIds.has(band.id) || !include(band)) continue
     grid.add(slot.box)
     labels.push(band)
     if (slot.onLeft) left.add(band.id)
