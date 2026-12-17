@@ -1339,6 +1339,16 @@
   }
 }
 
+/* Stars behind the 3D globe (lib/starfield): two repeating layers that drift as it turns. */
+.globe-stars {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: repeat;
+  opacity: 0.9;
+}
+
 /* Glow behind the 3D globe; the deck.gl canvas above it is transparent. */
 .globe-atmosphere {
   position: absolute;
@@ -1348,15 +1358,24 @@
   border-radius: 50%;
   pointer-events: none;
   transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(14, 24, 32, 0.95) 0%, rgba(14, 24, 32, 0.95) 69%, transparent 70.5%);
+}
+
+/* The glowing ring round the globe; it fades out on the world globe (--atmosphere-ring). */
+.globe-atmosphere::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(14, 24, 32, 0.95) 0%,
-    rgba(14, 24, 32, 0.95) 69%,
+    transparent 69%,
     rgba(120, 230, 205, 0.16) 70.5%,
     rgba(120, 230, 205, 0.05) 76%,
     transparent 82%
   );
   box-shadow: 0 0 120px 10px rgba(110, 220, 200, 0.06);
+  opacity: var(--atmosphere-ring, 1);
 }
 
 /* 3D only: fame height on/off. */

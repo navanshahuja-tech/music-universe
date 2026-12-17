@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import DeckGL from '@deck.gl/react'
 import { OrthographicView } from '@deck.gl/core'
 import { supabase } from './lib/supabase'
@@ -62,6 +62,7 @@ import {
   type GlobeKind,
   type WorldBase,
 } from './lib/worldGlobe'
+import { starOffsets, starTiles } from './lib/starfield'
 import { morphProgress } from './lib/artistPointsLayer'
 import {
   ERAS,
@@ -629,6 +630,8 @@ function App() {
   const [morph, setMorph] = useState(0)
   const [morphing, setMorphing] = useState(false)
   const morphRef = useRef(0)
+  // The starry background, drawn once (lib/starfield).
+  const stars = useMemo(() => starTiles(), [])
   const morphFrameRef = useRef<number | null>(null)
   // World globe rotation, toggled by the compass: north up (turns on its axis), or
   // free (rolls any way, two-finger twist turns it). The music universe is always free.
@@ -1418,8 +1421,11 @@ function App() {
         (1 - morph)
       : 0
   // The atmosphere glow follows the same fade as fame height, whether or not that is on.
+  // The world globe has no atmosphere: its dots lie on the ground, and the glow fades
+  // out (and back in) with the morph between the globes.
   const atmosphere = globeViewState
-    ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height)))
+    ? fameLiftScale(effectiveZoom(globeViewState), globeFitZoom(Math.min(stageSize.width, stageSize.height))) *
+      (1 - morph)
     : 0
   const liftOf = useCallback(
     (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
@@ -2749,15 +2755,30 @@ function App() {
             )}
           </div>
         )}
+        {viewMode === '3d' && stars && globeViewState && (
+          // Stars behind the globe, drifting a little as it turns (lib/starfield).
+          <div
+            className="globe-stars"
+            aria-hidden="true"
+            style={{
+              backgroundImage: `url(${stars.near.url}), url(${stars.far.url})`,
+              backgroundSize: `${stars.near.width}px ${stars.near.height}px, ${stars.far.width}px ${stars.far.height}px`,
+              backgroundPosition: starOffsets(globeViewState.longitude, globeViewState.latitude),
+            }}
+          />
+        )}
         {viewMode === '3d' && globePositions && globeViewState && (
           // Soft atmosphere behind the globe, sized to its on-screen radius.
           <div
             className="globe-atmosphere"
             aria-hidden="true"
-            style={{
-              width: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
-              height: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
-            }}
+            style={
+              {
+                width: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
+                height: 2 * pixelsPerRadian(effectiveZoom(globeViewState)),
+                '--atmosphere-ring': 1 - morph,
+              } as CSSProperties
+            }
           />
         )}
         {viewMode === '3d' && universePositions && globeViewState && (
