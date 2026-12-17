@@ -54,6 +54,16 @@ import { useHeldWhileMoving } from './lib/useHeldWhileMoving'
 import { useLabelFades } from './lib/labelFades'
 import { useDoubleTapDragZoom } from './lib/useDoubleTapDragZoom'
 import {
+  angleBetween,
+  MORPH_DURATION_MS,
+  morphDelay,
+  morphedPosition,
+  parseWorldPositions,
+  type GlobeKind,
+  type WorldBase,
+} from './lib/worldGlobe'
+import { morphProgress } from './lib/artistPointsLayer'
+import {
   ERAS,
   eraIndex,
   FAME_TIERS,
@@ -77,6 +87,8 @@ import {
   GLOBE_FOCUS_ZOOM,
   GLOBE_MAX_ZOOM,
   GLOBE_VIEW,
+  GLOBE_VIEW_NORTH_UP,
+  northAngle,
   globeFitZoom,
   makeGlobeProjector,
   pixelsPerRadian,
@@ -139,7 +151,13 @@ const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
+/** The compass's turn back to north up. */
+const COMPASS_TURN_MS = 650
+/** deck.gl's north-up globe stops short of the poles (web-mercator MAX_LATITUDE). */
+const MAX_NORTH_UP_LATITUDE = 85
+const smoothstep = (t: number) => t * t * (3 - 2 * t)
 const NO_LABELS: PlacedLabels<MapPoint> = { labels: [], left: new Set() }
+const NO_POSITIONS: ReadonlyMap<string, [number, number]> = new Map()
 const bandId = (band: MapPoint) => band.id
 /** How often globe labels are re-placed while the camera moves. */
 const LABEL_HOLD_MS = 150
@@ -596,9 +614,30 @@ function App() {
   // 3D globe (the default, applied with the URL once the map has loaded) or 2D map.
   // Each keeps its own camera.
   const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
-  const [globePositions, setGlobePositions] = useState<Map<string, [number, number]> | null>(
+  // The music-universe globe's positions (map_points_sphere.json).
+  const [universePositions, setUniversePositions] = useState<Map<string, [number, number]> | null>(
     null,
   )
+  // The world globe (lib/worldGlobe): artists with a city, around it, on a world map.
+  // `globeKind` is the globe chosen; `morph` runs from 0 (universe) to 1 (world) while
+  // the dots travel between them.
+  const [globeKind, setGlobeKind] = useState<GlobeKind>('universe')
+  const [worldPositions, setWorldPositions] = useState<Map<string, [number, number]> | null>(null)
+  const [worldBase, setWorldBase] = useState<WorldBase | null>(null)
+  const [worldLoading, setWorldLoading] = useState(false)
+  const [worldError, setWorldError] = useState('')
+  const [morph, setMorph] = useState(0)
+  const [morphing, setMorphing] = useState(false)
+  const morphRef = useRef(0)
+  const morphFrameRef = useRef<number | null>(null)
+  // World globe rotation, toggled by the compass: north up (turns on its axis), or
+  // free (rolls any way, two-finger twist turns it). The music universe is always free.
+  const [northUp, setNorthUp] = useState(true)
+  const worldNorthUp = globeKind === 'world' && northUp
+  // Positions of the globe that is showing (labels, rings, focus, framing): the world
+  // globe's once a morph to it has finished, else the music universe's.
+  const globePositions =
+    globeKind === 'world' && !morphing && worldPositions ? worldPositions : universePositions
   const [globeError, setGlobeError] = useState('')
   const globeRequestedRef = useRef(false)
   const [globeViewState, setGlobeViewState] = useState<GlobeState | null>(null)
@@ -714,7 +753,7 @@ function App() {
         bands.forEach((band, index) => {
           positions.set(band.id, [sphere.lonLat[index * 2], sphere.lonLat[index * 2 + 1]])
         })
-        setGlobePositions(positions)
+        setUniversePositions(positions)
       })
       .catch((error: unknown) => {
         globeRequestedRef.current = false
@@ -1321,6 +1360,8 @@ function App() {
 
   const currentZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
   // On the globe, dot sizes and the star/dust cut-off follow an equivalent 2D zoom.
+  // Screen pixels per km on the globe's surface (world globe country names).
+  const globePixelsPerKm = globeViewState ? pixelsPerRadian(effectiveZoom(globeViewState)) / 6371 : 0
   const globeSizeZoom = globeViewState
     ? sizeZoomForGlobe(effectiveZoom(globeViewState), Math.min(stageSize.width, stageSize.height), INITIAL_ZOOM)
     : INITIAL_ZOOM
@@ -1390,12 +1431,22 @@ function App() {
     },
     [globeLift, globePositions, liftOf],
   )
+  // The dots' own positions are always the music universe's; on the world globe the
+  // GPU moves them to `worldSpot` (lib/artistPointsLayer), so switching never
+  // recomputes all of them.
   const globeSurface = useCallback(
     (band: MapPoint): [number, number, number] => {
-      const position = globePositions?.get(band.id)
+      const position = universePositions?.get(band.id)
       return position ? [position[0], position[1], 0] : [0, 0, -1e7]
     },
-    [globePositions],
+    [universePositions],
+  )
+  const worldSpot = useCallback(
+    (band: MapPoint): [number, number, number] => {
+      const position = worldPositions?.get(band.id)
+      return position ? [position[0], position[1], 1] : [0, 0, 0]
+    },
+    [worldPositions],
   )
 
   const tasteLayer2d = useMemo(
@@ -1700,7 +1751,15 @@ function App() {
               position: globePosition,
               positionKey: `${globeLift}|${fameScale}`,
               surface: globeSurface,
-              surfaceKey: globePositions,
+              surfaceKey: universePositions ?? NO_POSITIONS,
+              world: {
+                position: worldSpot,
+                positionKey: worldPositions ?? NO_POSITIONS,
+                morph,
+                morphing,
+                base: worldBase,
+                pixelsPerKm: globePixelsPerKm,
+              },
               fameLift: (band: MapPoint) => fameLiftMeters(band.s),
               baseLift: globeLift,
               fameScale,
@@ -1721,6 +1780,12 @@ function App() {
       globeLift,
       globePosition,
       globeSurface,
+      worldSpot,
+      worldPositions,
+      worldBase,
+      morph,
+      morphing,
+      universePositions,
       labelCharacters,
       globePositions,
       globeSizeZoom,
@@ -1734,6 +1799,7 @@ function App() {
       favouriteRings,
       viewMode,
       deckEpoch,
+      globePixelsPerKm,
     ],
   )
 
@@ -1797,6 +1863,149 @@ function App() {
     }
     // The focus effect re-centres any current selection in the new view.
     setViewMode(mode)
+  }
+
+  // Loads the world globe's files the first time it is chosen.
+  const loadWorld = useCallback(async () => {
+    if (worldPositions && worldBase) return { positions: worldPositions }
+    const [file, base] = await Promise.all([
+      fetch(dataUrl('map_points_world.json')).then((response) => {
+        if (!response.ok) throw new Error(`Could not load the world map (${response.status})`)
+        return response.json()
+      }),
+      fetch(dataUrl('world_base.json')).then((response) => {
+        if (!response.ok) throw new Error(`Could not load the world map (${response.status})`)
+        return response.json() as Promise<WorldBase>
+      }),
+    ])
+    const positions = parseWorldPositions(file, bands.map((band) => band.id))
+    setWorldPositions(positions)
+    setWorldBase(base)
+    return { positions }
+  }, [bands, worldBase, worldPositions])
+
+  useEffect(() => () => {
+    if (morphFrameRef.current !== null) cancelAnimationFrame(morphFrameRef.current)
+  }, [])
+
+  /**
+   * Switches between the music-universe globe and the world globe: every dot travels
+   * to its other spot (artists without a city fade out on the way to the world). With
+   * an artist selected, the camera rides along with it, easing out and back in when
+   * it travels far; with none, the camera stays where it is.
+   */
+  const switchGlobe = async (kind: GlobeKind) => {
+    if (kind === globeKind || worldLoading) return
+    let world = worldPositions
+    if (kind === 'world' && (!worldPositions || !worldBase)) {
+      setWorldLoading(true)
+      setWorldError('')
+      try {
+        world = (await loadWorld()).positions
+      } catch (error) {
+        setWorldError(error instanceof Error ? error.message : 'Could not load the world map.')
+        return
+      } finally {
+        setWorldLoading(false)
+      }
+    }
+    cancelFlight()
+    if (morphFrameRef.current !== null) cancelAnimationFrame(morphFrameRef.current)
+    setHoveredBand(null)
+    setGlobeKind(kind)
+    setMorphing(true)
+    const from = morphRef.current
+    const to = kind === 'world' ? 1 : 0
+    const duration = MORPH_DURATION_MS * Math.abs(to - from)
+    // Camera: follow the selected artist if it has a spot on both globes.
+    const followed = selectedBand
+    const universe = followed ? universePositions?.get(followed.id) : undefined
+    const worldSpotOfFollowed = followed ? world?.get(followed.id) : undefined
+    const follow = followed && universe && worldSpotOfFollowed ? { id: followed.id, universe, world: worldSpotOfFollowed } : null
+    const [dx, dy] = focusOffset()
+    const startZoom = globeViewState ? effectiveZoom(globeViewState) : 0
+    const minZoom = globeFitZoom(Math.min(stageSize.width, stageSize.height))
+    // Ease out (up to 2.5 zoom levels, never past the whole globe) on long trips.
+    const dip = follow ? Math.min(2.5, angleBetween(follow.universe, follow.world) * 2.2, Math.max(0, startZoom - minZoom)) : 0
+    const delay = follow ? morphDelay(follow.id) : 0
+    // Turning north up on the way to a north-up world globe.
+    const startBearing = globeViewState?.bearing ?? 0
+    const levelBearing = kind === 'world' && northUp && Math.abs(startBearing) > 0.01
+    let start: number | null = null
+    const step = (now: number) => {
+      start ??= now
+      const progress = duration > 0 ? Math.min(1, (now - start) / duration) : 1
+      const value = from + (to - from) * progress
+      morphRef.current = value
+      setMorph(value)
+      const bearing = levelBearing ? startBearing * (1 - smoothstep(Math.min(1, progress * 1.6))) : undefined
+      if (bearing !== undefined && !follow) {
+        setGlobeViewState((current) => (current ? { ...current, bearing } : current))
+      }
+      if (follow) {
+        const [lon, lat] = morphedPosition(follow.id, follow.universe, follow.world, value)
+        const travelled = morphProgress(value, delay)
+        const zoom = startZoom - dip * Math.sin(Math.PI * (to === 1 ? travelled : 1 - travelled))
+        setGlobeViewState((current) => {
+          if (!current) return current
+          const nextBearing = bearing ?? current.bearing ?? 0
+          const [centreLon, centreLat] = offsetGlobeCenter(
+            lon,
+            lat,
+            deckZoom(zoom, lat),
+            nextBearing,
+            stageSize.width,
+            stageSize.height,
+            dx,
+            dy,
+          )
+          return {
+            ...current,
+            longitude: centreLon,
+            latitude: centreLat,
+            zoom: deckZoom(zoom, centreLat),
+            bearing: nextBearing,
+          }
+        })
+      }
+      if (progress < 1) {
+        morphFrameRef.current = requestAnimationFrame(step)
+      } else {
+        morphFrameRef.current = null
+        setMorphing(false)
+      }
+    }
+    morphFrameRef.current = requestAnimationFrame(step)
+  }
+
+  /**
+   * The compass: switches the world globe between north up and free rotation. Going
+   * north up turns the globe back upright (and off a pole) first, like Google Maps.
+   */
+  const toggleNorthUp = () => {
+    if (!northUp) {
+      cancelFlight()
+      let from: { bearing: number; latitude: number } | null = null
+      let start: number | null = null
+      const step = (now: number) => {
+        start ??= now
+        const progress = Math.min(1, (now - start) / COMPASS_TURN_MS)
+        const eased = smoothstep(progress)
+        setGlobeViewState((current) => {
+          if (!current) return current
+          from ??= { bearing: current.bearing ?? 0, latitude: current.latitude }
+          const latitude = Math.max(-MAX_NORTH_UP_LATITUDE, Math.min(MAX_NORTH_UP_LATITUDE, from.latitude))
+          return {
+            ...current,
+            bearing: from.bearing * (1 - eased),
+            latitude: from.latitude + (latitude - from.latitude) * eased,
+          }
+        })
+        flightRef.current = progress < 1 ? requestAnimationFrame(step) : null
+      }
+      flightRef.current = requestAnimationFrame(step)
+    }
+    setNorthUp(!northUp)
   }
 
   const clearSearch = () => {
@@ -2541,10 +2750,56 @@ function App() {
             }}
           />
         )}
+        {viewMode === '3d' && universePositions && globeViewState && (
+          <div className="globe-switch" role="group" aria-label="Globe">
+            {(
+              [
+                ['universe', 'Echoes'],
+                ['world', 'Origins'],
+              ] as const
+            ).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                className={`globe-switch-option ${globeKind === kind ? 'active' : ''}`}
+                aria-pressed={globeKind === kind}
+                onClick={() => void switchGlobe(kind)}
+              >
+                {kind === 'world' && worldLoading ? 'Loading…' : label}
+              </button>
+            ))}
+            <span className={`globe-switch-thumb ${globeKind}`} aria-hidden="true" />
+          </div>
+        )}
+        {viewMode === '3d' && globeKind === 'world' && globeViewState && (
+          <button
+            type="button"
+            className={`globe-compass ${northUp ? 'north-up' : 'free'}`}
+            aria-pressed={northUp}
+            aria-label={northUp ? 'North up: on. Switch to free rotation' : 'Free rotation: on. Switch to north up'}
+            title={northUp ? 'North up — click for free rotation' : 'Free rotation — click for north up'}
+            onClick={toggleNorthUp}
+          >
+            <svg
+              viewBox="0 0 40 40"
+              aria-hidden="true"
+              style={{ transform: `rotate(${northAngle(globeViewState, stageSize.width, stageSize.height)}deg)` }}
+            >
+              <path className="globe-compass-north" d="M20 5 L25.5 20 L14.5 20 Z" />
+              <path className="globe-compass-south" d="M20 35 L25.5 20 L14.5 20 Z" />
+              <circle cx="20" cy="20" r="2" />
+            </svg>
+          </button>
+        )}
+        {worldError && (
+          <div className="globe-switch-error" role="alert">
+            {worldError}
+          </div>
+        )}
         {!loading && !loadError && (viewMode === '2d' || (globePositions && globeViewState)) && (
           <DeckGL
             key={viewMode === '3d' ? `3d-${deckRecovery.epoch}` : '2d'}
-            views={viewMode === '3d' ? GLOBE_VIEW : MAP_VIEW}
+            views={viewMode === '3d' ? (worldNorthUp ? GLOBE_VIEW_NORTH_UP : GLOBE_VIEW) : MAP_VIEW}
             layers={viewMode === '3d' ? globeLayers : layers}
             viewState={viewMode === '3d' && globeViewState ? globeViewState : viewState}
             // A fingertip covers far more than a small dot: on touch screens a tap

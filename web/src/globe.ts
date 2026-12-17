@@ -39,6 +39,9 @@ function cross(a: Vec3, b: Vec3): Vec3 {
  * drag by restoring the camera-frame horizontal axis (position × right, using
  * deck.gl's own tangent basis), so the globe can be rolled in any direction, over the
  * poles, and keeps spinning freely after a flick.
+ *
+ * With the controller option `northUp` (GLOBE_VIEW_NORTH_UP) deck.gl's lock is kept
+ * instead: north stays up and the globe turns on its own axis.
  */
 export class FreeGlobeController extends GlobeController {
   /**
@@ -55,6 +58,45 @@ export class FreeGlobeController extends GlobeController {
     } finally {
       this.inertia = inertia
     }
+  }
+
+  /** The pinch's start: finger angle and bearing, for the two-finger twist. */
+  private twist: { rotation: number; bearing: number } | null = null
+  /** Bearing to apply to the pinch's next view state, while twisting. */
+  private twistBearing: number | null = null
+
+  get options(): { northUp?: boolean; twist?: boolean } {
+    return (this as unknown as { props?: { northUp?: boolean; twist?: boolean } }).props ?? {}
+  }
+
+  protected _onPinchStart(event: Parameters<GlobeController['_onPinchStart']>[0]) {
+    const started = super._onPinchStart(event)
+    const bearing = (this as unknown as { props: { bearing?: number } }).props.bearing ?? 0
+    this.twist = started && this.options.twist ? { rotation: event.rotation, bearing } : null
+    return started
+  }
+
+  /**
+   * Two-finger twist turns the globe about the centre of the view (free rotation only).
+   * deck.gl's own touchRotate pivots about the fingers, which on a globe also drags the
+   * centre sideways; here only the bearing changes.
+   */
+  protected _onPinch(event: Parameters<GlobeController['_onPinch']>[0]) {
+    const twist = this.twist
+    this.twistBearing = twist ? twist.bearing + (twist.rotation - event.rotation) : null
+    try {
+      return super._onPinch(event)
+    } finally {
+      this.twistBearing = null
+    }
+  }
+
+  updateViewport(...args: Parameters<GlobeController['updateViewport']>) {
+    if (this.twistBearing !== null) {
+      const state = args[0] as unknown as { _getUpdatedState: (props: { bearing: number }) => unknown }
+      args[0] = state._getUpdatedState({ bearing: this.twistBearing }) as typeof args[0]
+    }
+    return super.updateViewport(...args)
   }
 
   /** Recent pointer positions during a drag, for the release speed. */
@@ -210,7 +252,7 @@ export class FreeGlobeController extends GlobeController {
       panStart(params: unknown) {
         const next = super.panStart(params)
         const state = next.getState()
-        if (!state.startPanLockBearing) return next
+        if (!state.startPanLockBearing || (self as unknown as FreeGlobeController).options.northUp) return next
         const { longitude, latitude, bearing = 0 } = this.getViewportProps()
         const phi = (latitude * Math.PI) / 180
         const lambda = (longitude * Math.PI) / 180
@@ -322,12 +364,40 @@ export function releaseVelocity(
 }
 
 // farZMultiplier: artists lifted by fame can sit beyond the default far plane near the rim.
+// Free rotation: drag rolls the globe any way, and a two-finger twist turns it.
+/** FreeGlobeController's own options, next to deck.gl's. */
+type ViewController = NonNullable<ConstructorParameters<typeof GlobeView>[0]>['controller']
+type FreeGlobeOptions = Extract<ViewController, { type?: unknown }> & { northUp?: boolean; twist?: boolean }
+
 export const GLOBE_VIEW = new GlobeView({
   id: 'globe',
-  controller: { type: FreeGlobeController, inertia: 400 },
+  controller: { type: FreeGlobeController, inertia: 400, twist: true } as FreeGlobeOptions,
   resolution: 5,
   farZMultiplier: 2,
 })
+
+// North up: the globe turns on its axis and never rolls (the compass toggles this).
+export const GLOBE_VIEW_NORTH_UP = new GlobeView({
+  id: 'globe',
+  controller: { type: FreeGlobeController, inertia: 400, northUp: true, dragRotate: false } as FreeGlobeOptions,
+  resolution: 5,
+  farZMultiplier: 2,
+})
+
+/**
+ * Screen angle of north at the centre of the view, in degrees clockwise from straight
+ * up: what the compass needle shows.
+ */
+export function northAngle(state: { longitude: number; latitude: number; zoom: number; bearing?: number }, width: number, height: number): number {
+  if (!width || !height) return 0
+  const viewport = new GlobeViewport({ ...state, bearing: state.bearing ?? 0, width, height })
+  const latitude = Math.max(-89, Math.min(89, state.latitude))
+  const step = latitude > 88 ? -0.5 : 0.5
+  const [x0, y0] = viewport.project([state.longitude, latitude])
+  const [x1, y1] = viewport.project([state.longitude, latitude + step])
+  const angle = (Math.atan2(x1 - x0, -(y1 - y0)) * 180) / Math.PI
+  return step < 0 ? angle + 180 : angle
+}
 
 const MAX_LATITUDE = 85.051129
 
