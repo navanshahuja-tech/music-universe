@@ -1350,8 +1350,8 @@
   /* Stars come out gradually beyond the globe's glow (--globe-limb: its radius). */
   mask-image: radial-gradient(
     circle at 50% 50%,
-    transparent calc(var(--globe-limb, 0px) * 1.08),
-    #000 calc(var(--globe-limb, 0px) * 1.7)
+    transparent calc(var(--globe-limb, 0px) * 1.08 * var(--star-clear, 1)),
+    #000 calc(var(--globe-limb, 0px) * 1.7 * var(--star-clear, 1))
   );
 }
 
