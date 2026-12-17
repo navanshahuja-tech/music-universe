@@ -494,32 +494,14 @@ const GLOBE_VIEW_COMPUTE = `
 `
 
 /**
- * Makes the globe read as a ball rather than a flat disc.
- *
- * - `surface`: soft lighting from the upper left, darker toward the far edge, with a
- *   faint teal rim where the surface turns away.
- * - `atmosphere`: for a slightly larger shell drawn over the surface; it shows only
- *   near the shell's own edge, as a glow just inside and outside the globe's rim.
+ * Makes the globe read as a ball rather than a flat disc: soft lighting from the upper
+ * left, darker toward the far edge, with a faint teal rim where the surface turns away.
+ * The glow round the globe is drawn behind it in CSS (App.css .globe-glow).
  */
-export class GlobeShading extends LayerExtension<{ mode: 'surface' | 'atmosphere' }> {
+export class GlobeShading extends LayerExtension {
   static extensionName = 'GlobeShading'
 
-  getShaders(this: unknown, extension: GlobeShading) {
-    const color =
-      extension.opts.mode === 'surface'
-        ? `
-          float diffuse = max(dot(n, normalize(vGlobeLight)), 0.0);
-          float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 3.0);
-          float sheen = pow(diffuse, 14.0);
-          color.rgb = color.rgb * (0.3 + 1.6 * diffuse) + vec3(0.07, 0.13, 0.16) * sheen
-            + vec3(0.09, 0.30, 0.36) * rim * 0.5;
-        `
-        : `
-          // Brightest at the shell's edge (facing 0), gone by facing 0.45; the far half
-          // (facing < 0) never shows.
-          float glow = facing <= 0.0 ? 0.0 : pow(1.0 - smoothstep(0.0, 0.45, facing), 2.2);
-          color.a *= glow * smoothstep(0.0, 0.05, facing);
-        `
+  getShaders() {
     return {
       inject: {
         'vs:#decl': GLOBE_VIEW_DECLARATIONS,
@@ -528,15 +510,16 @@ export class GlobeShading extends LayerExtension<{ mode: 'surface' | 'atmosphere
         'fs:DECKGL_FILTER_COLOR': `
           vec3 n = normalize(vGlobeNormal);
           float facing = dot(n, normalize(vGlobeView));
-          ${color}
+          float diffuse = max(dot(n, normalize(vGlobeLight)), 0.0);
+          float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 3.0);
+          float sheen = pow(diffuse, 14.0);
+          color.rgb = color.rgb * (0.3 + 1.6 * diffuse) + vec3(0.07, 0.13, 0.16) * sheen
+            + vec3(0.09, 0.30, 0.36) * rim * 0.5;
         `,
       },
     }
   }
 }
-
-/** Atmosphere shell height, as a share of the globe radius. */
-export const ATMOSPHERE_HEIGHT = 0.06
 
 /**
  * Depth cue for the artists on the globe: dots toward the rim (turning away from the
