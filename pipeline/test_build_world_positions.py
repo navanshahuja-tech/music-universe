@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -11,9 +12,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_world_positions import (  # noqa: E402
+    COUNTRY_POINTS,
     city_in_country,
     cloud_offsets,
     cloud_radius_km,
+    country_spot,
     layout,
     parse_point,
 )
@@ -71,3 +74,14 @@ def test_city_in_country():
     assert city_in_country("XW", {"IN"})
     assert city_in_country("GB", set())
     assert city_in_country("PS", {"IL", "PS"})
+
+
+def test_country_spot():
+    points = json.loads(COUNTRY_POINTS.read_text(encoding="utf-8"))
+    key, (lon, lat), name = country_spot("GB", points)
+    assert key == "country:GB" and name == "United Kingdom"
+    assert -8 < lon < 2 and 50 < lat < 59
+    # A Soviet artist goes to Russia; an unknown code nowhere.
+    assert country_spot("SU", points)[0] == "country:RU"
+    assert country_spot("ZZ", points) is None
+    assert country_spot(None, points) is None

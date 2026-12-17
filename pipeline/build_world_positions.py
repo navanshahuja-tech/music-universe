@@ -107,6 +107,22 @@ def city_in_country(artist_country: str | None, city_countries: set[str]) -> boo
     return any(artist & country_family(code) for code in city_countries)
 
 
+# Where a former country's artists go when placed by country.
+FORMER_COUNTRY_SPOT = {"SU": "RU", "YU": "RS", "CS": "RS", "XC": "CZ", "XG": "DE", "DD": "DE"}
+# Natural Earth 1:50m label points by ISO code: [lon, lat, name] (made from
+# ne_50m_admin_0_countries.geojson, the same points the world globe writes names at).
+COUNTRY_POINTS = Path(__file__).resolve().parent / "country_points.json"
+
+
+def country_spot(code: str | None, points: Mapping[str, list]) -> tuple[str, tuple[float, float], str] | None:
+    """The cloud an artist placed by country joins: (key, lon/lat, country name)."""
+    if not code:
+        return None
+    code = FORMER_COUNTRY_SPOT.get(code.upper(), code.upper())
+    point = points.get(code)
+    return (f"country:{code}", (float(point[0]), float(point[1])), str(point[2])) if point else None
+
+
 def parse_point(literal: str) -> tuple[float, float] | None:
     """(lon, lat) from a WKT literal such as 'Point(-0.1275 51.507222222)'."""
     match = POINT.search(literal or "")
@@ -337,6 +353,8 @@ def main() -> None:
     coord_of_city: dict[str, tuple[float, float]] = {}
     names: dict[str, str] = {}
     abroad: list[tuple[str, str, str]] = []
+    by_country = 0
+    country_points = json.loads(COUNTRY_POINTS.read_text(encoding="utf-8"))
     for artist_id, city, mbid, _source, qid, country in rows:
         if mbid and mbid in by_mbid:
             key = f"mb:{mbid}"
@@ -349,11 +367,17 @@ def main() -> None:
             coord = (lon, lat)
         else:
             continue
-        # A city outside the artist's country is usually a birthplace abroad: leave
-        # the artist off the world globe rather than show them in the wrong country.
+        # A city outside the artist's country is usually a birthplace abroad: place
+        # the artist by country instead (at the country's label point), not in the
+        # wrong country.
         if not city_in_country(country, city_countries):
             abroad.append((artist_id, city, f"{country} vs {'/'.join(sorted(city_countries))}"))
-            continue
+            spot = country_spot(country, country_points)
+            if spot:
+                key, coord, city = spot
+                by_country += 1
+            else:
+                continue
         coord_of_city[key] = coord
         city_of[artist_id] = key
         names[key] = city
@@ -368,8 +392,9 @@ def main() -> None:
         f"| On the map | {len(ids):,} |",
         f"| With a city | {len(rows):,} |",
         f"| Placed on the world globe | {placed:,} ({placed / len(ids):.1%}) |",
-        f"| City outside the artist's country (not placed) | {len(abroad):,} |",
-        f"| City without coordinates (not placed) | {len(rows) - placed - len(abroad):,} |",
+        f"| City outside the artist's country: placed at their country instead | {by_country:,} |",
+        f"| City outside the artist's country, country unknown (not placed) | {len(abroad) - by_country:,} |",
+        f"| City without coordinates (not placed) | {len(rows) - placed - (len(abroad) - by_country):,} |",
         "",
         f"{len(sizes):,} cities. Largest: "
         + ", ".join(f"{names[key]} ({n}, {cloud_radius_km(n):.0f} km)" for key, n in top),
