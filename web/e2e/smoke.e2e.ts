@@ -253,7 +253,7 @@ test('the map is the globe only, with a profile menu last in the top bar', async
   const sphere = page.waitForRequest(/map_points_sphere\.json/)
   await page.goto('/?view=2d')
   await sphere
-  await expect(page.locator('.globe-atmosphere')).toBeVisible()
+  await expect(page.locator('.globe-glow')).toBeVisible()
   await expect(page).not.toHaveURL(/view=2d/)
   await expect(page.getByRole('group', { name: 'Map view' })).toHaveCount(0)
   await expect(page.getByText(/\b[23]D\b/)).toHaveCount(0)
