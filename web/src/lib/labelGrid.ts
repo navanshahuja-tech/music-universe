@@ -74,6 +74,10 @@ export type PlacedLabels<T> = { labels: T[]; left: Set<string> }
  * room, else left of it (on narrow phone screens the right side is often taken by a
  * neighbour's name). `offset` is the gap from the dot's centre to the text.
  * The box is not added to the grid.
+ *
+ * A name already on screen passes `keep`: it tries the side it was on first, and its
+ * overlap test allows `keep.leeway` pixels on each edge, so a name does not flicker
+ * off and on while the globe turns past a borderline overlap.
  */
 export function besideBox(
   grid: LabelGrid,
@@ -82,18 +86,26 @@ export function besideBox(
   offset: number,
   labelWidth: number,
   stageWidth: number,
+  keep?: { onLeft: boolean; leeway: number },
 ): { box: Rect; onLeft: boolean } | null {
   const top = y - 9
   const bottom = y + 9
-  const start = x + offset
-  if (start + labelWidth <= stageWidth) {
+  const slack = keep?.leeway ?? 0
+  const fits = (box: Rect) =>
+    !grid.collides(
+      slack ? { left: box.left + slack, top: box.top + slack, right: box.right - slack, bottom: box.bottom - slack } : box,
+    )
+  const right = (): { box: Rect; onLeft: boolean } | null => {
+    const start = x + offset
+    if (start + labelWidth > stageWidth) return null
     const box = { left: start, top, right: start + labelWidth, bottom }
-    if (!grid.collides(box)) return { box, onLeft: false }
+    return fits(box) ? { box, onLeft: false } : null
   }
-  const end = x - offset
-  if (end - labelWidth >= 0) {
+  const left = (): { box: Rect; onLeft: boolean } | null => {
+    const end = x - offset
+    if (end - labelWidth < 0) return null
     const box = { left: end - labelWidth, top, right: end, bottom }
-    if (!grid.collides(box)) return { box, onLeft: true }
+    return fits(box) ? { box, onLeft: true } : null
   }
-  return null
+  return keep?.onLeft ? (left() ?? right()) : (right() ?? left())
 }

@@ -92,6 +92,7 @@ import {
   northAngle,
   globeFitZoom,
   globeLimbRadius,
+  labelMemory,
   stopGlobeGlides,
   makeGlobeProjector,
   pixelsPerRadian,
@@ -1599,6 +1600,13 @@ function App() {
   // While the camera moves, labels are re-placed for a held view a few times a second
   // instead of on every frame (see useHeldWhileMoving).
   const labelView = useHeldWhileMoving(globeViewState, cameraMoving, LABEL_HOLD_MS)
+  // Rank of each artist in bandsByPopularity, for sticky names.
+  const popularityIndex = useMemo(
+    () => new Map(bandsByPopularity.map((band, index) => [band.id, index])),
+    [bandsByPopularity],
+  )
+  // The names placed last time: they stay while they fit (globe.ts sticky names).
+  const [shownGlobeLabels] = useState(() => labelMemory<MapPoint>())
   const globeLabels = useMemo(() => {
     if (viewMode !== '3d' || !globePositions || !labelView) return NO_LABELS
     if (!stageSize.width || !stageSize.height) return NO_LABELS
@@ -1616,7 +1624,7 @@ function App() {
           return point ? [tasteMarkerRect(point[0], point[1])] : []
         })
       : []
-    return placeGlobeLabels({
+    const placed = placeGlobeLabels({
       priority: [
         ...(selectedBand ? [selectedBand, ...nearestNeighbors] : []),
         ...(tasteShown ? tastePicks : []),
@@ -1636,9 +1644,14 @@ function App() {
       obstacles: markers.length ? [...overlayRects, ...markers] : overlayRects,
       include: matchesAll,
       maxLabels: MAX_LABELS,
+      previous: shownGlobeLabels.previous(),
+      orderIndex: popularityIndex,
     })
+    return shownGlobeLabels.remember(placed)
   }, [
     bandsByPopularity,
+    popularityIndex,
+    shownGlobeLabels,
     matchesAll,
     globePositions,
     globeOrderedUnits,
