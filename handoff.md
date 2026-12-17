@@ -26,10 +26,11 @@ Rounds of work so far:
 15. **Smooth globe** (PRs #87 and #88, 2026-12-16): the globe glides after a flick and slows to a stop, and artist names fade in and out instead of popping.
 16. **Artist cities** (PRs #90–#93, 2026-12-17): `city`, `city_mbid` and `city_source` columns on `public.bands`, filled from MusicBrainz areas and then Wikidata. 95,129 of 155,000 artists have a city.
 17. **World globe "Origins"** (PR #94, 2026-12-17): a second globe with artists around their home cities, a switch to morph between it and the similarity globe ("Echoes"), a north-up compass and country names.
+18. **World globe fixes** (PR #95, 2026-12-17): dots on the ground on the world globe, artists whose city is abroad placed by their own country, and no similarity lines to artists without a spot.
 
 ## Latest session (2026-12-17): artist cities and the world globe
 
-**Status:** PRs #90–#93 are merged; the migration and backfills ran on production. **PR #94 (world globe)** was opened on 2026-12-17. The user tested it on the test site and asked to merge it once its checks pass; at the time of writing the web checks were still running. If it isn't merged, check its CI and merge when green (the user already said yes).
+**Status:** all merged and live on www.mymusicuniverse.com: PRs #90–#93 (cities; the migration and backfills ran on production), PR #94 (world globe) and PR #95 (world globe fixes). The user checked each on the test site first.
 
 - **Cities (PRs #90–#93):**
   - The monthly sync keeps each artist's MusicBrainz area. Area types come from the MusicBrainz area dump, because artist dump areas have a null type.
@@ -37,7 +38,9 @@ Rounds of work so far:
 - **World positions** (`pipeline/build_world_positions.py`, workflow `.github/workflows/world-positions.yml`):
   - City coordinates come from Wikidata P625, found by MusicBrainz area id (P982), or by the artist's P740/P19 place for Wikidata cities. This needs Actions, because the cloud session can't reach Wikidata or the DB directly.
   - Each city's artists form a small cloud (radius 2 + 1.3·√n km). The cloud keeps their layout from the similarity globe, so genres stay grouped.
-  - Output: `web/public/map_points_world.json`, in the same order as `map_points_sphere.json`, with null for no city. 94,989 placed around 13,133 cities; 140 artists with a city could not be placed.
+  - Output: `web/public/map_points_world.json`, in the same order as `map_points_sphere.json`, with null for no city. 94,989 placed (run 50049517855); 140 artists with a city could not be placed (no coordinates).
+  - **Country check (PR #95):** each city's country comes from Wikidata (P17 → P297) and is compared with the artist's `country` (`city_in_country`). Former countries (SU, YU, CS, XC, XG/DD) and territories (PR, HK, GL, …) count as matches. MusicBrainz often gives a person's birthplace as their area, so e.g. Cliff Richard (GB) had Lucknow and Freddie Mercury (GB) Stone Town.
+  - **Placed by country:** the 3,788 artists whose city is outside their country join a cloud for their own country (`country_spot`). It sits at the country's Natural Earth label point (`pipeline/country_points.json`: lon, lat, name, span_km), moved south by 1.2 × cloud radius + 0.2 × the country's size, so the country's name, written at that point, stays readable. The database is unchanged; only the map file applies this.
   - The workflow runs on push to `claude/world-globe-**` or by hand, and commits the file back to the branch. Re-run it after a monthly sync adds cities.
 - **World map** (`tools/build_world_base.py` → `web/public/world_base.json`, 340 KB gzipped): Natural Earth 1:50m land, country borders and country label points (public domain). The script takes the three downloaded geojson files as arguments.
 - **Morph** (`web/src/lib/worldGlobe.ts`, `web/src/lib/artistPointsLayer.ts`, `switchGlobe` in `web/src/App.tsx`):
@@ -55,7 +58,10 @@ Rounds of work so far:
   - Normal case, all one size (12 px with the whole globe in view, up to 16 px close in, `countryFontPixels`).
   - A name fades in once its country is wide enough on screen to hold it (`countryLabelAlpha`).
   - Names lie flat on the globe (`billboard: false`) in dark ink. deck.gl draws flat text on the globe upside down, so `getAngle: 180` turns it upright.
-- **Ideas raised but not done:** whether the fame height should lift dots off the world map, and neighbouring city clouds overlapping in dense regions.
+- **Dots on the ground (PR #95):** `fameScale` in `App.tsx` is multiplied by `1 - morph`, so dots settle onto the world map as they morph there and rise again on the way back. Names on the world globe are placed with no fame lift.
+- **Similarity lines (PR #95):** on either globe, lines go only to similar artists who have a spot on the globe showing; before, a neighbour with no city got a line ending in empty space (e.g. Shah Rukh Khan). The side panel still lists all similar artists.
+- **CI note:** on PR #95 the e2e test "a first visit shows the tutorial once" timed out once (the canvas did not show within 5 s after the reload on the runner). It passed locally and on the one re-run. If it fails again, look at that 5 s wait.
+- **Idea raised but not done:** neighbouring city clouds overlap in dense regions (for example southern England).
 
 ## Latest session (2026-12-16): smooth globe
 
@@ -110,7 +116,7 @@ Rounds of work so far:
 
 ## 2. Current state
 
-Everything on `main` is merged and live: PRs #1–#93. PR #94 (world globe) is open and set to merge once its checks pass (see Latest session).
+Everything on `main` is merged and live: PRs #1–#95. Nothing is waiting for review.
 
 **Redesign (paused, not merged):** the Apple-style redesign is on branch `claude/eloquent-bell-ug4gzz`, 3 commits ahead of `main`:
 - `82bbde6`: blue accent, system font, frosted panels, sentence case;
@@ -121,7 +127,7 @@ Before merging that branch, fold its `HANDOFF.md` into this `handoff.md` and del
 
 The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was started that session (more colour tokens such as `--gold` and `--festival` in `index.css`, sentence-case labels, and light/dark tutorial screenshots), but it was **not saved**: it lived only in the cloud container. Redo it from the redesign branch's next steps.
 
-**Test site:** https://preview.music-universe.pages.dev currently shows the world globe branch `claude/world-globe-1797492728` (PR #94), not the redesign. To show the redesign again, run Actions → "Deploy to Cloudflare Pages" → Run workflow on `claude/eloquent-bell-ug4gzz`.
+**Test site:** https://preview.music-universe.pages.dev currently shows the world globe fixes branch `claude/world-ground-1797507663` (the same code as `main`), not the redesign. To show the redesign again, run Actions → "Deploy to Cloudflare Pages" → Run workflow on `claude/eloquent-bell-ug4gzz`.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -271,9 +277,9 @@ The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was s
 
 1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat again on 2026-12-16.
 2. **World globe follow-ups, if the user wants them:**
-   - Confirm PR #94 merged and the live site shows the Echoes / Origins switch.
-   - The fame height lifts dots off the world map; maybe keep them on the ground there.
+   - Check on the live site that the Echoes / Origins switch, the compass, the country names, and Cliff Richard in the UK all show.
    - Neighbouring city clouds overlap in dense regions (for example southern England).
+   - Optional: clear or correct the 3,788 foreign cities in the database itself (writes need the user's approval).
    - Re-run "World positions" after a monthly sync adds cities.
 3. **Globe follow-ups, if the user wants them:**
    - Zooming (wheel or trackpad pinch) is still not as smooth as the rotation; the user mentioned it before the glide work.
