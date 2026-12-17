@@ -1,7 +1,8 @@
-import { ArcLayer, LineLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
+import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, type RGB } from './genres'
 import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
+import { morphDelay, type WorldBase } from './lib/worldGlobe'
 
 export type MapPoint = {
   id: string
@@ -85,6 +86,19 @@ type MapLayerOptions = {
     fameScale: number
     /** Strength of the atmosphere glow (0–1): full over the whole globe, gone up close. */
     atmosphere: number
+    /**
+     * The world globe (lib/worldGlobe): each dot's spot there, how far the dots have
+     * morphed towards it (0 universe – 1 world) and the world map drawn under them.
+     * While a morph runs, the few CPU-placed extras (labels, rings, arcs) are hidden.
+     */
+    world?: {
+      position: (band: MapPoint) => [number, number, number]
+      /** Changes (by identity) only when the world positions change. */
+      positionKey: object
+      morph: number
+      morphing: boolean
+      base: WorldBase | null
+    }
   }
   /** The signed-in user's favourites, ringed in gold. */
   favourites?: {
@@ -135,6 +149,9 @@ const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDep
 const NO_IDS: ReadonlySet<string> = new Set()
 const LABEL_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeLabelFade()]
 const STEADY_LABEL: [number, number] = [0, 1]
+
+/** Share by which dots shrink on the world globe. */
+const WORLD_DOT_SHRINK = 0.4
 
 const RADIUS_MIN_PIXELS = 0.7
 const DUST_RADIUS_FACTOR = 0.5
@@ -226,7 +243,11 @@ export function createMapLayers({
   ].sort((a, b) => a.s - b.s || a.p - b.p || b.name.localeCompare(a.name))
   const connectionKey = connections.map((band) => band.id).join(',')
   const activeFilter = matchKey
-  const radiusScale = zoomScale(zoom)
+  // Dots are smaller on the world globe, where cities pack artists far closer together
+  // than the music universe does; they shrink as they travel there.
+  const dotFactor = 1 - WORLD_DOT_SHRINK * (globe?.world?.morph ?? 0)
+  const radiusScale = zoomScale(zoom) * dotFactor
+  const dotPixels = (band: MapPoint) => dotRadiusPixels(band, zoom) * dotFactor
   // Dust is decided on the GPU (lib/artistPointsLayer): an artist's score is -1 when
   // it can never be dust (highlighted, or matching the filters).
   const favouriteIds = new Set(favourites?.bands.map((band) => band.id))
@@ -318,7 +339,7 @@ export function createMapLayers({
         }),
       ]
 
-  return [
+  const layers = [
     ...(globe
       ? [
           new SolidPolygonLayer<Array<[number, number]>>({
@@ -329,6 +350,7 @@ export function createMapLayers({
             getFillColor: [12, 19, 27, 255],
             extensions: SURFACE_SHADING,
           }),
+          ...worldBaseLayers(globe.world),
           new SolidPolygonLayer<Array<[number, number, number]>>({
             id: 'globe-atmosphere',
             data: ATMOSPHERE_SHELL,
@@ -375,6 +397,13 @@ export function createMapLayers({
         isEmphasized(band) ? [247, 252, 255, 255] : [8, 12, 17, radiusScale < 0.8 ? 0 : 210],
       getFameLift: globe ? globe.fameLift : 0,
       getDustScore: dustScore,
+      ...(globe?.world
+        ? {
+            getWorldPosition: globe.world.position,
+            getMorphDelay: (band: MapPoint) => morphDelay(band.id),
+            morph: globe.world.morph,
+          }
+        : {}),
       baseLift: globe?.baseLift ?? 0,
       fameScale: globe?.fameScale ?? 0,
       dustThreshold: starThreshold,
@@ -384,6 +413,7 @@ export function createMapLayers({
       updateTriggers: {
         getPosition: [globe?.surfaceKey ?? 0],
         getFameLift: [globe?.surfaceKey ?? 0],
+        getWorldPosition: [globe?.world?.positionKey ?? 0],
         getDustScore: [activeFilter, selectedBandId, connectionKey, favouriteKey],
         getFillColor: [activeFilter, selectedBandId, connectionKey],
         getLineColor: [selectedBandId, radiusScale < 0.8, connectionKey],
@@ -399,7 +429,7 @@ export function createMapLayers({
       pickable: false,
       getPosition: positionOf,
       billboard: Boolean(globe),
-      getRadius: (band) => dotRadiusPixels(band, zoom),
+      getRadius: (band) => dotPixels(band),
       radiusUnits: 'pixels',
       filled: true,
       stroked: true,
@@ -424,7 +454,7 @@ export function createMapLayers({
             pickable: false,
             getPosition: positionOf,
             billboard: Boolean(globe),
-            getRadius: (band) => dotRadiusPixels(band, zoom) + 2.5,
+            getRadius: (band) => dotPixels(band) + 2.5,
             radiusUnits: 'pixels',
             filled: false,
             stroked: true,
@@ -452,7 +482,7 @@ export function createMapLayers({
       pickable: false,
       getPosition: positionOf,
       billboard: Boolean(globe),
-      getRadius: (band) => dotRadiusPixels(band, zoom) + 3.5,
+      getRadius: (band) => dotPixels(band) + 3.5,
       radiusUnits: 'pixels',
       filled: false,
       stroked: true,
@@ -496,7 +526,7 @@ export function createMapLayers({
       // that side) so the name never covers the point. Favourites leave room for
       // their gold ring.
       getPixelOffset: (band) => {
-        const gap = dotRadiusPixels(band, zoom) + (favouriteIds.has(band.id) ? 6 : 4)
+        const gap = dotPixels(band) + (favouriteIds.has(band.id) ? 6 : 4)
         return [leftLabelIds.has(band.id) ? -gap : gap, 0]
       },
       getTextAnchor: (band) => (leftLabelIds.has(band.id) ? 'end' : 'start'),
@@ -519,6 +549,53 @@ export function createMapLayers({
       },
     }),
   ]
+  // While the dots morph between globes, only the globe, its map and the dots are drawn:
+  // labels, rings and arcs sit at settled positions, so they return once it ends.
+  return globe?.world?.morphing ? layers.filter((layer) => MORPH_KEEPS.has(layer.id)) : layers
+}
+
+const MORPH_KEEPS = new Set(['globe-surface', 'globe-atmosphere', 'world-land', 'world-borders', 'artist-points-globe'])
+
+// The map is depth-tested against the globe (not culled per vertex like the dots: a
+// polygon or line crossing the horizon would stretch into streaks), and pulled slightly
+// towards the camera so it never z-fights with the surface under it.
+const LAND_SHADING = [new GlobeShading({ mode: 'surface' })]
+const MAP_DEPTH = { depthCompare: 'less-equal' as const, depthWriteEnabled: false, depthBias: -4, depthBiasSlopeScale: -4 }
+
+/** Land and country borders of the world globe, fading in as the dots morph to it. */
+function worldBaseLayers(world: NonNullable<NonNullable<MapLayerOptions['globe']>['world']> | undefined) {
+  if (!world?.base || world.morph <= 0.001) return []
+  const opacity = Math.min(1, world.morph * 1.4)
+  return [
+    new SolidPolygonLayer<number[][]>({
+      id: 'world-land',
+      data: world.base.land,
+      getPolygon: (rings) => rings.map((ring) => pairs(ring)),
+      filled: true,
+      getFillColor: [34, 48, 62, 255],
+      opacity,
+      pickable: false,
+      extensions: LAND_SHADING,
+      parameters: MAP_DEPTH,
+    }),
+    new PathLayer<number[]>({
+      id: 'world-borders',
+      data: world.base.borders,
+      getPath: (line) => pairs(line),
+      getColor: [120, 146, 168, 110],
+      getWidth: 0.8,
+      widthUnits: 'pixels',
+      opacity,
+      pickable: false,
+      parameters: MAP_DEPTH,
+    }),
+  ]
+}
+
+function pairs(flat: number[]): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (let index = 0; index + 1 < flat.length; index += 2) out.push([flat[index], flat[index + 1]])
+  return out
 }
 
 /** Gold rings round the picks, and a glowing marker with a label for each centre. */

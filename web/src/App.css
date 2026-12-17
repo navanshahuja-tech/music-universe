@@ -1210,6 +1210,84 @@
   background: #a4f5d9;
 }
 
+/* Music universe | World: which globe the artists sit on (App.tsx switchGlobe). */
+.globe-switch {
+  position: absolute;
+  z-index: 6;
+  top: 16px;
+  left: 50%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border: 1px solid rgba(195, 216, 225, 0.18);
+  border-radius: 999px;
+  background: rgba(10, 16, 22, 0.72);
+  backdrop-filter: blur(10px);
+  transform: translateX(-50%);
+}
+
+.globe-switch-option {
+  position: relative;
+  z-index: 1;
+  min-width: 118px;
+  height: 30px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  color: #8d9ca6;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 240ms ease;
+}
+
+.globe-switch-option.active {
+  color: #0b1218;
+}
+
+.globe-switch-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 999px;
+  background: #bcffef;
+  transition: transform 420ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.globe-switch-thumb.world {
+  transform: translateX(100%);
+}
+
+.globe-switch-error {
+  position: absolute;
+  z-index: 6;
+  top: 60px;
+  left: 50%;
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: #ffd4d4;
+  background: rgba(60, 14, 18, 0.85);
+  font-size: 12px;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 767px) {
+  .globe-switch {
+    top: 72px;
+  }
+
+  .globe-switch-option {
+    min-width: 104px;
+    height: 28px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+}
+
 /* Glow behind the 3D globe; the deck.gl canvas above it is transparent. */
 .globe-atmosphere {
   position: absolute;

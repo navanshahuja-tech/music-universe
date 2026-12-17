@@ -9,7 +9,7 @@ import { defineConfig } from 'vite'
  * years added to map_points.json) is ignored by anyone who visited recently.
  */
 function dataVersions(): Record<string, string> {
-  const files = ['map_points.json', 'map_points_sphere.json', 'festivals.json']
+  const files = ['map_points.json', 'map_points_sphere.json', 'map_points_world.json', 'world_base.json', 'festivals.json']
   return Object.fromEntries(
     files.map((name) => {
       const path = new URL(`./public/${name}`, import.meta.url)
