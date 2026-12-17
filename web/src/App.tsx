@@ -87,6 +87,8 @@ import {
   GLOBE_FOCUS_ZOOM,
   GLOBE_MAX_ZOOM,
   GLOBE_VIEW,
+  GLOBE_VIEW_NORTH_UP,
+  northAngle,
   globeFitZoom,
   makeGlobeProjector,
   pixelsPerRadian,
@@ -149,6 +151,11 @@ const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
 const FOCUS_ZOOM = 6.3
 const FLIGHT_DURATION_MS = 1100
+/** The compass's turn back to north up. */
+const COMPASS_TURN_MS = 650
+/** deck.gl's north-up globe stops short of the poles (web-mercator MAX_LATITUDE). */
+const MAX_NORTH_UP_LATITUDE = 85
+const smoothstep = (t: number) => t * t * (3 - 2 * t)
 const NO_LABELS: PlacedLabels<MapPoint> = { labels: [], left: new Set() }
 const NO_POSITIONS: ReadonlyMap<string, [number, number]> = new Map()
 const bandId = (band: MapPoint) => band.id
@@ -623,6 +630,10 @@ function App() {
   const [morphing, setMorphing] = useState(false)
   const morphRef = useRef(0)
   const morphFrameRef = useRef<number | null>(null)
+  // World globe rotation, toggled by the compass: north up (turns on its axis), or
+  // free (rolls any way, two-finger twist turns it). The music universe is always free.
+  const [northUp, setNorthUp] = useState(true)
+  const worldNorthUp = globeKind === 'world' && northUp
   // Positions of the globe that is showing (labels, rings, focus, framing): the world
   // globe's once a morph to it has finished, else the music universe's.
   const globePositions =
@@ -1913,6 +1924,9 @@ function App() {
     // Ease out (up to 2.5 zoom levels, never past the whole globe) on long trips.
     const dip = follow ? Math.min(2.5, angleBetween(follow.universe, follow.world) * 2.2, Math.max(0, startZoom - minZoom)) : 0
     const delay = follow ? morphDelay(follow.id) : 0
+    // Turning north up on the way to a north-up world globe.
+    const startBearing = globeViewState?.bearing ?? 0
+    const levelBearing = kind === 'world' && northUp && Math.abs(startBearing) > 0.01
     let start: number | null = null
     const step = (now: number) => {
       start ??= now
@@ -1920,23 +1934,34 @@ function App() {
       const value = from + (to - from) * progress
       morphRef.current = value
       setMorph(value)
+      const bearing = levelBearing ? startBearing * (1 - smoothstep(Math.min(1, progress * 1.6))) : undefined
+      if (bearing !== undefined && !follow) {
+        setGlobeViewState((current) => (current ? { ...current, bearing } : current))
+      }
       if (follow) {
         const [lon, lat] = morphedPosition(follow.id, follow.universe, follow.world, value)
         const travelled = morphProgress(value, delay)
         const zoom = startZoom - dip * Math.sin(Math.PI * (to === 1 ? travelled : 1 - travelled))
         setGlobeViewState((current) => {
           if (!current) return current
+          const nextBearing = bearing ?? current.bearing ?? 0
           const [centreLon, centreLat] = offsetGlobeCenter(
             lon,
             lat,
             deckZoom(zoom, lat),
-            current.bearing ?? 0,
+            nextBearing,
             stageSize.width,
             stageSize.height,
             dx,
             dy,
           )
-          return { ...current, longitude: centreLon, latitude: centreLat, zoom: deckZoom(zoom, centreLat) }
+          return {
+            ...current,
+            longitude: centreLon,
+            latitude: centreLat,
+            zoom: deckZoom(zoom, centreLat),
+            bearing: nextBearing,
+          }
         })
       }
       if (progress < 1) {
@@ -1947,6 +1972,36 @@ function App() {
       }
     }
     morphFrameRef.current = requestAnimationFrame(step)
+  }
+
+  /**
+   * The compass: switches the world globe between north up and free rotation. Going
+   * north up turns the globe back upright (and off a pole) first, like Google Maps.
+   */
+  const toggleNorthUp = () => {
+    if (!northUp) {
+      cancelFlight()
+      let from: { bearing: number; latitude: number } | null = null
+      let start: number | null = null
+      const step = (now: number) => {
+        start ??= now
+        const progress = Math.min(1, (now - start) / COMPASS_TURN_MS)
+        const eased = smoothstep(progress)
+        setGlobeViewState((current) => {
+          if (!current) return current
+          from ??= { bearing: current.bearing ?? 0, latitude: current.latitude }
+          const latitude = Math.max(-MAX_NORTH_UP_LATITUDE, Math.min(MAX_NORTH_UP_LATITUDE, from.latitude))
+          return {
+            ...current,
+            bearing: from.bearing * (1 - eased),
+            latitude: from.latitude + (latitude - from.latitude) * eased,
+          }
+        })
+        flightRef.current = progress < 1 ? requestAnimationFrame(step) : null
+      }
+      flightRef.current = requestAnimationFrame(step)
+    }
+    setNorthUp(!northUp)
   }
 
   const clearSearch = () => {
@@ -2712,6 +2767,27 @@ function App() {
             <span className={`globe-switch-thumb ${globeKind}`} aria-hidden="true" />
           </div>
         )}
+        {viewMode === '3d' && globeKind === 'world' && globeViewState && (
+          <button
+            type="button"
+            className={`globe-compass ${northUp ? 'north-up' : 'free'}`}
+            aria-pressed={northUp}
+            aria-label={northUp ? 'North up: on. Switch to free rotation' : 'Free rotation: on. Switch to north up'}
+            title={northUp ? 'North up — click for free rotation' : 'Free rotation — click for north up'}
+            onClick={toggleNorthUp}
+          >
+            <svg
+              viewBox="0 0 40 40"
+              aria-hidden="true"
+              style={{ transform: `rotate(${northAngle(globeViewState, stageSize.width, stageSize.height)}deg)` }}
+            >
+              <path className="globe-compass-north" d="M20 5 L25.5 20 L14.5 20 Z" />
+              <path className="globe-compass-south" d="M20 35 L25.5 20 L14.5 20 Z" />
+              <circle cx="20" cy="20" r="2" />
+            </svg>
+            {!northUp && <span className="globe-compass-mode" aria-hidden="true">↻</span>}
+          </button>
+        )}
         {worldError && (
           <div className="globe-switch-error" role="alert">
             {worldError}
@@ -2720,7 +2796,7 @@ function App() {
         {!loading && !loadError && (viewMode === '2d' || (globePositions && globeViewState)) && (
           <DeckGL
             key={viewMode === '3d' ? `3d-${deckRecovery.epoch}` : '2d'}
-            views={viewMode === '3d' ? GLOBE_VIEW : MAP_VIEW}
+            views={viewMode === '3d' ? (worldNorthUp ? GLOBE_VIEW_NORTH_UP : GLOBE_VIEW) : MAP_VIEW}
             layers={viewMode === '3d' ? globeLayers : layers}
             viewState={viewMode === '3d' && globeViewState ? globeViewState : viewState}
             // A fingertip covers far more than a small dot: on touch screens a tap

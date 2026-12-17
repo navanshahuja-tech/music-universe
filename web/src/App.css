@@ -1275,9 +1275,73 @@
   transform: translateX(-50%);
 }
 
+/* World globe compass (right): needle points north; click toggles north up / free. */
+.globe-compass {
+  position: absolute;
+  z-index: 6;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(195, 216, 225, 0.18);
+  border-radius: 50%;
+  background: rgba(10, 16, 22, 0.72);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: border-color 240ms ease, box-shadow 240ms ease;
+}
+
+.globe-compass.north-up {
+  border-color: rgba(188, 255, 239, 0.55);
+  box-shadow: 0 0 0 2px rgba(188, 255, 239, 0.12);
+}
+
+.globe-compass svg {
+  width: 30px;
+  height: 30px;
+}
+
+.globe-compass-north {
+  fill: #ff6b6b;
+}
+
+.globe-compass-south {
+  fill: #c9d4db;
+}
+
+.globe-compass circle {
+  fill: #0b1218;
+}
+
+.globe-compass-mode {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: #0b1218;
+  background: #bcffef;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 @media (max-width: 767px) {
   .globe-switch {
     top: 72px;
+  }
+
+  .globe-compass {
+    top: 72px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
   }
 
   .globe-switch-option {
