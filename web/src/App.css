@@ -1295,8 +1295,10 @@
 }
 
 .globe-compass.north-up {
-  border-color: rgba(188, 255, 239, 0.55);
-  box-shadow: 0 0 0 2px rgba(188, 255, 239, 0.12);
+  border-color: rgba(188, 255, 239, 0.7);
+  box-shadow:
+    0 0 0 3px rgba(188, 255, 239, 0.14),
+    0 0 16px rgba(188, 255, 239, 0.35);
 }
 
 .globe-compass svg {
@@ -1316,21 +1318,6 @@
   fill: #0b1218;
 }
 
-.globe-compass-mode {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  color: #0b1218;
-  background: #bcffef;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-}
 
 @media (max-width: 767px) {
   .globe-switch {

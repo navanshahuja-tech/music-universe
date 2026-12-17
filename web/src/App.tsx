@@ -2785,7 +2785,6 @@ function App() {
               <path className="globe-compass-south" d="M20 35 L25.5 20 L14.5 20 Z" />
               <circle cx="20" cy="20" r="2" />
             </svg>
-            {!northUp && <span className="globe-compass-mode" aria-hidden="true">↻</span>}
           </button>
         )}
         {worldError && (
