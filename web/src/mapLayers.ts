@@ -1,6 +1,6 @@
 import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { familyOf, type RGB } from './genres'
-import { ATMOSPHERE_HEIGHT, GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
+import { GLOBE_OVERLAY_PROPS, GlobeDepthFade, GlobeLabelFade, GlobeShading } from './globe'
 import { ArtistPointsLayer } from './lib/artistPointsLayer'
 import {
   countryFontPixels,
@@ -90,8 +90,6 @@ type MapLayerOptions = {
     fameLift: (band: MapPoint) => number
     baseLift: number
     fameScale: number
-    /** Strength of the atmosphere glow (0–1): full over the whole globe, gone up close. */
-    atmosphere: number
     /**
      * The world globe (lib/worldGlobe): each dot's spot there, how far the dots have
      * morphed towards it (0 universe – 1 world) and the world map drawn under them.
@@ -145,13 +143,7 @@ const GLOBE_SURFACE: Array<Array<[number, number]>> = [
   ],
 ]
 
-/** A shell just above the globe for the atmosphere glow (globe.ts GlobeShading). */
-const EARTH_RADIUS_METERS = 6_371_000
-const ATMOSPHERE_SHELL: Array<Array<[number, number, number]>> = GLOBE_SURFACE.map((ring) =>
-  ring.map(([lon, lat]): [number, number, number] => [lon, lat, ATMOSPHERE_HEIGHT * EARTH_RADIUS_METERS]),
-)
-const SURFACE_SHADING = [new GlobeShading({ mode: 'surface' })]
-const ATMOSPHERE_SHADING = [new GlobeShading({ mode: 'atmosphere' })]
+const SURFACE_SHADING = [new GlobeShading()]
 const ARTIST_GLOBE_EXTENSIONS = [...GLOBE_OVERLAY_PROPS.extensions, new GlobeDepthFade()]
 
 const NO_IDS: ReadonlySet<string> = new Set()
@@ -359,19 +351,6 @@ export function createMapLayers({
             extensions: SURFACE_SHADING,
           }),
           ...worldBaseLayers(globe.world),
-          new SolidPolygonLayer<Array<[number, number, number]>>({
-            id: 'globe-atmosphere',
-            data: ATMOSPHERE_SHELL,
-            getPolygon: (polygon) => polygon,
-            filled: true,
-            getFillColor: [96, 214, 236, 150],
-            opacity: globe.atmosphere,
-            visible: globe.atmosphere > 0.01,
-            pickable: false,
-            extensions: ATMOSPHERE_SHADING,
-            // Hidden behind the globe, never hiding what is drawn after it.
-            parameters: { depthWriteEnabled: false },
-          }),
         ]
       : []),
     ...connectionLayers,
@@ -564,7 +543,6 @@ export function createMapLayers({
 
 const MORPH_KEEPS = new Set([
   'globe-surface',
-  'globe-atmosphere',
   'world-land',
   'world-borders',
   'world-countries',

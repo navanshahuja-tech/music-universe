@@ -1429,9 +1429,6 @@ function App() {
     () => (globeViewState && stageSize.width ? globeLimbRadius(globeViewState, stageSize.width, stageSize.height) : 0),
     [globeViewState, stageSize.width, stageSize.height],
   )
-  // Both globes now share the soft glow from the edge (.globe-glow): the old
-  // atmosphere shell round the Echoes globe is off.
-  const atmosphere = 0
   const liftOf = useCallback(
     (band: MapPoint) => (fameScale > 0 ? fameLiftMeters(band.s) * fameScale : 0),
     [fameScale],
@@ -1784,7 +1781,6 @@ function App() {
               fameLift: (band: MapPoint) => fameLiftMeters(band.s),
               baseLift: globeLift,
               fameScale,
-              atmosphere,
             },
             favourites: favouriteRings,
             taste: tasteLayerGlobe,
@@ -1795,7 +1791,6 @@ function App() {
       matchesAll,
       matchKey,
       anyFilterActive,
-      atmosphere,
       fameScale,
       fadingGlobeLabels,
       globeLift,
