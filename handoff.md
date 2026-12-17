@@ -1,6 +1,6 @@
 # Handoff — My Music Universe
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-17_
 
 ## 1. Goal
 
@@ -24,6 +24,38 @@ Rounds of work so far:
 13. **Phone music bar fix** (PR #26): on phones the play/pause button was cut off at the bottom of the bottom sheet and jumped up and down when paused or played. Fixed.
 14. **PRs #27–#86:** taste centre (Release 3), monthly artist sync, globe only (#80), profile menu (#81), phone hover fix (#82), SEO (#83), artist pages `/artist/<slug>` (#84–#86). See `git log` for details.
 15. **Smooth globe** (PRs #87 and #88, 2026-12-16): the globe glides after a flick and slows to a stop, and artist names fade in and out instead of popping.
+16. **Artist cities** (PRs #90–#93, 2026-12-17): `city`, `city_mbid` and `city_source` columns on `public.bands`, filled from MusicBrainz areas and then Wikidata. 95,129 of 155,000 artists have a city.
+17. **World globe "Origins"** (PR #94, 2026-12-17): a second globe with artists around their home cities, a switch to morph between it and the similarity globe ("Echoes"), a north-up compass and country names.
+
+## Latest session (2026-12-17): artist cities and the world globe
+
+**Status:** PRs #90–#93 are merged; the migration and backfills ran on production. **PR #94 (world globe)** was opened on 2026-12-17. The user tested it on the test site and asked to merge it once its checks pass; at the time of writing the web checks were still running. If it isn't merged, check its CI and merge when green (the user already said yes).
+
+- **Cities (PRs #90–#93):**
+  - The monthly sync keeps each artist's MusicBrainz area. Area types come from the MusicBrainz area dump, because artist dump areas have a null type.
+  - Artists still without a city were filled from Wikidata (P740 formation place / P19 birthplace). `city_source` says `musicbrainz` or `wikidata`. Wikidata city names are mapped to MusicBrainz's names where the same city exists.
+- **World positions** (`pipeline/build_world_positions.py`, workflow `.github/workflows/world-positions.yml`):
+  - City coordinates come from Wikidata P625, found by MusicBrainz area id (P982), or by the artist's P740/P19 place for Wikidata cities. This needs Actions, because the cloud session can't reach Wikidata or the DB directly.
+  - Each city's artists form a small cloud (radius 2 + 1.3·√n km). The cloud keeps their layout from the similarity globe, so genres stay grouped.
+  - Output: `web/public/map_points_world.json`, in the same order as `map_points_sphere.json`, with null for no city. 94,989 placed around 13,133 cities; 140 artists with a city could not be placed.
+  - The workflow runs on push to `claude/world-globe-**` or by hand, and commits the file back to the branch. Re-run it after a monthly sync adds cities.
+- **World map** (`tools/build_world_base.py` → `web/public/world_base.json`, 340 KB gzipped): Natural Earth 1:50m land, country borders and country label points (public domain). The script takes the three downloaded geojson files as arguments.
+- **Morph** (`web/src/lib/worldGlobe.ts`, `web/src/lib/artistPointsLayer.ts`, `switchGlobe` in `web/src/App.tsx`):
+  - Runs on the GPU: a second position per dot, a staggered start per artist (`morphDelay`, `MORPH_STAGGER`), and a slerp along the great circle over `MORPH_DURATION_MS` (2.6 s).
+  - Artists without a city shrink and fade out. Dots are 40% smaller on the world globe.
+  - With an artist selected, the camera follows it and eases out on long trips.
+  - Names, rings and arcs are hidden while the morph runs.
+  - The land and borders are depth-tested against the globe (`MAP_DEPTH`). Per-vertex culling made pale wedges near the horizon.
+- **Rotation and compass** (`FreeGlobeController` in `web/src/globe.ts`):
+  - `GLOBE_VIEW_NORTH_UP` (controller option `northUp`) keeps deck.gl's own north lock: the globe turns on its axis.
+  - `GLOBE_VIEW` (option `twist`) is free trackball rotation, where a two-finger twist turns the bearing about the view centre. The Echoes globe always uses it.
+  - The compass (top right, `.globe-compass`, needle from `northAngle`) toggles the world globe's mode. It is a plain outline when free and glows when north up; going north up animates the bearing back to 0.
+  - On a Mac trackpad, Chrome does not pass the twist gesture to web pages; Safari might, but it isn't supported.
+- **Country names** (`countryNameLayers` in `web/src/mapLayers.ts`), Google Maps style:
+  - Normal case, all one size (12 px with the whole globe in view, up to 16 px close in, `countryFontPixels`).
+  - A name fades in once its country is wide enough on screen to hold it (`countryLabelAlpha`).
+  - Names lie flat on the globe (`billboard: false`) in dark ink. deck.gl draws flat text on the globe upside down, so `getAngle: 180` turns it upright.
+- **Ideas raised but not done:** whether the fame height should lift dots off the world map, and neighbouring city clouds overlapping in dense regions.
 
 ## Latest session (2026-12-16): smooth globe
 
@@ -78,7 +110,7 @@ Rounds of work so far:
 
 ## 2. Current state
 
-Everything on `main` is merged and live: PRs #1–#88. Nothing is waiting for review.
+Everything on `main` is merged and live: PRs #1–#93. PR #94 (world globe) is open and set to merge once its checks pass (see Latest session).
 
 **Redesign (paused, not merged):** the Apple-style redesign is on branch `claude/eloquent-bell-ug4gzz`, 3 commits ahead of `main`:
 - `82bbde6`: blue accent, system font, frosted panels, sentence case;
@@ -89,7 +121,7 @@ Before merging that branch, fold its `HANDOFF.md` into this `handoff.md` and del
 
 The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was started that session (more colour tokens such as `--gold` and `--festival` in `index.css`, sentence-case labels, and light/dark tutorial screenshots), but it was **not saved**: it lived only in the cloud container. Redo it from the redesign branch's next steps.
 
-**Test site:** https://preview.music-universe.pages.dev currently shows the name-fades branch (the same code as `main`), not the redesign. To show the redesign again, run Actions → "Deploy to Cloudflare Pages" → Run workflow on `claude/eloquent-bell-ug4gzz`.
+**Test site:** https://preview.music-universe.pages.dev currently shows the world globe branch `claude/world-globe-1797492728` (PR #94), not the redesign. To show the redesign again, run Actions → "Deploy to Cloudflare Pages" → Run workflow on `claude/eloquent-bell-ug4gzz`.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -238,23 +270,27 @@ The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was s
 ## 6. Next steps
 
 1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat again on 2026-12-16.
-2. **Globe follow-ups, if the user wants them:**
+2. **World globe follow-ups, if the user wants them:**
+   - Confirm PR #94 merged and the live site shows the Echoes / Origins switch.
+   - The fame height lifts dots off the world map; maybe keep them on the ground there.
+   - Neighbouring city clouds overlap in dense regions (for example southern England).
+   - Re-run "World positions" after a monthly sync adds cities.
+3. **Globe follow-ups, if the user wants them:**
    - Zooming (wheel or trackpad pinch) is still not as smooth as the rotation; the user mentioned it before the glide work.
    - A two-finger trackpad swipe zooms the globe; it could turn it instead.
    - The glide and fade feel can be tuned with `GLIDE_TIME_CONSTANT`, `MIN_FLICK_SPEED`, `LABEL_FADE_MS` and `LABEL_RIM_FADE_FROM`/`TO`.
-3. **Resume the redesign** on `claude/eloquent-bell-ug4gzz` when the user asks (it was paused):
+4. **Resume the redesign** on `claude/eloquent-bell-ug4gzz` when the user asks (it was paused):
    - get feedback on light and dark;
    - tidy leftover accents and check contrast;
    - retake the tutorial screenshots;
    - the logo is on hold until the user picks one;
    - open a PR, and merge only with the user's OK.
-4. **Still open from before:**
+5. **Still open from before:**
    - the user's choice of colour families for the dots;
-   - the parked topic "city information in database";
    - growing the map past 150,000 artists (keep the map file under 25 MiB);
    - optional: Wikipedia coverage, Google brand verification, self-service account deletion.
-5. **Watch the data:** `public.events` and Cloudflare Web Analytics; the setlist.fm daily limit.
-6. **Locally:** switch to the latest `main`:
+6. **Watch the data:** `public.events` and Cloudflare Web Analytics; the setlist.fm daily limit.
+7. **Locally:** switch to the latest `main`:
 
 ```bash
 git checkout main && git pull
