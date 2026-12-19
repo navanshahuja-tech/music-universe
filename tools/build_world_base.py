@@ -1,10 +1,16 @@
 """Write web/public/world_base.json, the world globe's land and country borders, from
 Natural Earth 1:50m (public domain, naturalearthdata.com), as downloaded from
-github.com/nvkelso/natural-earth-vector (geojson/ne_50m_land.geojson and
-geojson/ne_50m_admin_0_boundary_lines_land.geojson and
-geojson/ne_50m_admin_0_countries.geojson).
+github.com/nvkelso/natural-earth-vector: geojson/ne_50m_land.geojson,
+geojson/ne_50m_admin_0_boundary_lines_land.geojson, geojson/ne_50m_admin_0_countries.geojson,
+geojson/ne_50m_admin_0_boundary_lines_disputed_areas.geojson and
+geojson/ne_10m_admin_0_countries_ind.geojson.
 
-    python tools/build_world_base.py LAND.geojson BORDERS.geojson COUNTRIES.geojson
+    python tools/build_world_base.py LAND BORDERS COUNTRIES DISPUTED_LINES INDIA_COUNTRIES
+
+Borders and names follow India's official view, as maps shown in India do (Natural
+Earth's point-of-view data, its FCLASS_IN classes): all of Jammu and Kashmir and Ladakh,
+Gilgit-Baltistan and Aksai Chin included, are inside India's border, with no Line of
+Control; Arunachal Pradesh is India's; and only countries India's view has get a name.
 
 Compact format: {"land": [polygon, ...], "borders": [line, ...], "countries": [label, ...]},
 where a polygon is a list of rings and each ring or line is a flat [lon, lat, lon, lat,
@@ -74,11 +80,31 @@ def country_label(feature: dict) -> list | None:
     return [name, round(lon, 2), round(lat, 2), max(1, round(span_km))]
 
 
+# India's view classes that draw no line on the map.
+NOT_DRAWN = {"Unrecognized", "Admin-1 boundary"}
+
+
+def drawn_in_india(feature: dict, *, default: bool) -> bool:
+    """Whether India's view draws this line: its FCLASS_IN class when it has one (set only
+    where India's view differs from the default), else `default`."""
+    india = feature["properties"].get("FCLASS_IN")
+    return default if india is None else india not in NOT_DRAWN
+
+
 def main() -> None:
-    land_path, borders_path, countries_path = map(Path, sys.argv[1:4])
+    land_path, borders_path, countries_path, disputed_path, india_path = map(Path, sys.argv[1:6])
     land = [p for f in json.loads(land_path.read_text())["features"] for p in polygons(f["geometry"]) if p]
-    borders = [l for f in json.loads(borders_path.read_text())["features"] for l in lines(f["geometry"])]
-    countries = [c for f in json.loads(countries_path.read_text())["features"] if (c := country_label(f))]
+    # The usual borders India's view keeps, and the claim lines it draws as borders (such
+    # as around Gilgit-Baltistan and Aksai Chin), which the usual borders leave out.
+    border_features = [f for f in json.loads(borders_path.read_text())["features"] if drawn_in_india(f, default=True)]
+    border_features += [f for f in json.loads(disputed_path.read_text())["features"] if drawn_in_india(f, default=False)]
+    borders = [l for f in border_features for l in lines(f["geometry"])]
+    india_countries = {f["properties"]["ADM0_A3"] for f in json.loads(india_path.read_text())["features"]}
+    countries = [
+        c
+        for f in json.loads(countries_path.read_text())["features"]
+        if f["properties"]["ADM0_A3"] in india_countries and (c := country_label(f))
+    ]
     countries.sort(key=lambda c: -c[3])
     OUTPUT.write_text(
         json.dumps({"land": land, "borders": borders, "countries": countries}, separators=(",", ":"), ensure_ascii=False)

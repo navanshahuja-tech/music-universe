@@ -207,7 +207,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">
               Natural Earth
             </a>{' '}
-            (public domain). Concerts and setlists from{' '}
+            (public domain), with borders as officially shown in India. Concerts and setlists
+            from{' '}
             <a href="https://www.setlist.fm" target="_blank" rel="noreferrer">
               setlist.fm
             </a>
