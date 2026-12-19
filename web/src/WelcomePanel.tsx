@@ -31,11 +31,14 @@ type Step = { shot: Shot; title: string; text: ReactNode }
 
 /** First-visit tutorial: a short click-through of what you can do on the map. */
 export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelProps) {
-  // The step shown, and the one it replaced while that slides away (null once it's gone).
-  const [page, setPage] = useState<{ index: number; from: number | null }>({
-    index: 0,
-    from: null,
-  })
+  // The step shown, the one it replaced while that slides away (null once it's gone), and
+  // which way the last change went. The direction outlives the slide: dropping it at the
+  // end would swap the page's animation and replay it, a flicker.
+  const [page, setPage] = useState<{
+    index: number
+    from: number | null
+    dir: 'next' | 'back' | null
+  }>({ index: 0, from: null, dir: null })
   const index = page.index
   const nextRef = useRef<HTMLButtonElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -183,14 +186,15 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
     (to: (current: number) => number) =>
       setPage((current) => {
         const next = Math.max(0, Math.min(last, to(current.index)))
-        return next === current.index ? current : { index: next, from: current.index }
+        if (next === current.index) return current
+        return { index: next, from: current.index, dir: next > current.index ? 'next' : 'back' }
       }),
     [last],
   )
   const go = useCallback((to: number) => move(() => to), [move])
   const settled = useCallback(() => setPage((current) => ({ ...current, from: null })), [])
   // Forward slides in from the right, back from the left.
-  const slide = page.from === null ? '' : page.from < index ? ' slide-next' : ' slide-back'
+  const slide = page.dir ? ` slide-${page.dir}` : ''
   const leaving = page.from === null ? null : steps[page.from]
   // Swiping right to left on a phone (or two fingers right on a trackpad) is Next.
   const swipe = useSwipeSteps((by) => move((current) => current + by))
