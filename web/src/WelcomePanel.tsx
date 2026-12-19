@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useSwipeSteps } from './lib/useSwipeSteps'
 import globeShot from './assets/tutorial/1-globe.webp'
+import originsShot from './assets/tutorial/origins.webp'
 import searchShot from './assets/tutorial/2-search.webp'
 import favouriteShot from './assets/tutorial/3-favourite.webp'
 import previewsShot from './assets/tutorial/4-previews.webp'
 import liveShot from './assets/tutorial/5-live.webp'
 import setlistShot from './assets/tutorial/6-setlist.webp'
 import globePhone from './assets/tutorial/1-globe-mobile.webp'
+import originsPhone from './assets/tutorial/origins-mobile.webp'
 import searchPhone from './assets/tutorial/2-search-mobile.webp'
 import favouritePhone from './assets/tutorial/3-favourite-mobile.webp'
 import previewsPhone from './assets/tutorial/4-previews-mobile.webp'
@@ -28,7 +31,15 @@ type Step = { shot: Shot; title: string; text: ReactNode }
 
 /** First-visit tutorial: a short click-through of what you can do on the map. */
 export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelProps) {
-  const [index, setIndex] = useState(0)
+  // The step shown, the one it replaced while that slides away (null once it's gone), and
+  // which way the last change went. The direction outlives the slide: dropping it at the
+  // end would swap the page's animation and replay it, a flicker.
+  const [page, setPage] = useState<{
+    index: number
+    from: number | null
+    dir: 'next' | 'back' | null
+  }>({ index: 0, from: null, dir: null })
+  const index = page.index
   const nextRef = useRef<HTMLButtonElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const tap = isMobile ? 'Tap' : 'Click'
@@ -40,8 +51,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: globeShot,
-          width: 1100,
-          height: 688,
+          width: 1194,
+          height: 720,
           alt: 'The globe of artists, coloured by genre, with the genre list on the left',
         },
         globePhone,
@@ -59,9 +70,28 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
     {
       shot: pick(
         {
+          src: originsShot,
+          width: 1194,
+          height: 720,
+          alt: 'The Origins globe zoomed in on Europe: artists in clouds around their home cities, with country names',
+        },
+        originsPhone,
+      ),
+      title: 'Two globes: Echoes and Origins',
+      text: (
+        <>
+          The switch at the top turns the globe of similar sounds (<b>Echoes</b>) into a world
+          map of where artists come from (<b>Origins</b>): each sits by their home city,
+          grouped by genre. The compass keeps north up; {tap.toLowerCase()} it to turn freely.
+        </>
+      ),
+    },
+    {
+      shot: pick(
+        {
           src: searchShot,
-          width: 724,
-          height: 452,
+          width: 1154,
+          height: 720,
           alt: 'The search box with “opeth” typed and Opeth, Progressive Metal, as the first match',
         },
         searchPhone,
@@ -79,8 +109,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: favouriteShot,
-          width: 1100,
-          height: 688,
+          width: 1194,
+          height: 720,
           alt: 'Opeth’s panel with a gold star next to the name, beside Opeth’s dot and lines to similar artists',
         },
         favouritePhone,
@@ -98,8 +128,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: previewsShot,
-          width: 562,
-          height: 720,
+          width: 1143,
+          height: 549,
           alt: 'Top previews for Opeth with Ghost of Perdition playing in the player bar',
         },
         previewsPhone,
@@ -116,7 +146,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: liveShot,
-          width: 528,
+          width: 711,
           height: 720,
           alt: 'Opeth’s Live tab listing recent concerts with dates, venues and song counts',
         },
@@ -134,7 +164,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: setlistShot,
-          width: 578,
+          width: 711,
           height: 720,
           alt: 'Opeth’s most-played live songs, with The Grand Conjuration preview playing',
         },
@@ -152,7 +182,22 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
 
   const last = steps.length - 1
   const step = steps[index]
-  const go = useCallback((to: number) => setIndex(Math.max(0, Math.min(last, to))), [last])
+  const move = useCallback(
+    (to: (current: number) => number) =>
+      setPage((current) => {
+        const next = Math.max(0, Math.min(last, to(current.index)))
+        if (next === current.index) return current
+        return { index: next, from: current.index, dir: next > current.index ? 'next' : 'back' }
+      }),
+    [last],
+  )
+  const go = useCallback((to: number) => move(() => to), [move])
+  const settled = useCallback(() => setPage((current) => ({ ...current, from: null })), [])
+  // Forward slides in from the right, back from the left.
+  const slide = page.dir ? ` slide-${page.dir}` : ''
+  const leaving = page.from === null ? null : steps[page.from]
+  // Swiping right to left on a phone (or two fingers right on a trackpad) is Next.
+  const swipe = useSwipeSteps((by) => move((current) => current + by))
 
   // Load the next step's screenshot ahead of time, so Next shows it at once.
   useEffect(() => {
@@ -172,12 +217,12 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
-      else if (event.key === 'ArrowRight') setIndex((current) => Math.min(last, current + 1))
-      else if (event.key === 'ArrowLeft') setIndex((current) => Math.max(0, current - 1))
+      else if (event.key === 'ArrowRight') move((current) => current + 1)
+      else if (event.key === 'ArrowLeft') move((current) => current - 1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [last, onClose])
+  }, [move, onClose])
 
   return (
     <div className="about-backdrop" onMouseDown={onClose}>
@@ -201,15 +246,27 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
                 Skip tutorial
               </button>
             )}
-            <button className="panel-close" aria-label="Close" onClick={onClose}>
-              <X size={17} />
-            </button>
           </div>
         </div>
 
-        <div className="about-body tutorial-body" ref={bodyRef}>
+        <div className="about-body tutorial-body" ref={bodyRef} {...swipe}>
           <div className="tutorial-stage">
-            <span className={`tutorial-shot tutorial-shot-${index + 1}`} key={index}>
+            {leaving && page.from !== null && (
+              <span
+                className={`tutorial-shot tutorial-shot-${page.from + 1} tutorial-leaving${slide}`}
+                key={`out-${page.from}`}
+                aria-hidden="true"
+                onAnimationEnd={settled}
+              >
+                <img
+                  src={leaving.shot.src}
+                  width={leaving.shot.width}
+                  height={leaving.shot.height}
+                  alt=""
+                />
+              </span>
+            )}
+            <span className={`tutorial-shot tutorial-shot-${index + 1}${slide}`} key={index}>
               <img
                 src={step.shot.src}
                 width={step.shot.width}
@@ -237,9 +294,21 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
               </button>
             )}
           </div>
-          <div className="tutorial-step" key={index}>
-            <h2 id="welcome-title">{step.title}</h2>
-            <p>{step.text}</p>
+          <div className="tutorial-steps">
+            {leaving && page.from !== null && (
+              <div
+                className={`tutorial-step tutorial-leaving${slide}`}
+                key={`out-${page.from}`}
+                aria-hidden="true"
+              >
+                <h2>{leaving.title}</h2>
+                <p>{leaving.text}</p>
+              </div>
+            )}
+            <div className={`tutorial-step${slide}`} key={index}>
+              <h2 id="welcome-title">{step.title}</h2>
+              <p>{step.text}</p>
+            </div>
           </div>
 
           <div className="tutorial-dots" role="group" aria-label="Tutorial steps">

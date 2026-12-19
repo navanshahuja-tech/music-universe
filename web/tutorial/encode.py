@@ -8,9 +8,9 @@ from PIL import Image
 
 OUT = Path(__file__).parent / 'out'
 DEST = Path(__file__).parent.parent / 'src' / 'assets' / 'tutorial'
-MAX_WIDTH = 1100  # desktop: about twice the card's width
-MAX_HEIGHT = 720  # desktop: about twice the image frame's height
-QUALITY = 90  # small text stays sharp
+MAX_WIDTH = 1200  # desktop: over twice the frame's width (530 CSS px)
+MAX_HEIGHT = 720  # desktop: over twice the frame's height (320 CSS px)
+QUALITY = 95  # names and small text stay sharp
 
 DEST.mkdir(parents=True, exist_ok=True)
 total = 0
