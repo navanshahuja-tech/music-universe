@@ -1671,6 +1671,8 @@
      trackpad swipe doesn't go back a page. */
   touch-action: pan-y;
   overscroll-behavior-x: contain;
+  /* Pages slide in from the sides: no sideways scrollbar while they do. */
+  overflow-x: hidden;
 }
 
 /* The whole card fits the screen: the screenshot gives up height first, and only on
@@ -1691,9 +1693,41 @@
   text-align: center;
 }
 
+.tutorial-steps {
+  position: relative;
+}
+
 .tutorial-step,
 .tutorial-shot {
   animation: tutorial-in 0.28s ease-out;
+}
+
+/* Changing step: the old page slides out one side as the new one slides in from the
+   other (Next from the right, Back from the left), both fading. */
+.tutorial-leaving {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.tutorial-step.slide-next,
+.tutorial-shot.slide-next {
+  animation: tutorial-in-next 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.tutorial-step.slide-back,
+.tutorial-shot.slide-back {
+  animation: tutorial-in-back 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.tutorial-leaving.slide-next {
+  animation: tutorial-out-next 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.tutorial-leaving.slide-back {
+  animation: tutorial-out-back 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .tutorial-arrow {
@@ -1843,6 +1877,48 @@
   min-width: 130px;
 }
 
+/* The old page is gone by halfway and the new one mostly fades in after, so their text
+   barely overlaps while both glide. */
+@keyframes tutorial-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(64px);
+  }
+  35% {
+    opacity: 0;
+  }
+}
+
+@keyframes tutorial-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-64px);
+  }
+  35% {
+    opacity: 0;
+  }
+}
+
+@keyframes tutorial-out-next {
+  50% {
+    opacity: 0;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-64px);
+  }
+}
+
+@keyframes tutorial-out-back {
+  50% {
+    opacity: 0;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(64px);
+  }
+}
+
 @keyframes tutorial-in {
   from {
     opacity: 0;
@@ -1856,8 +1932,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tutorial-step,
-  .tutorial-shot {
+  .tutorial-shot,
+  .tutorial-step.slide-next,
+  .tutorial-shot.slide-next,
+  .tutorial-step.slide-back,
+  .tutorial-shot.slide-back {
     animation: none;
+  }
+
+  /* No slide: the old page just goes. */
+  .tutorial-leaving {
+    display: none;
   }
 }
 

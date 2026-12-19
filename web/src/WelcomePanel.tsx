@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useSwipeSteps } from './lib/useSwipeSteps'
 import globeShot from './assets/tutorial/1-globe.webp'
 import originsShot from './assets/tutorial/origins.webp'
@@ -31,7 +31,12 @@ type Step = { shot: Shot; title: string; text: ReactNode }
 
 /** First-visit tutorial: a short click-through of what you can do on the map. */
 export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelProps) {
-  const [index, setIndex] = useState(0)
+  // The step shown, and the one it replaced while that slides away (null once it's gone).
+  const [page, setPage] = useState<{ index: number; from: number | null }>({
+    index: 0,
+    from: null,
+  })
+  const index = page.index
   const nextRef = useRef<HTMLButtonElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const tap = isMobile ? 'Tap' : 'Click'
@@ -174,11 +179,21 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
 
   const last = steps.length - 1
   const step = steps[index]
-  const go = useCallback((to: number) => setIndex(Math.max(0, Math.min(last, to))), [last])
-  // Swiping right to left on a phone (or two fingers right on a trackpad) is Next.
-  const swipe = useSwipeSteps((by) =>
-    setIndex((current) => Math.max(0, Math.min(last, current + by))),
+  const move = useCallback(
+    (to: (current: number) => number) =>
+      setPage((current) => {
+        const next = Math.max(0, Math.min(last, to(current.index)))
+        return next === current.index ? current : { index: next, from: current.index }
+      }),
+    [last],
   )
+  const go = useCallback((to: number) => move(() => to), [move])
+  const settled = useCallback(() => setPage((current) => ({ ...current, from: null })), [])
+  // Forward slides in from the right, back from the left.
+  const slide = page.from === null ? '' : page.from < index ? ' slide-next' : ' slide-back'
+  const leaving = page.from === null ? null : steps[page.from]
+  // Swiping right to left on a phone (or two fingers right on a trackpad) is Next.
+  const swipe = useSwipeSteps((by) => move((current) => current + by))
 
   // Load the next step's screenshot ahead of time, so Next shows it at once.
   useEffect(() => {
@@ -198,12 +213,12 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
-      else if (event.key === 'ArrowRight') setIndex((current) => Math.min(last, current + 1))
-      else if (event.key === 'ArrowLeft') setIndex((current) => Math.max(0, current - 1))
+      else if (event.key === 'ArrowRight') move((current) => current + 1)
+      else if (event.key === 'ArrowLeft') move((current) => current - 1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [last, onClose])
+  }, [move, onClose])
 
   return (
     <div className="about-backdrop" onMouseDown={onClose}>
@@ -227,15 +242,27 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
                 Skip tutorial
               </button>
             )}
-            <button className="panel-close" aria-label="Close" onClick={onClose}>
-              <X size={17} />
-            </button>
           </div>
         </div>
 
         <div className="about-body tutorial-body" ref={bodyRef} {...swipe}>
           <div className="tutorial-stage">
-            <span className={`tutorial-shot tutorial-shot-${index + 1}`} key={index}>
+            {leaving && page.from !== null && (
+              <span
+                className={`tutorial-shot tutorial-shot-${page.from + 1} tutorial-leaving${slide}`}
+                key={`out-${page.from}`}
+                aria-hidden="true"
+                onAnimationEnd={settled}
+              >
+                <img
+                  src={leaving.shot.src}
+                  width={leaving.shot.width}
+                  height={leaving.shot.height}
+                  alt=""
+                />
+              </span>
+            )}
+            <span className={`tutorial-shot tutorial-shot-${index + 1}${slide}`} key={index}>
               <img
                 src={step.shot.src}
                 width={step.shot.width}
@@ -263,9 +290,21 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
               </button>
             )}
           </div>
-          <div className="tutorial-step" key={index}>
-            <h2 id="welcome-title">{step.title}</h2>
-            <p>{step.text}</p>
+          <div className="tutorial-steps">
+            {leaving && page.from !== null && (
+              <div
+                className={`tutorial-step tutorial-leaving${slide}`}
+                key={`out-${page.from}`}
+                aria-hidden="true"
+              >
+                <h2>{leaving.title}</h2>
+                <p>{leaving.text}</p>
+              </div>
+            )}
+            <div className={`tutorial-step${slide}`} key={index}>
+              <h2 id="welcome-title">{step.title}</h2>
+              <p>{step.text}</p>
+            </div>
           </div>
 
           <div className="tutorial-dots" role="group" aria-label="Tutorial steps">
