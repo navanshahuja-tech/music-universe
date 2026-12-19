@@ -56,6 +56,10 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 that sound like the ones you already know.
               </li>
               <li>
+                <b>See where music comes from</b>: switch to <b>Origins</b> to explore artists
+                around their home cities, country by country.
+              </li>
+              <li>
                 <b>Mark your favourites</b> and find your <b>taste centre</b>: where your taste
                 sits on the map and who lives nearby.
               </li>
@@ -75,15 +79,47 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
           </section>
 
           <section>
+            <h3>Two globes: Echoes and Origins</h3>
+            <ul>
+              <li>
+                <b>The switch</b> at the top turns one globe into the other. The artist you’ve
+                selected stays in view.
+              </li>
+              <li>
+                <b>Echoes</b> is the globe of sound: close together means a similar sound.
+                Neighbourhoods are scenes: wander around an artist you like to find more.
+                Directions mean nothing: left, right, up and down aren’t genres or moods. Each
+                genre’s legends float above the globe, underground artists sit on its surface,
+                and dots fade toward the edge.
+              </li>
+              <li>
+                <b>Origins</b> is the world map: each artist sits by their home city, where the
+                band formed or the artist was born. A city’s artists form a small cloud,
+                grouped by genre, and bigger music cities get bigger clouds. Artists whose
+                home city is in another country sit by their own country instead, just below
+                its name.
+              </li>
+              <li>
+                Artists with no known home city (about 4 in 10) aren’t on Origins, but every
+                artist is on Echoes. On Origins, lines go only to similar artists who are on it
+                too.
+              </li>
+              <li>
+                <b>Compass</b> (on Origins, top right): the globe turns with north up. Click the
+                compass to turn it freely (on a touch screen, a two-finger twist turns it too), and again to
+                straighten it: north up, with the equator across the middle.
+              </li>
+              <li>
+                <b>Country names</b> appear as you zoom in.
+              </li>
+            </ul>
+          </section>
+
+          <section>
             <h3>Reading the map</h3>
             <ul>
               <li>
                 <b>Every dot is an artist.</b>
-              </li>
-              <li>
-                <b>Close together = similar sound.</b> Neighbourhoods are scenes: wander
-                around an artist you like to find more. Directions mean nothing: left,
-                right, up and down aren’t genres or moods.
               </li>
               <li>
                 <b>Colour</b> is the genre family (Metal, Rock, Hip Hop…).
@@ -95,10 +131,6 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
               </li>
               <li>
                 <b>Lines</b> from a selected artist go to their 5 most similar artists.
-              </li>
-              <li>
-                <b>On the globe</b>, each genre’s legends float above it, underground
-                artists sit on its surface, and dots fade toward the edge.
               </li>
             </ul>
           </section>
@@ -167,7 +199,15 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             <a href="https://data.discogs.com" target="_blank" rel="noreferrer">
               Discogs
             </a>{' '}
-            (CC0). Concerts and setlists from{' '}
+            (CC0). Home cities from MusicBrainz and{' '}
+            <a href="https://www.wikidata.org" target="_blank" rel="noreferrer">
+              Wikidata
+            </a>{' '}
+            (CC0); world map from{' '}
+            <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">
+              Natural Earth
+            </a>{' '}
+            (public domain). Concerts and setlists from{' '}
             <a href="https://www.setlist.fm" target="_blank" rel="noreferrer">
               setlist.fm
             </a>

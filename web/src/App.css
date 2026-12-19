@@ -1761,24 +1761,28 @@
   object-fit: contain;
 }
 
-/* A genre colour per step. */
+/* A colour per step (step 2, Origins, takes the globe glow's blue). */
 .tutorial-shot-2 {
-  --glow: 94, 168, 255;
+  --glow: 110, 200, 236;
 }
 
 .tutorial-shot-3 {
-  --glow: 255, 214, 107;
+  --glow: 94, 168, 255;
 }
 
 .tutorial-shot-4 {
-  --glow: 214, 132, 255;
+  --glow: 255, 214, 107;
 }
 
 .tutorial-shot-5 {
-  --glow: 255, 120, 110;
+  --glow: 214, 132, 255;
 }
 
 .tutorial-shot-6 {
+  --glow: 255, 120, 110;
+}
+
+.tutorial-shot-7 {
   --glow: 255, 168, 92;
 }
 

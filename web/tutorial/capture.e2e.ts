@@ -149,6 +149,31 @@ async function waitForMap(page: Page) {
   await expect(page.locator('.loading-state')).toHaveCount(0, { timeout: 60_000 })
 }
 
+/**
+ * Desktop shots fill a frame of about 530×320 CSS px in the tutorial card, so each is cut
+ * to at most about 640×386 around what its step explains: names on the map then show at
+ * about 10 px, as readable as on the map itself.
+ */
+const FRAME = { width: 640, height: 386 }
+
+/** A FRAME-sized cut centred on x, from y down (kept on the 1280×800 screen). */
+const frameAt = (x: number, y: number): Box => ({
+  x: Math.max(0, Math.min(1280 - FRAME.width, Math.round(x - FRAME.width / 2))),
+  y: Math.max(0, Math.min(800 - FRAME.height, Math.round(y))),
+  width: FRAME.width,
+  height: FRAME.height,
+})
+
+/** Drags the map by (dx, dy) slowly enough that it does not glide on. */
+async function dragMap(page: Page, from: { x: number; y: number }, dx: number, dy: number) {
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 20 })
+  await page.waitForTimeout(300)
+  await page.mouse.up()
+  await page.waitForTimeout(1500)
+}
+
 test.describe('desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop shots')
 
@@ -156,9 +181,32 @@ test('1: the globe', async ({ page }) => {
   await stub(page, false)
   await page.goto('/')
   await waitForMap(page)
-  await page.mouse.move(1270, 790)
+  await page.mouse.move(1000, 30)
   await page.waitForTimeout(2500)
-  await shot(page, '1-globe')
+  // The Echoes / Origins switch and the busy middle of the globe, names readable.
+  const toggle = await box(page, '.globe-switch')
+  await shot(page, '1-globe', frameAt(toggle.x + toggle.width / 2, toggle.y - 10))
+})
+
+test('origins: the world globe', async ({ page }) => {
+  await stub(page, false)
+  await page.goto('/')
+  await waitForMap(page)
+  await page.getByRole('button', { name: 'Origins' }).click()
+  await page.waitForTimeout(4000)
+  // Europe starts on the far edge: turn it to the front (a short drag down), then zoom
+  // two steps, so its city clouds, big names and countries fill the top of the view.
+  await dragMap(page, { x: 640, y: 250 }, 0, 110)
+  await page.mouse.move(640, 280)
+  for (let step = 0; step < 2; step += 1) {
+    await page.mouse.wheel(0, -120)
+    await page.waitForTimeout(500)
+  }
+  // Off the map, so no hover card shows.
+  await page.mouse.move(1000, 30)
+  await page.waitForTimeout(3000)
+  const toggle = await box(page, '.globe-switch')
+  await shot(page, 'origins', frameAt(toggle.x + toggle.width / 2, toggle.y - 10))
 })
 
 test('2: search', async ({ page }) => {
@@ -180,26 +228,50 @@ test('3-6: favourite, previews and live', async ({ page }) => {
   await expect(panel.locator('h2')).toHaveText('Opeth')
   await expect(panel.locator('.preview-row').first()).toBeVisible()
   await page.waitForTimeout(4000)
-  await page.mouse.move(1270, 790)
+  await page.mouse.move(1000, 30)
   const card = await box(page, '.detail-panel.visible')
 
-  // 3: the gold star in the header, beside Opeth's dot on the map.
+  // 3: the gold star in the header, beside Opeth's ringed dot. Opeth starts in the middle
+  // of the map, far from the panel: drag it over to just left of the panel first.
+  const stage = await box(page, '.map-stage')
+  const opeth = { x: card.x / 2, y: stage.y + stage.height / 2 }
+  await dragMap(page, opeth, card.x - 170 - opeth.x, -150)
+  await page.mouse.move(1000, 30)
+  // The switch would sit half in the cut, beside the header: it isn't what this step shows.
+  await page.addStyleTag({ content: '.globe-switch { visibility: hidden }' })
+  await page.waitForTimeout(1500)
   const right = card.x + card.width + 8
-  const width = 880
-  await shot(page, '3-favourite', { x: right - width, y: card.y - 8, width, height: width * 0.625 })
+  await shot(page, '3-favourite', {
+    x: right - FRAME.width,
+    y: card.y - 8,
+    width: FRAME.width,
+    height: FRAME.height,
+  })
 
-  // 4: the top previews, with the first one playing in the player bar.
+  // 4: the top previews, the first one playing: just the list, so its text stays large.
   await panel.locator('.preview-row').last().scrollIntoViewIfNeeded()
   await page.waitForTimeout(500)
   const previews = await box(page, '.detail-panel.visible .preview-list')
-  const top4 = previews.y - 60
-  await shot(page, '4-previews', { x: card.x - 8, y: top4, width: card.width + 16, height: card.y + card.height + 8 - top4 })
+  const top4 = previews.y - 44
+  await shot(page, '4-previews', {
+    x: card.x - 8,
+    y: top4,
+    width: card.width + 16,
+    height: previews.y + previews.height + 12 - top4,
+  })
 
   // 5: the Live tab's concerts.
   await panel.getByRole('tab', { name: /Live/ }).click()
   await expect(panel.locator('.live-show').first()).toBeVisible()
   await page.waitForTimeout(800)
-  await shot(page, '5-live', { x: card.x - 8, y: card.y - 8, width: card.width + 16, height: Math.min(card.height + 16, 520) })
+  // The Live tab with its count, and the first concerts.
+  const tabs = await box(page, '.detail-panel.visible [role="tablist"]')
+  await shot(page, '5-live', {
+    x: card.x - 8,
+    y: tabs.y - 12,
+    width: card.width + 16,
+    height: FRAME.height,
+  })
 
   // 6: a most-played song's ▶ playing.
   const play = panel.getByRole('button', { name: 'Play a preview of The Grand Conjuration' })
@@ -209,9 +281,18 @@ test('3-6: favourite, previews and live', async ({ page }) => {
     panel.getByRole('button', { name: 'Pause a preview of The Grand Conjuration' }),
   ).toBeVisible()
   await page.waitForTimeout(3000)
+  // The most-played songs, the playing one with its ▶ turned to a pause.
+  const pause = await panel
+    .getByRole('button', { name: 'Pause a preview of The Grand Conjuration' })
+    .boundingBox()
   const songs = await box(page, '.detail-panel.visible .live-song-list')
-  const top6 = Math.max(card.y, songs.y - 60)
-  await shot(page, '6-setlist', { x: card.x - 8, y: top6, width: card.width + 16, height: card.y + card.height + 8 - top6 })
+  const top6 = Math.max(card.y, Math.min(songs.y - 36, (pause?.y ?? songs.y) - 150))
+  await shot(page, '6-setlist', {
+    x: card.x - 8,
+    y: top6,
+    width: card.width + 16,
+    height: Math.min(FRAME.height, card.y + card.height + 8 - top6),
+  })
 })
 })
 
@@ -245,7 +326,36 @@ test.describe('mobile', () => {
     await waitForMap(page)
     await page.waitForTimeout(2500)
     const globeTop = (await box(page, '.search-panel')).y
-    await shot(page, '1-globe-mobile', cut(globeTop + 70))
+    await shot(page, '1-globe-mobile', cut(globeTop + 44))
+
+    // Origins: Europe zoomed in by a two-finger pinch (the wheel doesn't zoom on a phone).
+    await page.getByRole('button', { name: 'Origins' }).click()
+    await page.waitForTimeout(4000)
+    await dragMap(page, { x: 195, y: 300 }, 0, 110)
+    const cdp = await page.context().newCDPSession(page)
+    const fingers = (d: number) => [
+      { x: 195 - d, y: 330, id: 0 },
+      { x: 195 + d, y: 330, id: 1 },
+    ]
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: fingers(20),
+    })
+    for (let i = 1; i <= 20; i++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: fingers(20 + 2 * i),
+      })
+      await page.waitForTimeout(16)
+    }
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await page.waitForTimeout(3500)
+    await shot(page, 'origins-mobile', cut(globeTop + 44))
+    await page.getByRole('button', { name: 'Echoes' }).click()
+    await page.waitForTimeout(4000)
 
     await page.getByLabel('Search artists').pressSequentially('opeth', { delay: 60 })
     await expect(page.locator('.search-result').first()).toContainText('Opeth')

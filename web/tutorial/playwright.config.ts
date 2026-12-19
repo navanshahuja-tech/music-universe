@@ -28,7 +28,9 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 } },
+    // 3× pixels: desktop shots are cut small (capture.e2e.ts FRAME), so they still fill
+    // the tutorial's frame sharply on a 2× screen.
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 3 } },
     { name: 'mobile', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
   ],
   webServer: {

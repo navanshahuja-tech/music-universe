@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import globeShot from './assets/tutorial/1-globe.webp'
+import originsShot from './assets/tutorial/origins.webp'
 import searchShot from './assets/tutorial/2-search.webp'
 import favouriteShot from './assets/tutorial/3-favourite.webp'
 import previewsShot from './assets/tutorial/4-previews.webp'
 import liveShot from './assets/tutorial/5-live.webp'
 import setlistShot from './assets/tutorial/6-setlist.webp'
 import globePhone from './assets/tutorial/1-globe-mobile.webp'
+import originsPhone from './assets/tutorial/origins-mobile.webp'
 import searchPhone from './assets/tutorial/2-search-mobile.webp'
 import favouritePhone from './assets/tutorial/3-favourite-mobile.webp'
 import previewsPhone from './assets/tutorial/4-previews-mobile.webp'
@@ -40,8 +42,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: globeShot,
-          width: 1100,
-          height: 688,
+          width: 1194,
+          height: 720,
           alt: 'The globe of artists, coloured by genre, with the genre list on the left',
         },
         globePhone,
@@ -59,9 +61,28 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
     {
       shot: pick(
         {
+          src: originsShot,
+          width: 1194,
+          height: 720,
+          alt: 'The Origins globe zoomed in on Europe: artists in clouds around their home cities, with country names',
+        },
+        originsPhone,
+      ),
+      title: 'Two globes: Echoes and Origins',
+      text: (
+        <>
+          The switch at the top turns the globe of similar sounds (<b>Echoes</b>) into a world
+          map of where artists come from (<b>Origins</b>): each sits by their home city,
+          grouped by genre. The compass keeps north up; {tap.toLowerCase()} it to turn freely.
+        </>
+      ),
+    },
+    {
+      shot: pick(
+        {
           src: searchShot,
-          width: 724,
-          height: 452,
+          width: 1154,
+          height: 720,
           alt: 'The search box with “opeth” typed and Opeth, Progressive Metal, as the first match',
         },
         searchPhone,
@@ -79,8 +100,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: favouriteShot,
-          width: 1100,
-          height: 688,
+          width: 1194,
+          height: 720,
           alt: 'Opeth’s panel with a gold star next to the name, beside Opeth’s dot and lines to similar artists',
         },
         favouritePhone,
@@ -98,8 +119,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: previewsShot,
-          width: 562,
-          height: 720,
+          width: 1143,
+          height: 549,
           alt: 'Top previews for Opeth with Ghost of Perdition playing in the player bar',
         },
         previewsPhone,
@@ -116,7 +137,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: liveShot,
-          width: 528,
+          width: 711,
           height: 720,
           alt: 'Opeth’s Live tab listing recent concerts with dates, venues and song counts',
         },
@@ -134,7 +155,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: setlistShot,
-          width: 578,
+          width: 711,
           height: 720,
           alt: 'Opeth’s most-played live songs, with The Grand Conjuration preview playing',
         },
