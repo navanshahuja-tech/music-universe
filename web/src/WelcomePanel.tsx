@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { useSwipeSteps } from './lib/useSwipeSteps'
 import globeShot from './assets/tutorial/1-globe.webp'
 import originsShot from './assets/tutorial/origins.webp'
 import searchShot from './assets/tutorial/2-search.webp'
@@ -174,6 +175,10 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   const last = steps.length - 1
   const step = steps[index]
   const go = useCallback((to: number) => setIndex(Math.max(0, Math.min(last, to))), [last])
+  // A swipe right goes to the next step, like the → arrow; a swipe left goes back.
+  const swipe = useSwipeSteps((by) =>
+    setIndex((current) => Math.max(0, Math.min(last, current + by))),
+  )
 
   // Load the next step's screenshot ahead of time, so Next shows it at once.
   useEffect(() => {
@@ -228,7 +233,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
           </div>
         </div>
 
-        <div className="about-body tutorial-body" ref={bodyRef}>
+        <div className="about-body tutorial-body" ref={bodyRef} {...swipe}>
           <div className="tutorial-stage">
             <span className={`tutorial-shot tutorial-shot-${index + 1}`} key={index}>
               <img

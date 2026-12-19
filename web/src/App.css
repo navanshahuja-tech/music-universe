@@ -1667,6 +1667,10 @@
   display: flex;
   flex-direction: column;
   padding-top: 22px;
+  /* Sideways swipes change the step: the browser keeps only up-and-down scrolling, and a
+     trackpad swipe doesn't go back a page. */
+  touch-action: pan-y;
+  overscroll-behavior-x: contain;
 }
 
 /* The whole card fits the screen: the screenshot gives up height first, and only on
