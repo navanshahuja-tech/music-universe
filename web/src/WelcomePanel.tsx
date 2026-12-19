@@ -175,7 +175,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   const last = steps.length - 1
   const step = steps[index]
   const go = useCallback((to: number) => setIndex(Math.max(0, Math.min(last, to))), [last])
-  // A swipe right goes to the next step, like the → arrow; a swipe left goes back.
+  // Swiping right to left on a phone (or two fingers right on a trackpad) is Next.
   const swipe = useSwipeSteps((by) =>
     setIndex((current) => Math.max(0, Math.min(last, current + by))),
   )
