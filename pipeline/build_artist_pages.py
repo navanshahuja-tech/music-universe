@@ -7,6 +7,7 @@ web/public/map_points.json for their names. Output:
   web/public/sitemaps/main.xml   home page and privacy page
   web/public/sitemaps/artists-N.xml  at most 50,000 artist URLs each, with the day each
                                  page was added or last changed in a way readers notice
+and, through build_genre_pages.py, genres.json and sitemaps/genres.xml for the genre pages.
 
 Slugs are stable: an artist keeps the slug it had in the previous artist_slugs.json, and
 a new artist never takes a slug another artist already has. A name that clashes gets
@@ -31,6 +32,8 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import escape, unescape
+
+import build_genre_pages
 
 SITE = "https://www.mymusicuniverse.com"
 # {slug: id} of artists that no longer have a page.
@@ -137,14 +140,21 @@ def write_outputs(web: Path, slugs: dict[str, str], today: str | None = None) ->
     for old in sitemaps.glob("artists-*.xml"):
         old.unlink()
     (sitemaps / "main.xml").write_text(urlset([(f"{SITE}/", None), (f"{SITE}/privacy.html", None)]))
-    names: list[tuple[str, str | None]] = [("main.xml", None)]
     keys = list(slugs)
     for i in range(0, len(keys), MAX_URLS):
         name = f"artists-{i // MAX_URLS + 1}.xml"
         urls = [f"{SITE}/artist/{slug}" for slug in keys[i:i + MAX_URLS]]
-        dated = [(url, last_changed(url, days, today)) for url in urls]
-        (sitemaps / name).write_text(urlset(dated))
-        names.append((name, max(day for _, day in dated)))
+        (sitemaps / name).write_text(urlset([(url, last_changed(url, days, today)) for url in urls]))
+    write_index(web)
+
+
+def write_index(web: Path) -> None:
+    """sitemap.xml: the sitemaps there are, each with its newest day."""
+    public = web / "public"
+    names = []
+    for path in sorted((public / "sitemaps").glob("*.xml"), key=lambda p: (p.name != "main.xml", p.name)):
+        days = re.findall(r"<lastmod>([^<]*)</lastmod>", path.read_text(encoding="utf-8"))
+        names.append((path.name, max(days, default=None)))
     entries = "".join(
         f"  <sitemap><loc>{SITE}/sitemaps/{name}</loc>{f'<lastmod>{day}</lastmod>' if day else ''}</sitemap>\n"
         for name, day in names)
@@ -183,10 +193,12 @@ def main() -> None:
         ordered = select_from_sync(points, args.from_sync, previous)
         slugs = assign_slugs(ordered, previous)
         write_outputs(args.web, slugs)
+        genres = build_genre_pages.build(args.web, points, slugs)
+        write_index(args.web)
         save_retired(retired_slugs(previous, slugs))
         before = set(previous.values())
         new = sum(1 for artist_id in slugs.values() if artist_id not in before)
-        print(f"{len(slugs)} artist pages ({new} new)")
+        print(f"{len(slugs)} artist pages ({new} new), {len(genres)} genre pages")
         return
     by_id = {p["id"]: p["name"] for p in points}
     prefixes: dict[str, list[str]] = {}
@@ -204,6 +216,8 @@ def main() -> None:
 
     slugs = assign_slugs(ordered, previous)
     write_outputs(args.web, slugs)
+    build_genre_pages.build(args.web, points, slugs)
+    write_index(args.web)
     save_retired(retired_slugs(previous, slugs))
     print(f"{len(slugs)} artist pages ({skipped} ids skipped: not on the map or ambiguous)")
 

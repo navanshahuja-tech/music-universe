@@ -220,6 +220,10 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
           </p>
 
           <p className="about-source">
+            <a href="/genres">Browse artists by genre</a>: the best-known artists of 100 genres.
+          </p>
+
+          <p className="about-source">
             <a href="/privacy.html">Privacy policy</a>: what is stored if you sign in to save
             favourites.
           </p>

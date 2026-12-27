@@ -149,12 +149,16 @@ describe('artist addresses', () => {
 describe('/artist/<slug> handler', () => {
   afterEach(() => vi.unstubAllGlobals())
   const store = new Map<string, Response>()
+  const ASSETS: Record<string, unknown> = {
+    'artist_slugs.json': { opeth: OPETH.id },
+    'genres.json': [{ name: 'death metal', slug: 'death-metal' }],
+  }
   const page = async (build: string) => {
     const env = {
       ASSETS: {
         fetch: async (url: Request | string) =>
           String(url).endsWith('.json')
-            ? Response.json(String(url).includes('slugs') ? { opeth: OPETH.id } : {})
+            ? Response.json(ASSETS[String(url).split('/').pop()!] ?? {})
             : new Response(INDEX.replace('/src/main.tsx', `/assets/index-${build}.js`)),
       },
     }
@@ -197,6 +201,7 @@ describe('/artist/<slug> handler', () => {
     expect(text).toContain('Stockholm')
     expect(text).toContain('>More</a>')
     expect(text).not.toContain('Hidden')
+    expect(text).toContain('<a href="/genre/death-metal"')
     expect(headers.get('cache-control')).toContain('s-maxage=3600')
   })
 

@@ -38,6 +38,8 @@ export type Extras = {
   bio?: { text: string; url: string } | null
   /** Artists similar to the similar ones, all with a page of their own. */
   more?: Similar[]
+  /** The genres that have a page: name to slug. */
+  genreSlugs?: ReadonlyMap<string, string>
 }
 
 const MAX_SOUNDS = 8
@@ -68,13 +70,22 @@ export function countryName(code: string | null): string | null {
   }
 }
 
+/** Countries that take "the" inside a sentence. */
+const WITH_THE = new Set(['US', 'GB', 'NL', 'PH', 'AE', 'DO', 'BS', 'GM', 'MV', 'CF', 'CD', 'XU'])
+
+/** "Sweden", "the United States": for after "from". */
+export function fromCountry(code: string | null): string | null {
+  const name = countryName(code)
+  return name && code && WITH_THE.has(code.toUpperCase()) ? `the ${name}` : name
+}
+
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** "Progressive metal band from Sweden, formed in 1990." */
 export function summaryLine(artist: ArtistRow): string {
   const genre = artist.primary_genre ? capitalise(artist.primary_genre) : null
   const kind = artist.type === 'Person' ? 'artist' : artist.type === 'Group' ? 'band' : 'act'
-  const country = countryName(artist.country)
+  const country = fromCountry(artist.country)
   let line = genre ? `${genre} ${kind}` : capitalise(kind)
   if (country) line += ` from ${country}`
   if (artist.begin_year) {
@@ -129,7 +140,7 @@ const nameLink = ({ name, slug }: Similar) =>
   slug ? `<a href="${artistPath(slug)}" style="color: #a4f5d9">${escapeHtml(name)}</a>` : escapeHtml(name)
 
 /** The readable block inside #root; React replaces it when the app starts. */
-export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more = [] }: Extras = {}): string {
+export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more = [], genreSlugs }: Extras = {}): string {
   const shown = fullName(artist)
   const name = escapeHtml(shown)
   const parts = [`<h1 style="color: #dce8ed; font-size: 22px">${name}</h1>`, `<p>${escapeHtml(summaryLine(artist))}</p>`]
@@ -138,8 +149,12 @@ export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more 
       `<p>${escapeHtml(bio.text)} <a href="${escapeHtml(bio.url)}" rel="noopener" style="color: #a4f5d9">Wikipedia</a> (CC BY-SA)</p>`,
     )
   }
+  const soundLink = (tag: string) => {
+    const slug = genreSlugs?.get(tag.toLowerCase())
+    return slug ? `<a href="/genre/${encodeURIComponent(slug)}" style="color: #a4f5d9">${escapeHtml(tag)}</a>` : escapeHtml(tag)
+  }
   const tags = sounds(artist).slice(0, MAX_SOUNDS)
-  if (tags.length) parts.push(heading(`What ${shown} sounds like`), `<p>${escapeHtml(tags.join(', '))}</p>`)
+  if (tags.length) parts.push(heading(`What ${shown} sounds like`), `<p>${tags.map(soundLink).join(', ')}</p>`)
   if (artist.city) parts.push(heading('Home city'), `<p>${escapeHtml(artist.city)}</p>`)
   if (similar.length) {
     const items = similar.map((entry) => {
@@ -155,7 +170,7 @@ export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more 
   parts.push(
     `<p>See ${name} on My Music Universe, an interactive globe of about 155,000 artists placed by how they sound. ` +
       `Hear previews of their top songs, and see recent concerts and setlists.</p>`,
-    `<p><a href="/" style="color: #a4f5d9">Explore the whole map of music</a></p>`,
+    `<p><a href="/" style="color: #a4f5d9">Explore the whole map of music</a> or <a href="/genres" style="color: #a4f5d9">browse by genre</a></p>`,
   )
   return (
     `<main style="max-width: 640px; margin: 20vh auto; padding: 0 24px; color: #9aa7b0; font: 15px/1.6 system-ui, sans-serif">` +
