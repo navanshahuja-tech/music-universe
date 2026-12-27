@@ -5,6 +5,7 @@ import {
   notFoundPage,
   pageDescription,
   renderArtistPage,
+  toSimilar,
   structuredData,
   summaryLine,
   type ArtistRow,
@@ -23,6 +24,8 @@ const OPETH: ArtistRow = {
   ended: false,
   primary_genre: 'progressive metal',
   wiki_title: 'Opeth',
+  tags: ['progressive metal', 'death metal', 'opeth', '1990', 'swedish', 'art rock'],
+  city: 'Stockholm',
 }
 const SIMILAR = [
   { name: 'Katatonia', slug: 'katatonia' },
@@ -78,6 +81,48 @@ describe('artist page', () => {
   })
 })
 
+describe('the richer artist page', () => {
+  const EARTH: ArtistRow = {
+    ...OPETH,
+    id: 'earth',
+    name: 'Barren Earth',
+    country: 'FI',
+    begin_year: 2007,
+    tags: ['Death Metal', 'progressive metal', 'folk metal'],
+  }
+
+  it('shows the bio with its source, sounds, home city and what similar artists share', () => {
+    const html = renderArtistPage(INDEX, OPETH, 'opeth', [toSimilar(OPETH, EARTH, 'barren-earth')], {
+      bio: { text: 'Opeth are a <band>.', url: 'https://en.wikipedia.org/wiki/Opeth' },
+      more: [{ name: 'Katatonia', slug: 'katatonia' }],
+    })
+    expect(html).toContain('Opeth are a &lt;band&gt;. <a href="https://en.wikipedia.org/wiki/Opeth"')
+    expect(html).toContain('<p>progressive metal, death metal, art rock</p>')
+    expect(html).toContain('<p>Stockholm</p>')
+    expect(html).toContain(
+      'Barren Earth</a>: Progressive metal band from Finland, formed in 2007. In common with Opeth: progressive metal, death metal.</li>',
+    )
+    expect(html).toContain('<a href="/artist/katatonia"')
+  })
+
+  it('leaves out what is not known', () => {
+    const html = renderArtistPage(INDEX, { ...OPETH, tags: null, city: null }, 'opeth', [])
+    expect(html).not.toContain('<h2')
+  })
+
+  it('gives the English spelling of a name in another script', () => {
+    const joe = { ...OPETH, name: '久石譲', english: 'Joe Hisaishi' }
+    const html = renderArtistPage(INDEX, joe, 'joe', [toSimilar(OPETH, joe, null)])
+    expect(html).toContain('<title>久石譲 (Joe Hisaishi): similar artists')
+    expect(html).toContain('<li>久石譲 (Joe Hisaishi): ')
+    expect(structuredData(joe, 'joe')).toMatchObject({ name: '久石譲', alternateName: 'Joe Hisaishi' })
+  })
+
+  it('gives a single year once', () => {
+    expect(summaryLine({ ...OPETH, ended: true, begin_year: 1997, end_year: 1997 })).toMatch(/, 1997\.$/)
+  })
+})
+
 describe('artist addresses', () => {
   it('reads and writes /artist/<slug>, including other scripts', () => {
     expect(slugFromPath('/artist/opeth')).toBe('opeth')
@@ -109,7 +154,7 @@ describe('/artist/<slug> handler', () => {
       ASSETS: {
         fetch: async (url: Request | string) =>
           String(url).endsWith('.json')
-            ? Response.json({ opeth: OPETH.id })
+            ? Response.json(String(url).includes('slugs') ? { opeth: OPETH.id } : {})
             : new Response(INDEX.replace('/src/main.tsx', `/assets/index-${build}.js`)),
       },
     }
@@ -135,9 +180,24 @@ describe('/artist/<slug> handler', () => {
   }
 
   it('never serves a page cached before a deploy', async () => {
-    stub(() => Response.json([{ ...OPETH, similar_ids: [] }]))
+    stub(() => Response.json({ artist: OPETH, similar: [], more: [{ id: OPETH.id, name: 'More' }, { id: 'no-page', name: 'Hidden' }] }))
     expect((await page('AAA')).text).toContain('/assets/index-AAA.js')
     expect((await page('BBB')).text).toContain('/assets/index-BBB.js')
+  })
+
+  it('still answers when Wikipedia is down, and tries again sooner', async () => {
+    stub(() => Response.json({ artist: OPETH, similar: [], more: [{ id: OPETH.id, name: 'More' }, { id: 'no-page', name: 'Hidden' }] }))
+    const answers = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).includes('wikipedia.org')) throw new Error('down')
+      return answers(url, init)
+    })
+    const { status, headers, text } = await page('AAA')
+    expect(status).toBe(200)
+    expect(text).toContain('Stockholm')
+    expect(text).toContain('>More</a>')
+    expect(text).not.toContain('Hidden')
+    expect(headers.get('cache-control')).toContain('s-maxage=3600')
   })
 
   it('answers 503, uncached, when the database is down', async () => {

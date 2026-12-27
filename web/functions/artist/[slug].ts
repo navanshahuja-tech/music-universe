@@ -4,17 +4,24 @@
  *
  * The slug list (public/artist_slugs.json) comes from pipeline/build_artist_pages.py.
  * Each page is built from the artist's row in Supabase (read with the public,
- * publishable key the site already ships) and cached at the edge for a day.
+ * publishable key the site already ships), the similar artists' rows and the start of the
+ * Wikipedia article, and cached at the edge for a day.
  */
-import { notFoundPage, renderArtistPage, type ArtistRow, type Similar } from '../_lib/artistPage'
-import { queryBands, type BandsEnv } from '../_lib/bands'
+import { fullName, notFoundPage, renderArtistPage, toSimilar } from '../_lib/artistPage'
+import { queryArtistPage, type BandsEnv } from '../_lib/bands'
+import { fetchBio } from '../_lib/wikipedia'
 
 type Env = BandsEnv & {
   ASSETS: { fetch: (request: Request | string) => Promise<Response> }
 }
 
 const CACHE_SECONDS = 24 * 60 * 60
-const FIELDS = 'id,name,type,country,begin_year,end_year,ended,primary_genre,wiki_title,similar_ids'
+/** A page that had to do without its Wikipedia text is made again sooner. */
+const PARTIAL_CACHE_SECONDS = 60 * 60
+/** Raise it when the page's own content changes, so cached copies are made again. */
+const PAGE_VERSION = 2
+/** Further artists linked at the end of the page. */
+const MORE = 12
 
 type Slugs = { byslug: Map<string, string>; byId: Map<string, string> }
 let slugsPromise: Promise<Slugs> | null = null
@@ -35,6 +42,20 @@ function loadSlugs(env: Env, origin: string): Promise<Slugs> {
       throw error
     })
   return slugsPromise
+}
+
+type Aliases = Record<string, string[]>
+let aliasesPromise: Promise<Aliases> | null = null
+
+/** English spellings by artist id. The page works without them, so this never fails. */
+function loadAliases(env: Env, origin: string): Promise<Aliases> {
+  aliasesPromise ??= env.ASSETS.fetch(`${origin}/map_aliases.json`)
+    .then((response) => response.json() as Promise<Aliases>)
+    .catch(() => {
+      aliasesPromise = null
+      return {}
+    })
+  return aliasesPromise
 }
 
 const html = (body: string, status: number, cache: string) =>
@@ -76,7 +97,7 @@ export const onRequestGet = async ({
   const index = await (await env.ASSETS.fetch(`${url.origin}/`)).text()
   // One cached copy per artist and build, whatever query string was added (share links,
   // tracking). A copy from before a deploy would ask for scripts that no longer exist.
-  const cacheKey = new Request(`${url.origin}/artist/${encodeURIComponent(slug)}?build=${buildId(index)}`)
+  const cacheKey = new Request(`${url.origin}/artist/${encodeURIComponent(slug)}?build=${buildId(index)}&page=${PAGE_VERSION}`)
   const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default
   const cached = await cache?.match(cacheKey)
   if (cached) return cached
@@ -100,26 +121,37 @@ export const onRequestGet = async ({
   }
 
   let body: string
+  let complete = true
   try {
-    const [artist] = await queryBands<(ArtistRow & { similar_ids: string[] | null })[]>(
-      env,
-      `select=${FIELDS}&id=eq.${encodeURIComponent(id)}`,
+    const [data, aliases] = await Promise.all([queryArtistPage(env, id), loadAliases(env, url.origin)])
+    if (!data) return html(notFoundPage(index), 404, 'public, max-age=300')
+    const withEnglish = <T extends { id: string }>(row: T) => ({ ...row, english: aliases[row.id]?.[0] })
+    const slugOf = (artistId: string) => slugs.byId.get(artistId) ?? null
+    const artist = withEnglish(data.artist)
+    const bio = artist.wiki_title
+      ? await fetchBio(artist.wiki_title).catch(() => {
+          complete = false
+          return null
+        })
+      : null
+    body = renderArtistPage(
+      index,
+      artist,
+      slug,
+      data.similar.map((row) => toSimilar(artist, withEnglish(row), slugOf(row.id))),
+      {
+        bio,
+        more: data.more
+          .filter((row) => slugOf(row.id))
+          .slice(0, MORE)
+          .map((row) => ({ name: fullName(withEnglish(row)), slug: slugOf(row.id) })),
+      },
     )
-    if (!artist) return html(notFoundPage(index), 404, 'public, max-age=300')
-    const similarIds = (artist.similar_ids ?? []).slice(0, 10)
-    const rows = similarIds.length
-      ? await queryBands<{ id: string; name: string }[]>(env, `select=id,name&id=in.(${similarIds.map(encodeURIComponent).join(',')})`)
-      : []
-    const names = new Map(rows.map((row) => [row.id, row.name]))
-    const similar: Similar[] = similarIds
-      .filter((similarId) => names.has(similarId))
-      .map((similarId) => ({ name: names.get(similarId)!, slug: slugs.byId.get(similarId) ?? null }))
-    body = renderArtistPage(index, artist, slug, similar)
   } catch {
     return unavailable()
   }
 
-  const response = html(body, 200, `public, max-age=300, s-maxage=${CACHE_SECONDS}`)
+  const response = html(body, 200, `public, max-age=300, s-maxage=${complete ? CACHE_SECONDS : PARTIAL_CACHE_SECONDS}`)
   if (cache) waitUntil(cache.put(cacheKey, response.clone()))
   return response
 }
