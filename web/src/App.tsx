@@ -2337,6 +2337,16 @@ function App() {
       const { pathname, hash } = window.location
       window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
     }
+    // `?genre=<name>`, from a genre page, shows only that genre. It isn't kept in the
+    // address, as the filter can be changed on the map.
+    const genre = params.get('genre')
+    if (genre !== null) {
+      params.delete('genre')
+      const search = params.toString()
+      const { pathname, hash } = window.location
+      window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
+      if (bands.some((band) => band.g === genre)) setGenreFilter({ kind: 'genre', value: genre })
+    }
     const view = viewFromUrl()
     if (view !== viewMode) switchView(view)
     // A shared taste centre (`?taste=<id>,<id>,…`) opens in the taste panel.

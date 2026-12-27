@@ -38,6 +38,8 @@ export type Extras = {
   bio?: { text: string; url: string } | null
   /** Artists similar to the similar ones, all with a page of their own. */
   more?: Similar[]
+  /** The genres that have a page: name to slug. */
+  genreSlugs?: ReadonlyMap<string, string>
 }
 
 const MAX_SOUNDS = 8
@@ -129,7 +131,7 @@ const nameLink = ({ name, slug }: Similar) =>
   slug ? `<a href="${artistPath(slug)}" style="color: #a4f5d9">${escapeHtml(name)}</a>` : escapeHtml(name)
 
 /** The readable block inside #root; React replaces it when the app starts. */
-export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more = [] }: Extras = {}): string {
+export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more = [], genreSlugs }: Extras = {}): string {
   const shown = fullName(artist)
   const name = escapeHtml(shown)
   const parts = [`<h1 style="color: #dce8ed; font-size: 22px">${name}</h1>`, `<p>${escapeHtml(summaryLine(artist))}</p>`]
@@ -138,8 +140,12 @@ export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more 
       `<p>${escapeHtml(bio.text)} <a href="${escapeHtml(bio.url)}" rel="noopener" style="color: #a4f5d9">Wikipedia</a> (CC BY-SA)</p>`,
     )
   }
+  const soundLink = (tag: string) => {
+    const slug = genreSlugs?.get(tag.toLowerCase())
+    return slug ? `<a href="/genre/${encodeURIComponent(slug)}" style="color: #a4f5d9">${escapeHtml(tag)}</a>` : escapeHtml(tag)
+  }
   const tags = sounds(artist).slice(0, MAX_SOUNDS)
-  if (tags.length) parts.push(heading(`What ${shown} sounds like`), `<p>${escapeHtml(tags.join(', '))}</p>`)
+  if (tags.length) parts.push(heading(`What ${shown} sounds like`), `<p>${tags.map(soundLink).join(', ')}</p>`)
   if (artist.city) parts.push(heading('Home city'), `<p>${escapeHtml(artist.city)}</p>`)
   if (similar.length) {
     const items = similar.map((entry) => {
@@ -155,7 +161,7 @@ export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more 
   parts.push(
     `<p>See ${name} on My Music Universe, an interactive globe of about 155,000 artists placed by how they sound. ` +
       `Hear previews of their top songs, and see recent concerts and setlists.</p>`,
-    `<p><a href="/" style="color: #a4f5d9">Explore the whole map of music</a></p>`,
+    `<p><a href="/" style="color: #a4f5d9">Explore the whole map of music</a> or <a href="/genres" style="color: #a4f5d9">browse by genre</a></p>`,
   )
   return (
     `<main style="max-width: 640px; margin: 20vh auto; padding: 0 24px; color: #9aa7b0; font: 15px/1.6 system-ui, sans-serif">` +

@@ -9,6 +9,8 @@
  */
 import { fullName, notFoundPage, renderArtistPage, toSimilar } from '../_lib/artistPage'
 import { queryArtistPage, type BandsEnv } from '../_lib/bands'
+import { loadGenres } from '../_lib/genres'
+import { edgeCache, html } from '../_lib/html'
 import { fetchBio } from '../_lib/wikipedia'
 
 type Env = BandsEnv & {
@@ -19,7 +21,7 @@ const CACHE_SECONDS = 24 * 60 * 60
 /** A page that had to do without its Wikipedia text is made again sooner. */
 const PARTIAL_CACHE_SECONDS = 60 * 60
 /** Raise it when the page's own content changes, so cached copies are made again. */
-const PAGE_VERSION = 2
+const PAGE_VERSION = 3
 /** Further artists linked at the end of the page. */
 const MORE = 12
 
@@ -58,19 +60,6 @@ function loadAliases(env: Env, origin: string): Promise<Aliases> {
   return aliasesPromise
 }
 
-const html = (body: string, status: number, cache: string) =>
-  new Response(body, {
-    status,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': cache,
-      // public/_headers doesn't apply to pages made here.
-      'content-security-policy': "frame-ancestors 'none'",
-      'x-content-type-options': 'nosniff',
-      ...(status === 503 ? { 'retry-after': '300' } : {}),
-    },
-  })
-
 /** The app's script name, which changes with every build. */
 const buildId = (index: string) => /\/assets\/index-([\w-]+)\.js/.exec(index)?.[1] ?? 'dev'
 
@@ -98,7 +87,7 @@ export const onRequestGet = async ({
   // One cached copy per artist and build, whatever query string was added (share links,
   // tracking). A copy from before a deploy would ask for scripts that no longer exist.
   const cacheKey = new Request(`${url.origin}/artist/${encodeURIComponent(slug)}?build=${buildId(index)}&page=${PAGE_VERSION}`)
-  const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default
+  const cache = edgeCache()
   const cached = await cache?.match(cacheKey)
   if (cached) return cached
 
@@ -123,7 +112,11 @@ export const onRequestGet = async ({
   let body: string
   let complete = true
   try {
-    const [data, aliases] = await Promise.all([queryArtistPage(env, id), loadAliases(env, url.origin)])
+    const [data, aliases, genres] = await Promise.all([
+      queryArtistPage(env, id),
+      loadAliases(env, url.origin),
+      loadGenres(env, url.origin).catch(() => []),
+    ])
     if (!data) return html(notFoundPage(index), 404, 'public, max-age=300')
     const withEnglish = <T extends { id: string }>(row: T) => ({ ...row, english: aliases[row.id]?.[0] })
     const slugOf = (artistId: string) => slugs.byId.get(artistId) ?? null
@@ -141,6 +134,7 @@ export const onRequestGet = async ({
       data.similar.map((row) => toSimilar(artist, withEnglish(row), slugOf(row.id))),
       {
         bio,
+        genreSlugs: new Map(genres.map((genre) => [genre.name, genre.slug])),
         more: data.more
           .filter((row) => slugOf(row.id))
           .slice(0, MORE)

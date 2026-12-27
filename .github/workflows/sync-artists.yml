@@ -201,7 +201,7 @@ jobs:
         run: |
           git add web/public/map_points.json web/public/map_points_sphere.json \
             web/public/map_points_world.json web/public/map_aliases.json pipeline/last_sync.json pipeline/retired_slugs.json \
-            web/public/artist_slugs.json web/public/sitemap.xml web/public/sitemaps
+            web/public/artist_slugs.json web/public/genres.json web/public/sitemap.xml web/public/sitemaps
           if git diff --cached --quiet -- web/public; then
             echo "The map did not change; nothing to do."
             exit 0
