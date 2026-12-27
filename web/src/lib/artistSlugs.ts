@@ -3,12 +3,14 @@
  * public/artist_slugs.json ({slug: id}), comes from pipeline/build_artist_pages.py.
  * It is loaded once: straight away on an artist address, otherwise after the map.
  */
+import { dataUrl } from '../dataUrl'
+
 export type ArtistSlugs = { bySlug: Map<string, string>; byId: Map<string, string> }
 
 let loading: Promise<ArtistSlugs> | null = null
 
 export function loadArtistSlugs(): Promise<ArtistSlugs> {
-  loading ??= fetch('/artist_slugs.json')
+  loading ??= fetch(dataUrl('artist_slugs.json'))
     .then((response) => {
       if (!response.ok) throw new Error(`artist_slugs.json: ${response.status}`)
       return response.json() as Promise<Record<string, string>>

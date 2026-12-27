@@ -42,6 +42,27 @@ describe('searchArtists', () => {
     expect(names('acdc')).toEqual(['AC/DC'])
     expect(names('ac/dc')).toEqual(['AC/DC'])
   })
+  it('treats "&", "+" and "and" alike, with or without them', () => {
+    const list = [band('Simon & Garfunkel', 900), band('Belle and Sebastian', 500), band('Florence + the Machine', 700)]
+    const search = createSearcher(buildSearchIndex(list))
+    const first = (query: string) => search(query, 8)[0]?.name
+    for (const query of ['simon and garfunkel', 'simon & garfunkel', 'simon garfunkel', 'simon &', 'simon an']) {
+      expect(first(query)).toBe('Simon & Garfunkel')
+    }
+    expect(first('belle & sebastian')).toBe('Belle and Sebastian')
+    expect(first('florence and the machine')).toBe('Florence + the Machine')
+    expect(first('florence the machine')).toBe('Florence + the Machine')
+  })
+  it('finds names with symbols or letters that are hard to type', () => {
+    const list = [band('P!nk', 900), band('Ke$ha', 800), band('A$AP Rocky', 700), band('!!!', 90), band('MØL', 50)]
+    const search = createSearcher(buildSearchIndex(list))
+    expect(search('pink', 8)[0].name).toBe('P!nk')
+    expect(search('p!nk', 8)[0].name).toBe('P!nk')
+    expect(search('kesha', 8)[0].name).toBe('Ke$ha')
+    expect(search('asap', 8)[0].name).toBe('A$AP Rocky')
+    expect(search('!!!', 8)[0].name).toBe('!!!')
+    expect(search('mol', 8)[0].name).toBe('MØL')
+  })
   it('forgives typos, but does not pad good matches with them', () => {
     expect(names('metalica')[0]).toBe('Metallica')
     expect(names('radiohed')[0]).toBe('Radiohead')

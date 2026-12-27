@@ -4,10 +4,13 @@
  * Keeps the setlist.fm API key on the server (Pages secret SETLISTFM_API_KEY) and caches
  * each artist's summary at the edge: fresh for 24 hours, then refetched, with the old
  * copy (kept up to 7 days) served if setlist.fm fails or hits its rate limit.
+ * setlist.fm allows a limited number of requests a day, so only artists we know are
+ * looked up, and a failure is remembered for a minute instead of being asked again.
  */
+import { queryBands, type BandsEnv } from '../../_lib/bands'
 import { summarise, type LiveSummary, type SetlistPage } from '../../_lib/setlists'
 
-type Env = {
+type Env = BandsEnv & {
   SETLISTFM_API_KEY?: string
   /** Test-only override of the setlist.fm API base URL. */
   SETLISTFM_BASE?: string
@@ -21,11 +24,30 @@ const FRESH_MS = 24 * 60 * 60 * 1000
 const PARTIAL_FRESH_MS = 60 * 60 * 1000
 const KEEP_SECONDS = 7 * 24 * 60 * 60
 const PAGE_GAP_MS = 600
+/** How long a failure is remembered: for the artist, and for everyone after a 429. */
+const ERROR_SECONDS = 60
+const UPSTREAM_TIMEOUT_MS = 8000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const API_BASE = 'https://api.setlist.fm/rest/1.0'
 const USER_AGENT = 'MyMusicUniverse/1.0 (https://www.mymusicuniverse.com)'
 
-class UpstreamError extends Error {}
+class UpstreamError extends Error {
+  status: number
+  constructor(status: number) {
+    super(`setlist.fm ${status}`)
+    this.status = status
+  }
+}
+
+/** False only when the database says there is no such artist. */
+async function isKnownArtist(env: Env, mbid: string): Promise<boolean> {
+  try {
+    const rows = await queryBands<unknown>(env, `select=id&id=eq.${mbid}`)
+    return !Array.isArray(rows) || rows.length > 0
+  } catch {
+    return true
+  }
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -49,9 +71,10 @@ async function fetchPage(env: Env, mbid: string, page: number): Promise<SetlistP
       accept: 'application/json',
       'user-agent': USER_AGENT,
     },
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   })
   if (response.status === 404) return null
-  if (!response.ok) throw new UpstreamError(`setlist.fm ${response.status}`)
+  if (!response.ok) throw new UpstreamError(response.status)
   return (await response.json()) as SetlistPage
 }
 
@@ -100,6 +123,24 @@ export const onRequestGet = async (context: {
     return json({ ...stored.body, cached: true, stale: false, fetchedAt: stored.fetchedAt })
   }
 
+  let reason = 'failed a moment ago'
+  const failed = () =>
+    stored
+      ? json({ ...stored.body, cached: true, stale: true, fetchedAt: stored.fetchedAt })
+      : json({ status: 'error', retryable: true, reason }, 503)
+  const errorKey = new Request(`https://cache.internal/live/v2/error/${mbid}`)
+  const limitKey = new Request('https://cache.internal/live/v2/limited')
+  const remember = (key: Request) =>
+    context.waitUntil(cache.put(key, new Response('1', { headers: { 'cache-control': `public, max-age=${ERROR_SECONDS}` } })))
+  try {
+    if ((await cache.match(limitKey)) || (await cache.match(errorKey))) return failed()
+  } catch {
+    // The cache is only a saving; ask setlist.fm.
+  }
+  if (!stored && !(await isKnownArtist(context.env, mbid))) {
+    return json({ status: 'error', retryable: false, message: 'Unknown artist' }, 404)
+  }
+
   try {
     const { body, partial } = await fetchSummary(context.env, mbid)
     const fetchedAt = Date.now()
@@ -114,8 +155,11 @@ export const onRequestGet = async (context: {
       ),
     )
     return json({ ...body, cached: false, stale: false, fetchedAt })
-  } catch {
-    if (stored) return json({ ...stored.body, cached: true, stale: true, fetchedAt: stored.fetchedAt })
-    return json({ status: 'error', retryable: true }, 503)
+  } catch (error: unknown) {
+    // Without this, a refused key (403) looks the same as a busy setlist.fm.
+    reason = error instanceof UpstreamError ? `setlist.fm ${error.status}` : 'setlist.fm unreachable'
+    console.error('Concert lookup failed:', reason)
+    remember(error instanceof UpstreamError && error.status === 429 ? limitKey : errorKey)
+    return failed()
   }
 }

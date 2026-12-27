@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useDialogFocus } from './lib/useDialogFocus'
 import { useSwipeSteps } from './lib/useSwipeSteps'
 import globeShot from './assets/tutorial/1-globe.webp'
 import originsShot from './assets/tutorial/origins.webp'
@@ -174,12 +175,14 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       text: (
         <>
           In the Live tab, the songs an artist plays most each have a <b>▶</b>: {tap.toLowerCase()} it
-          to hear a preview of the setlist.
+          to hear a preview of the song.
         </>
       ),
     },
   ]
 
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(panelRef)
   const last = steps.length - 1
   const step = steps[index]
   const move = useCallback(
@@ -227,6 +230,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   return (
     <div className="about-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         className="about-panel welcome-panel tutorial-panel"
         role="dialog"
         aria-modal="true"

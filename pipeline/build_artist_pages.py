@@ -31,6 +31,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 SITE = "https://www.mymusicuniverse.com"
+# {slug: id} of artists that no longer have a page.
+RETIRED = Path(__file__).resolve().parent / "retired_slugs.json"
 MAX_URLS = 50_000
 
 # Letters that NFKD doesn't split into a base letter plus an accent.
@@ -50,6 +52,21 @@ def slugify(name: str) -> str:
     if len(slug.replace("-", "")) < len(re.sub(r"\W", "", text)) / 2:
         slug = re.sub(r"[\W_]+", "-", unicodedata.normalize("NFKC", text).lower()).strip("-")
     return slug[:80].strip("-")
+
+
+def load_previous(web: Path) -> dict[str, str]:
+    """Every slug given out so far: the current pages' and the retired ones."""
+    previous: dict[str, str] = {}
+    for path in (RETIRED, web / "public" / "artist_slugs.json"):
+        if path.exists():
+            previous.update(json.loads(path.read_text(encoding="utf-8")))
+    return previous
+
+
+def retired_slugs(previous: dict[str, str], slugs: dict[str, str]) -> dict[str, str]:
+    """Slugs given out before whose artist has no page now. Kept so that an old link
+    never opens another artist, and the artist gets it back if they return."""
+    return {slug: artist_id for slug, artist_id in sorted(previous.items()) if slug not in slugs}
 
 
 def assign_slugs(ordered: list[tuple[str, str]], previous: dict[str, str]) -> dict[str, str]:
@@ -72,6 +89,10 @@ def assign_slugs(ordered: list[tuple[str, str]], previous: dict[str, str]) -> di
             taken.add(slug)
         result[slug] = artist_id
     return result
+
+
+def save_retired(retired: dict[str, str]) -> None:
+    RETIRED.write_text(json.dumps(retired, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
 
 
 def urlset(urls: list[str]) -> str:
@@ -127,12 +148,12 @@ def main() -> None:
     if (args.ids_file is None) == (args.from_sync is None):
         parser.error("give either IDS_FILE or --from-sync WIKI_LINKS_CSV")
     points = json.loads((args.web / "public" / "map_points.json").read_text())
-    previous_path = args.web / "public" / "artist_slugs.json"
-    previous = json.loads(previous_path.read_text()) if previous_path.exists() else {}
+    previous = load_previous(args.web)
     if args.from_sync is not None:
         ordered = select_from_sync(points, args.from_sync, previous)
         slugs = assign_slugs(ordered, previous)
         write_outputs(args.web, slugs)
+        save_retired(retired_slugs(previous, slugs))
         before = set(previous.values())
         new = sum(1 for artist_id in slugs.values() if artist_id not in before)
         print(f"{len(slugs)} artist pages ({new} new)")
@@ -153,6 +174,7 @@ def main() -> None:
 
     slugs = assign_slugs(ordered, previous)
     write_outputs(args.web, slugs)
+    save_retired(retired_slugs(previous, slugs))
     print(f"{len(slugs)} artist pages ({skipped} ids skipped: not on the map or ambiguous)")
 
 

@@ -7,16 +7,12 @@
  * publishable key the site already ships) and cached at the edge for a day.
  */
 import { notFoundPage, renderArtistPage, type ArtistRow, type Similar } from '../_lib/artistPage'
+import { queryBands, type BandsEnv } from '../_lib/bands'
 
-type Env = {
+type Env = BandsEnv & {
   ASSETS: { fetch: (request: Request | string) => Promise<Response> }
-  SUPABASE_URL?: string
-  SUPABASE_KEY?: string
 }
 
-// Public values, the same ones the site's own JavaScript uses.
-const SUPABASE_URL = 'https://bgampwegdzazptfejnle.supabase.co'
-const SUPABASE_KEY = 'sb_publishable_KQcBNfGCRaOMWzeZVNW9kw_NWDhYAdy'
 const CACHE_SECONDS = 24 * 60 * 60
 const FIELDS = 'id,name,type,country,begin_year,end_year,ended,primary_genre,wiki_title,similar_ids'
 
@@ -41,20 +37,21 @@ function loadSlugs(env: Env, origin: string): Promise<Slugs> {
   return slugsPromise
 }
 
-async function supabase<T>(env: Env, query: string): Promise<T> {
-  const key = env.SUPABASE_KEY ?? SUPABASE_KEY
-  const response = await fetch(`${env.SUPABASE_URL ?? SUPABASE_URL}/rest/v1/bands?${query}`, {
-    headers: { apikey: key, accept: 'application/json' },
-  })
-  if (!response.ok) throw new Error(`Supabase ${response.status}`)
-  return response.json() as Promise<T>
-}
-
 const html = (body: string, status: number, cache: string) =>
   new Response(body, {
     status,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': cache },
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': cache,
+      // public/_headers doesn't apply to pages made here.
+      'content-security-policy': "frame-ancestors 'none'",
+      'x-content-type-options': 'nosniff',
+      ...(status === 503 ? { 'retry-after': '300' } : {}),
+    },
   })
+
+/** The app's script name, which changes with every build. */
+const buildId = (index: string) => /\/assets\/index-([\w-]+)\.js/.exec(index)?.[1] ?? 'dev'
 
 export const onRequestGet = async ({
   request,
@@ -76,14 +73,23 @@ export const onRequestGet = async ({
     slug = raw
   }
 
-  // One cached copy per artist, whatever query string was added (share links, tracking).
-  const cacheKey = new Request(`${url.origin}/artist/${encodeURIComponent(slug)}`)
+  const index = await (await env.ASSETS.fetch(`${url.origin}/`)).text()
+  // One cached copy per artist and build, whatever query string was added (share links,
+  // tracking). A copy from before a deploy would ask for scripts that no longer exist.
+  const cacheKey = new Request(`${url.origin}/artist/${encodeURIComponent(slug)}?build=${buildId(index)}`)
   const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default
   const cached = await cache?.match(cacheKey)
   if (cached) return cached
 
-  const index = await (await env.ASSETS.fetch(`${url.origin}/`)).text()
-  const slugs = await loadSlugs(env, url.origin)
+  // When something this page needs is down, the app still opens on the artist, but 503
+  // tells search engines to come back rather than index the home page's details here.
+  const unavailable = () => html(index, 503, 'no-store')
+  let slugs: Slugs
+  try {
+    slugs = await loadSlugs(env, url.origin)
+  } catch {
+    return unavailable()
+  }
   const id = slugs.byslug.get(slug) ?? slugs.byslug.get(slug.toLowerCase())
   if (!id) return html(notFoundPage(index), 404, 'public, max-age=300')
 
@@ -95,14 +101,14 @@ export const onRequestGet = async ({
 
   let body: string
   try {
-    const [artist] = await supabase<(ArtistRow & { similar_ids: string[] | null })[]>(
+    const [artist] = await queryBands<(ArtistRow & { similar_ids: string[] | null })[]>(
       env,
       `select=${FIELDS}&id=eq.${encodeURIComponent(id)}`,
     )
     if (!artist) return html(notFoundPage(index), 404, 'public, max-age=300')
     const similarIds = (artist.similar_ids ?? []).slice(0, 10)
     const rows = similarIds.length
-      ? await supabase<{ id: string; name: string }[]>(env, `select=id,name&id=in.(${similarIds.map(encodeURIComponent).join(',')})`)
+      ? await queryBands<{ id: string; name: string }[]>(env, `select=id,name&id=in.(${similarIds.map(encodeURIComponent).join(',')})`)
       : []
     const names = new Map(rows.map((row) => [row.id, row.name]))
     const similar: Similar[] = similarIds
@@ -110,8 +116,7 @@ export const onRequestGet = async ({
       .map((similarId) => ({ name: names.get(similarId)!, slug: slugs.byId.get(similarId) ?? null }))
     body = renderArtistPage(index, artist, slug, similar)
   } catch {
-    // Supabase unreachable: still open the app on the artist, but don't cache this copy.
-    return html(index, 200, 'no-store')
+    return unavailable()
   }
 
   const response = html(body, 200, `public, max-age=300, s-maxage=${CACHE_SECONDS}`)

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
+import { useDialogFocus } from './lib/useDialogFocus'
 
 type AboutPanelProps = {
   onClose: () => void
@@ -10,6 +11,8 @@ type AboutPanelProps = {
 /** What the map is for, how to use it and how to read it. */
 export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(panelRef)
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -23,6 +26,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
   return (
     <div className="about-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         className="about-panel"
         role="dialog"
         aria-modal="true"
@@ -64,7 +68,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 sits on the map and who lives nearby.
               </li>
               <li>
-                <b>Plan festivals</b>: see who is announced for the big 2027 festivals and
+                <b>Plan festivals</b>: see who is announced for the big 2027 rock and metal festivals and
                 discover the acts you don’t know yet.
               </li>
               <li>
@@ -83,7 +87,7 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
             <ul>
               <li>
                 <b>The switch</b> at the top turns one globe into the other. The artist you’ve
-                selected stays in view.
+                selected stays in view, if they’re on both.
               </li>
               <li>
                 <b>Echoes</b> is the globe of sound: close together means a similar sound.

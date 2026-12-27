@@ -22,6 +22,8 @@ type TastePanelProps = {
   loaded: boolean
   /** A failed save or load of the favourites, if any. */
   error: string
+  /** Asks for the favourites again after a failed load. */
+  onRetry: () => void
   /** Picks that are on the map, by name. */
   picks: MapPoint[]
   /** One per centre (T2); empty below MIN_PICKS. */
@@ -111,6 +113,7 @@ export function TastePanel({
   onSignIn,
   loaded,
   error,
+  onRetry,
   picks,
   centres,
   activeCentre,
@@ -137,7 +140,9 @@ export function TastePanel({
       <>
         <p className="taste-text">
           {sharedCount
-            ? `Only ${picks.length} of the ${sharedCount} artists in this link are on the map, too few for a taste centre.`
+            ? sharedCount < MIN_PICKS
+              ? `This link has ${sharedCount === 1 ? 'only one artist' : `only ${sharedCount} artists`}: a taste centre needs at least ${MIN_PICKS}.`
+              : `${picks.length ? `Only ${picks.length}` : 'None'} of the ${sharedCount} artists in this link ${picks.length === 1 ? 'is' : 'are'} on the map, too few for a taste centre.`
             : 'This taste link has no artists in it.'}
         </p>
         <button className="taste-show" onClick={onOpenOwn}>
@@ -148,6 +153,12 @@ export function TastePanel({
     )
   } else if (own && !authAvailable) {
     body = <p className="taste-text">The taste centre needs sign-in, which isn’t available right now.</p>
+  } else if (own && signedIn && !loaded && error) {
+    body = (
+      <button className="taste-show" onClick={onRetry}>
+        Try again
+      </button>
+    )
   } else if (own && (authLoading || (signedIn && !loaded))) {
     body = (
       <p className="taste-text" role="status">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchBandPreviews, fetchLivePreviews, type TrackPreview } from './itunes'
+import { fetchBandPreviews, fetchLivePreviews, PreviewsUnavailable, type TrackPreview } from './itunes'
 import { loadLiveData } from './useLiveData'
 import { track as trackEvent } from './track'
 
@@ -28,6 +28,10 @@ export function usePreviewPlayer() {
   const requestRef = useRef<AbortController | null>(null)
   const [previews, setPreviews] = useState<TrackPreview[]>([])
   const [previewsLoading, setPreviewsLoading] = useState(false)
+  /** The previews couldn't be looked up (which doesn't mean the artist has none). */
+  const [previewsFailed, setPreviewsFailed] = useState(false)
+  /** Address of a preview that wouldn't load or play. */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const [currentTrack, setCurrentTrack] = useState<TrackPreview | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
@@ -59,6 +63,10 @@ export function usePreviewPlayer() {
       if (!primingRef.current) setIsPlaying(true)
     }
     const onPause = () => setIsPlaying(false)
+    const onError = () => {
+      setIsPlaying(false)
+      if (audio.src) setFailedUrl(audio.src)
+    }
     const onEnded = () => {
       audio.currentTime = 0
       setCurrentTime(0)
@@ -69,12 +77,14 @@ export function usePreviewPlayer() {
     audio.addEventListener('play', onPlay)
     audio.addEventListener('pause', onPause)
     audio.addEventListener('ended', onEnded)
+    audio.addEventListener('error', onError)
     return () => {
       audio.removeEventListener('timeupdate', onTime)
       audio.removeEventListener('loadedmetadata', onMeta)
       audio.removeEventListener('play', onPlay)
       audio.removeEventListener('pause', onPause)
       audio.removeEventListener('ended', onEnded)
+      audio.removeEventListener('error', onError)
       requestRef.current?.abort()
       audio.pause()
     }
@@ -113,7 +123,9 @@ export function usePreviewPlayer() {
     const audio = audioRef.current
     if (!audio) return
     endPriming(audio, primingRef)
-    if (audio.src !== track.previewUrl) {
+    setFailedUrl(null)
+    // After a failed load the same address must be set again to be fetched again.
+    if (audio.src !== track.previewUrl || audio.error) {
       audio.src = track.previewUrl
       setCurrentTime(0)
       setDuration(30)
@@ -141,6 +153,8 @@ export function usePreviewPlayer() {
       setDuration(30)
       setPreviews([])
       setPreviewsLoading(true)
+      setPreviewsFailed(false)
+      setFailedUrl(null)
       try {
         let tracks = await fetchBandPreviews(bandName, controller.signal)
         if (requestRef.current !== controller) return
@@ -157,9 +171,11 @@ export function usePreviewPlayer() {
           if (autoPlayRef.current) startTrack(tracks[0])
           else setCurrentTrack(tracks[0])
         }
-      } catch {
-        // Aborted by a newer selection; that request owns the state now.
-        if (requestRef.current === controller) setPreviewsLoading(false)
+      } catch (error: unknown) {
+        // Aborted by a newer selection: that request owns the state now.
+        if (requestRef.current !== controller) return
+        setPreviewsLoading(false)
+        setPreviewsFailed(error instanceof PreviewsUnavailable)
       }
     },
     [startTrack],
@@ -211,6 +227,8 @@ export function usePreviewPlayer() {
     audioRef,
     previews,
     previewsLoading,
+    previewsFailed,
+    failedUrl,
     currentTrack,
     isPlaying,
     currentTime,

@@ -14,6 +14,10 @@ export type TrackEvent =
   | 'map_ready'
   | 'taste_centre_created'
 
+/** Search engines open every artist page; counted, they would drown out the visitors. */
+export const isCrawler = (userAgent: string) =>
+  /(?:bot[/;)]|bot$)|crawl|spider|slurp|headless|lighthouse|google-inspectiontool|facebookexternalhit/i.test(userAgent)
+
 /**
  * Anonymous, fire-and-forget usage event (public.events is insert-only; no user id
  * is sent). Never throws and never blocks the UI.
@@ -24,7 +28,7 @@ export function track(
   props?: Record<string, string | number | boolean>,
 ): void {
   const client = supabase
-  if (!client) return
+  if (!client || isCrawler(navigator.userAgent)) return
   try {
     void client
       .from('events')

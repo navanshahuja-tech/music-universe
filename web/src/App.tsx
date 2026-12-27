@@ -46,7 +46,7 @@ import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
 import { artistPath, loadArtistSlugs, slugFromPath, type ArtistSlugs } from './lib/artistSlugs'
 import { isRepeatLoad, startVisit } from './lib/visit'
-import { buildSearchIndex, createSearcher, matchRange, type SearchResult } from './lib/search'
+import { lazySearcher, matchRange, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { touchedRecently } from './lib/recentTouch'
 import { useDeckRecovery } from './lib/useDeckRecovery'
@@ -76,7 +76,7 @@ import {
 } from './popularity'
 import { StagePanel } from './StagePanel'
 import { ExplorePanel } from './ExplorePanel'
-import { artistTypeOf, regionOf, UNKNOWN_REGION } from './places'
+import { artistTypeOf, countryName, regionOf, UNKNOWN_REGION } from './places'
 import {
   angularDistance,
   centroid,
@@ -141,7 +141,7 @@ const SHOW_MAP_VIEW_TOGGLE = false
 
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
-  '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .detail-panel.visible, .taste-panel, .map-credit, .map-instructions'
+  '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .globe-switch, .globe-compass, .filter-count, .detail-panel.visible, .taste-panel, .map-credit, .map-instructions'
 
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
@@ -150,6 +150,7 @@ const MAP_VIEW = new OrthographicView({
 })
 
 const SEARCH_LIMIT = 8
+const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.platform)
 const MAX_LABELS = 320
 const INITIAL_ZOOM = -1.55
 /** Zoom used when jumping to an artist: close enough that neighbours read as separate dots. */
@@ -187,6 +188,13 @@ function HighlightedName({ name, query }: { name: string; query: string }) {
       {name.slice(end)}
     </>
   )
+}
+
+/** Genre, country and first year: tells artists with the same name apart. */
+function searchDetail(result: SearchResult, band: MapPoint | undefined): string {
+  // For a solo artist the year on the map is their birth, so it isn't shown as a start.
+  const year = band?.b && band.t !== 'p' ? `since ${band.b}` : null
+  return [result.primary_genre, band?.c ? countryName(band.c) : null, year].filter(Boolean).join(' · ')
 }
 
 type LegendFamilyProps = {
@@ -360,12 +368,34 @@ function urlHasTaste(): boolean {
   return new URLSearchParams(window.location.search).has('taste')
 }
 
+/**
+ * The view the address asks for. The globe is the default. With the view switch hidden
+ * only the test-only `map=flat` opens the flat map; otherwise `view=2d` does.
+ */
+function viewFromUrl(): '2d' | '3d' {
+  const params = new URLSearchParams(window.location.search)
+  const flat = SHOW_MAP_VIEW_TOGGLE ? params.get('view') === '2d' : params.get('map') === 'flat'
+  return flat ? '2d' : '3d'
+}
+
+/** Back from Google: the address holds the sign-in result, which Supabase still has to read. */
+function isSignInReturn(): boolean {
+  const query = new URLSearchParams(window.location.search)
+  const hash = new URLSearchParams(window.location.hash.slice(1))
+  return [query, hash].some((params) => ['code', 'access_token', 'error'].some((key) => params.has(key)))
+}
+
 function hasSeenWelcome(): boolean {
   try {
     return window.localStorage.getItem(WELCOME_SEEN_KEY) === '1'
   } catch {
     return false
   }
+}
+
+/** About, the tutorial or the phone's filters are open: page shortcuts are off. */
+function dialogOpen(): boolean {
+  return document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])') !== null
 }
 
 /** Set before the taste centre's sign-in, so the panel opens again on the way back. */
@@ -395,6 +425,17 @@ function markWelcomeSeen(): void {
     // Not remembered; the intro will show again next visit.
   }
 }
+
+type SphereFile = { version: number; count: number; first: string; last: string; lonLat: number[] }
+
+async function fetchSphere(): Promise<SphereFile> {
+  const response = await fetch(dataUrl('map_points_sphere.json'))
+  if (!response.ok) throw new Error(`map_points_sphere.json: ${response.status}`)
+  return response.json() as Promise<SphereFile>
+}
+
+/** Where Origins opens the first time, when no artist is selected: Europe and Africa. */
+const ORIGINS_START = { longitude: 8, latitude: 28 }
 
 function App() {
   const [bands, setBands] = useState<MapPoint[]>([])
@@ -523,15 +564,19 @@ function App() {
     placeFilter.size > 0 ||
     statusFilter.size > 0 ||
     typeFilter.size > 0
-  const matchesAll = useCallback(
+  /** Artists passing every filter but the genre one, for the genre list's counts. */
+  const passesOtherFilters = useCallback(
     (band: MapPoint) =>
-      matchesFilter(band, genreFilter) &&
       (fameFilter.size === 0 || fameFilter.has(band.ft)) &&
       (eraFilter.size === 0 || eraFilter.has(band.er)) &&
       placeMatches(band) &&
       (statusFilter.size === 0 || statusFilter.has(band.d ? 'ended' : 'active')) &&
       (typeFilter.size === 0 || typeFilter.has(band.ty)),
-    [eraFilter, fameFilter, genreFilter, placeMatches, statusFilter, typeFilter],
+    [eraFilter, fameFilter, placeMatches, statusFilter, typeFilter],
+  )
+  const matchesAll = useCallback(
+    (band: MapPoint) => matchesFilter(band, genreFilter) && passesOtherFilters(band),
+    [genreFilter, passesOtherFilters],
   )
   /**
    * Live counts for every filter row. Each facet's counts respect all the *other*
@@ -615,9 +660,9 @@ function App() {
     [peekReserve],
   )
   const [overlayRects, setOverlayRects] = useState<Rect[]>([])
-  // 3D globe (the default, applied with the URL once the map has loaded) or 2D map.
+  // 3D globe (the default) or 2D map, as the address asks from the very first render.
   // Each keeps its own camera.
-  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>(viewFromUrl)
   // The music-universe globe's positions (map_points_sphere.json).
   const [universePositions, setUniversePositions] = useState<Map<string, [number, number]> | null>(
     null,
@@ -646,8 +691,15 @@ function App() {
   // globe's once a morph to it has finished, else the music universe's.
   const globePositions =
     globeKind === 'world' && !morphing && worldPositions ? worldPositions : universePositions
+  // Where the camera should go: the globe chosen, already while the dots travel to it.
+  const targetPositions = globeKind === 'world' && worldPositions ? worldPositions : universePositions
+  /** The selected artist has no known home city, so it isn't on Origins. */
+  const offOrigins =
+    globeKind === 'world' && worldPositions !== null && selectedBand !== null && !worldPositions.has(selectedBand.id)
   const [globeError, setGlobeError] = useState('')
-  const globeRequestedRef = useRef(false)
+  const sphereRequestRef = useRef<Promise<SphereFile> | null>(null)
+  /** Bumped by "Try again" after the map or the globe couldn't be loaded. */
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [globeViewState, setGlobeViewState] = useState<GlobeState | null>(null)
   // 3D only: lift artists above the globe by fame (legends float, underground on it).
   const [fameHeight, setFameHeight] = useState(true)
@@ -708,7 +760,8 @@ function App() {
       })
       .catch((error: unknown) => {
         if (active) {
-          setLoadError(error instanceof Error ? error.message : 'Could not load the artist map.')
+          console.error(error)
+          setLoadError('Check your connection and try again.')
         }
       })
       .finally(() => {
@@ -717,7 +770,16 @@ function App() {
     return () => {
       active = false
     }
-  }, [])
+  }, [loadAttempt])
+  const retryLoad = () => {
+    setLoadError('')
+    setGlobeError('')
+    if (!bands.length) {
+      setLoadProgress(0)
+      setLoading(true)
+    }
+    setLoadAttempt((n) => n + 1)
+  }
 
   useEffect(() => {
     let active = true
@@ -733,20 +795,15 @@ function App() {
     }
   }, [])
 
+  // The globe's file is downloaded alongside the map, and used once the map is in.
   useEffect(() => {
-    if (viewMode !== '3d' || globeRequestedRef.current || !bands.length) return
-    globeRequestedRef.current = true
-    fetch(dataUrl('map_points_sphere.json'))
-      .then((response) => {
-        if (!response.ok) throw new Error(`Could not load the globe (${response.status})`)
-        return response.json() as Promise<{
-          version: number
-          count: number
-          first: string
-          last: string
-          lonLat: number[]
-        }>
-      })
+    if (viewMode !== '3d' || universePositions) return
+    const request = (sphereRequestRef.current ??= fetchSphere())
+    if (!bands.length) {
+      request.catch(() => {}) // reported below, once the map has loaded
+      return
+    }
+    request
       .then((sphere) => {
         // Compact format: flat [lon, lat, …] in map_points.json order (same as `bands`).
         if (
@@ -755,7 +812,7 @@ function App() {
           bands[bands.length - 1]?.id !== sphere.last ||
           sphere.lonLat.length !== bands.length * 2
         ) {
-          throw new Error('The globe data does not match the map data. Please reload.')
+          throw new Error('map_points_sphere.json does not match map_points.json')
         }
         const positions = new Map<string, [number, number]>()
         bands.forEach((band, index) => {
@@ -764,10 +821,11 @@ function App() {
         setUniversePositions(positions)
       })
       .catch((error: unknown) => {
-        globeRequestedRef.current = false
-        setGlobeError(error instanceof Error ? error.message : 'Could not load the globe.')
+        console.error(error)
+        sphereRequestRef.current = null
+        setGlobeError('Check your connection and try again.')
       })
-  }, [bands, viewMode])
+  }, [bands, loadAttempt, universePositions, viewMode])
 
   // Anonymous visit and load-time events (see web/src/lib/visit.ts).
   useEffect(() => {
@@ -812,7 +870,7 @@ function App() {
     const client = supabase
     if (!client) {
       setDetailLoading(false)
-      setDetailError('Supabase is not configured for artist details.')
+      setDetailError('Artist details aren’t available right now.')
       return
     }
 
@@ -823,17 +881,13 @@ function App() {
           'id, name, type, country, begin_year, end_year, ended, primary_genre, tags, x, y, popularity, similar_ids, wikidata_id, wiki_title',
         )
         .eq('id', band.id)
-        .single()
+        .maybeSingle()
 
       if (requestId !== detailRequestRef.current) return
-      if (error) {
-        setDetailLoading(false)
-        setDetailError(error.message)
-        return
-      }
+      if (error) throw error
       if (!data) {
+        // New on the map: its details arrive a little later (the monthly sync).
         setDetailLoading(false)
-        setDetailError('No metadata was found for this artist.')
         return
       }
       setSelectedMetadata({
@@ -845,15 +899,14 @@ function App() {
     } catch (error: unknown) {
       if (requestId !== detailRequestRef.current) return
       setDetailLoading(false)
-      setDetailError(
-        error instanceof Error ? error.message : 'The artist metadata request failed.',
-      )
+      console.error(error)
+      setDetailError('Couldn’t load this artist’s details.')
     }
   }, [loadPreviews])
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !dialogOpen()) {
         event.preventDefault()
         searchInputRef.current?.focus()
         setSearchOpen(true)
@@ -862,6 +915,21 @@ function App() {
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
   }, [])
+
+  // The results close on a click or tap anywhere else, and when Tab leaves the search.
+  const searchPanelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!searchOpen) return
+    const onLeave = (event: Event) => {
+      if (!searchPanelRef.current?.contains(event.target as Node)) setSearchOpen(false)
+    }
+    document.addEventListener('pointerdown', onLeave, true)
+    document.addEventListener('focusin', onLeave)
+    return () => {
+      document.removeEventListener('pointerdown', onLeave, true)
+      document.removeEventListener('focusin', onLeave)
+    }
+  }, [searchOpen])
 
   useEffect(() => {
     const element = mapStageRef.current
@@ -906,6 +974,20 @@ function App() {
       (centre) => `${own ? 'You' : 'Them'} · ${centre.home ? familyOf(centre.home.main).label : 'here'}`,
     )
   }, [sharedTaste, tasteCentres])
+
+  const genreCounts = useMemo(() => {
+    const families = new Map<string, number>()
+    const genres = new Map<string, number>()
+    let all = 0
+    for (const band of bands) {
+      if (!passesOtherFilters(band)) continue
+      const id = familyOf(band.f).id
+      all += 1
+      families.set(id, (families.get(id) ?? 0) + 1)
+      genres.set(`${id}|${band.g}`, (genres.get(`${id}|${band.g}`) ?? 0) + 1)
+    }
+    return { all, families, genres }
+  }, [bands, passesOtherFilters])
 
   /** Families present in the data, largest first, each with its biggest subgenres. */
   const familyStats = useMemo(() => {
@@ -968,6 +1050,8 @@ function App() {
   const nearestNeighbors = useMemo(() => {
     if (!selectedBand) return []
     if (similarFromTags.length) return similarFromTags
+    // The real list is on its way: don't show a stand-in that is replaced a moment later.
+    if (detailLoading) return []
     return bands
       .filter((band) => band.id !== selectedBand.id)
       .map((band) => ({
@@ -977,7 +1061,7 @@ function App() {
       .sort((a, b) => a.distance - b.distance)
       .slice(0, SIMILAR_SHOWN)
       .map((entry) => entry.band)
-  }, [bands, selectedBand, similarFromTags])
+  }, [bands, detailLoading, selectedBand, similarFromTags])
 
   // Re-measure overlays when they can move or appear (panels animate in, so twice).
   const searchResultsOpen = searchOpen && searchQuery.trim() !== ''
@@ -1038,7 +1122,13 @@ function App() {
   const bandsDrawOrder = useMemo(() => [...bandsByPopularity].reverse(), [bandsByPopularity])
   // Search runs in the browser over the whole map on every keystroke (lib/search);
   // while the user keeps typing it only re-checks the previous letter's matches.
-  const searchArtists = useMemo(() => createSearcher(buildSearchIndex(bandsByPopularity)), [bandsByPopularity])
+  // The index is built a few seconds after the map appears, or at the first letter if that is sooner.
+  const { search: searchArtists, warmUp } = useMemo(() => lazySearcher(bandsByPopularity), [bandsByPopularity])
+  useEffect(() => {
+    if (!bandsByPopularity.length) return
+    const timer = window.setTimeout(warmUp, 4000)
+    return () => window.clearTimeout(timer)
+  }, [bandsByPopularity, warmUp])
 
   const visibleLabels = useMemo((): PlacedLabels<MapPoint> => {
     if (!stageSize.width || !stageSize.height) return NO_LABELS
@@ -1123,6 +1213,18 @@ function App() {
     flightRef.current = null
   }, [])
   useEffect(() => cancelFlight, [cancelFlight])
+
+  // The globe's first camera: the whole globe, as soon as the stage has been measured.
+  if (viewMode === '3d' && !globeViewState && stageSize.width && stageSize.height) {
+    const wholeGlobe = globeFitZoom(Math.min(stageSize.width, stageSize.height))
+    setGlobeViewState({
+      longitude: 0,
+      latitude: 0,
+      zoom: wholeGlobe,
+      minZoom: wholeGlobe - 1,
+      maxZoom: GLOBE_MAX_ZOOM,
+    })
+  }
 
   const flyTo = useCallback(
     (x: number, y: number, zoom: number) => {
@@ -1269,7 +1371,7 @@ function App() {
       focusedKeyRef.current = null
       return
     }
-    const key = `${selectedBand.id}|${viewMode}|${focusNonce}`
+    const key = `${selectedBand.id}|${viewMode}|${focusNonce}${offOrigins ? '|off' : ''}`
     if (focusedKeyRef.current === key || !stageSize.width) return
     const [dx, dy] = focusOffset()
     if (viewMode === '2d') {
@@ -1278,14 +1380,24 @@ function App() {
       flyTo(selectedBand.x - dx / scale, selectedBand.y + dy / scale, FOCUS_ZOOM)
       return
     }
-    const position = globePositions?.get(selectedBand.id)
-    if (!position || !globeViewState) return
+    if (!targetPositions || !globeViewState) return
+    const position = targetPositions.get(selectedBand.id)
+    if (!position && !offOrigins) return
     focusedKeyRef.current = key
+    if (!position) {
+      // Not on Origins: ease out to the whole globe rather than stare at an empty sea.
+      flyToGlobe(
+        globeViewState.longitude,
+        globeViewState.latitude,
+        globeFitZoom(Math.min(stageSize.width, stageSize.height)),
+      )
+      return
+    }
     const [lon, lat] = offsetGlobeCenter(
       position[0],
       position[1],
       deckZoom(GLOBE_FOCUS_ZOOM, position[1]),
-      globeViewState.bearing ?? 0,
+      worldNorthUp ? 0 : (globeViewState.bearing ?? 0),
       stageSize.width,
       stageSize.height,
       dx,
@@ -1297,12 +1409,14 @@ function App() {
     flyToGlobe,
     focusNonce,
     focusOffset,
-    globePositions,
     globeViewState,
+    offOrigins,
     selectedBand,
     stageSize.height,
     stageSize.width,
+    targetPositions,
     viewMode,
+    worldNorthUp,
   ])
 
   // Picking a festival frames its artists (once per festival and view). The 5% most
@@ -1313,7 +1427,9 @@ function App() {
       festivalFitRef.current = null
       return
     }
-    const key = `${genreFilter.value}|${viewMode}`
+    // Framed again on the other globe, once its dots have arrived there.
+    if (morphing) return
+    const key = `${genreFilter.value}|${viewMode}|${globeKind}`
     if (festivalFitRef.current === key || !stageSize.width || !stageSize.height) return
     const members = bands.filter((band) => genreFilter.ids.has(band.id))
     if (!members.length) return
@@ -1364,7 +1480,7 @@ function App() {
     )
     const zoom = Math.max(globeFitZoom(Math.min(stageSize.width, stageSize.height)), Math.min(GLOBE_FOCUS_ZOOM, fitZoom))
     flyToGlobe(center[0], center[1], zoom)
-  }, [bands, flyTo, flyToGlobe, genreFilter, globePositions, globeViewState, mobilePad, stageSize, viewMode])
+  }, [bands, flyTo, flyToGlobe, genreFilter, globeKind, globePositions, globeViewState, mobilePad, morphing, stageSize, viewMode])
 
   const currentZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
   // On the globe, dot sizes and the star/dust cut-off follow an equivalent 2D zoom.
@@ -1483,14 +1599,15 @@ function App() {
       tasteShown
         ? {
             centres: tasteCentres.flatMap((centre, index): TasteMarker[] =>
-              centre.globe
+              // The average of the picks' home cities would mean nothing on Origins.
+              centre.globe && globeKind !== 'world'
                 ? [{ position: [centre.globe[0], centre.globe[1], globeLift], label: tasteLabels[index] ?? '', active: index === activeCentre }]
                 : [],
             ),
             picks: tastePicks,
           }
         : undefined,
-    [activeCentre, globeLift, tasteCentres, tasteLabels, tastePicks, tasteShown],
+    [activeCentre, globeKind, globeLift, tasteCentres, tasteLabels, tastePicks, tasteShown],
   )
 
   // Opening the taste centre frames all the picks; "Show on map" or choosing a centre
@@ -1498,7 +1615,8 @@ function App() {
   // there once the artist panel closes.
   const tasteFocusRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!tasteShown || !tasteView.overall || selectedBand) return
+    // The centre is about sound: on Origins there is nothing to fly to.
+    if (!tasteShown || !tasteView.overall || selectedBand || morphing || globeKind === 'world') return
     const key = `${tasteFocus.nonce}|${viewMode}`
     if (tasteFocusRef.current === key || !stageSize.width || !stageSize.height) return
     const target =
@@ -1563,10 +1681,12 @@ function App() {
   }, [
     flyTo,
     flyToGlobe,
+    globeKind,
     globePositions,
     globeViewState,
     isMobile,
     mobilePad,
+    morphing,
     selectedBand,
     stageSize,
     tasteCentres,
@@ -1615,7 +1735,7 @@ function App() {
     const labelSizeZoom = sizeZoomForGlobe(labelZoom, shortSide, INITIAL_ZOOM)
     // No fame height on the world globe (names are only placed there once the morph ends).
     const labelLiftScale = fameHeight && globeKind !== 'world' ? fameLiftScale(labelZoom, globeFitZoom(shortSide)) : 0
-    const markers = tasteShown
+    const markers = tasteShown && globeKind !== 'world'
       ? tasteCentres.flatMap((centre) => {
           const point = centre.globe ? project(centre.globe[0], centre.globe[1]) : null
           return point ? [tasteMarkerRect(point[0], point[1])] : []
@@ -1880,16 +2000,6 @@ function App() {
     if (mode === viewMode) return
     cancelFlight()
     setHoveredBand(null)
-    if (mode === '3d' && !globeViewState) {
-      const wholeGlobe = globeFitZoom(Math.min(stageSize.width, stageSize.height))
-      setGlobeViewState({
-        longitude: 0,
-        latitude: 0,
-        zoom: wholeGlobe,
-        minZoom: wholeGlobe - 1,
-        maxZoom: GLOBE_MAX_ZOOM,
-      })
-    }
     // The focus effect re-centres any current selection in the new view.
     setViewMode(mode)
   }
@@ -1921,8 +2031,14 @@ function App() {
    * Switches between the music-universe globe and the world globe: every dot travels
    * to its other spot (artists without a city fade out on the way to the world). With
    * an artist selected, the camera rides along with it, easing out and back in when
-   * it travels far; with none, the camera stays where it is.
+   * it travels far. With none, Origins turns to where it was last seen (the first time:
+   * Europe and Africa), and Echoes stays facing the same way.
    */
+  const latestRef = useRef({ selectedBand, globeViewState, stageSize, northUp, focusOffset, universePositions })
+  useLayoutEffect(() => {
+    latestRef.current = { selectedBand, globeViewState, stageSize, northUp, focusOffset, universePositions }
+  })
+  const originsCameraRef = useRef<{ longitude: number; latitude: number }>(ORIGINS_START)
   const switchGlobe = async (kind: GlobeKind) => {
     if (kind === globeKind || worldLoading) return
     let world = worldPositions
@@ -1932,15 +2048,22 @@ function App() {
       try {
         world = (await loadWorld()).positions
       } catch (error) {
-        setWorldError(error instanceof Error ? error.message : 'Could not load the world map.')
+        console.error(error)
+        setWorldError('Couldn’t load Origins. Check your connection, then try again.')
         return
       } finally {
         setWorldLoading(false)
       }
     }
+    // The world map may have taken seconds to arrive: use what is on screen now.
+    const { selectedBand, globeViewState, stageSize, northUp, focusOffset, universePositions } = latestRef.current
     cancelFlight()
     if (morphFrameRef.current !== null) cancelAnimationFrame(morphFrameRef.current)
     setHoveredBand(null)
+    setWorldError('')
+    if (kind === 'universe' && globeViewState) {
+      originsCameraRef.current = { longitude: globeViewState.longitude, latitude: globeViewState.latitude }
+    }
     setGlobeKind(kind)
     setMorphing(true)
     const from = morphRef.current
@@ -1960,6 +2083,9 @@ function App() {
     // Turning north up on the way to a north-up world globe.
     const startBearing = globeViewState?.bearing ?? 0
     const levelBearing = kind === 'world' && northUp && Math.abs(startBearing) > 0.01
+    if (kind === 'world' && !selectedBand && !tasteOpen && globeViewState) {
+      flyToGlobe(originsCameraRef.current.longitude, originsCameraRef.current.latitude, startZoom)
+    }
     let start: number | null = null
     const step = (now: number) => {
       start ??= now
@@ -1968,10 +2094,12 @@ function App() {
       morphRef.current = value
       setMorph(value)
       const bearing = levelBearing ? startBearing * (1 - smoothstep(Math.min(1, progress * 1.6))) : undefined
-      if (bearing !== undefined && !follow) {
+      // Another artist picked on the way has the camera (the focus effect).
+      const riding = follow !== null && latestRef.current.selectedBand?.id === follow.id
+      if (bearing !== undefined && !riding) {
         setGlobeViewState((current) => (current ? { ...current, bearing } : current))
       }
-      if (follow) {
+      if (riding) {
         const [lon, lat] = morphedPosition(follow.id, follow.universe, follow.world, value)
         const travelled = morphProgress(value, delay)
         const zoom = startZoom - dip * Math.sin(Math.PI * (to === 1 ? travelled : 1 - travelled))
@@ -2048,6 +2176,7 @@ function App() {
   const clearSearch = () => {
     setSearchQuery('')
     setSearchOpen(false)
+    searchInputRef.current?.focus()
   }
 
   const closeDetails = () => {
@@ -2062,6 +2191,24 @@ function App() {
     setSelectedMetadata(null)
     setDetailLoading(false)
     setDetailError('')
+  }
+
+  /** The logo: closes what is open and shows the whole globe again. */
+  const goHome = () => {
+    if (selectedBand) closeDetails()
+    if (tasteOpen) closeTaste()
+    clearAllFilters()
+    setSearchQuery('')
+    setSearchOpen(false)
+    if (viewMode !== '3d') {
+      flyTo(0, 0, INITIAL_ZOOM)
+    } else if (globeViewState) {
+      flyToGlobe(
+        globeViewState.longitude,
+        globeViewState.latitude,
+        globeFitZoom(Math.min(stageSize.width, stageSize.height)),
+      )
+    }
   }
 
   const openTaste = () => {
@@ -2108,13 +2255,27 @@ function App() {
     }
   }
   const openTasteRef = useRef(openTaste)
+  const closePanelRef = useRef(() => {})
   useLayoutEffect(() => {
     openTasteRef.current = openTaste
+    closePanelRef.current = () => {
+      if (accountOpen || searchResultsOpen) return // Escape closes those first
+      if (selectedBand) closeDetails()
+      else if (tasteOpen) closeTaste()
+    }
   })
+  // Escape closes the artist panel, then the taste centre.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !dialogOpen()) closePanelRef.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
   // T opens the taste centre, unless the user is typing.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 't' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key.toLowerCase() !== 't' || event.metaKey || event.ctrlKey || event.altKey || dialogOpen()) return
       const target = event.target as HTMLElement | null
       if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '')) return
       openTasteRef.current()
@@ -2162,10 +2323,7 @@ function App() {
       const { pathname, hash } = window.location
       window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
     }
-    // The globe is the default. With the view switch hidden only the test-only
-    // `map=flat` opens the flat map; otherwise `view=2d` does.
-    const flat = SHOW_MAP_VIEW_TOGGLE ? params.get('view') === '2d' : params.get('map') === 'flat'
-    const view = flat ? '2d' : '3d'
+    const view = viewFromUrl()
     if (view !== viewMode) switchView(view)
     // A shared taste centre (`?taste=<id>,<id>,…`) opens in the taste panel.
     const tasteParam = params.get('taste')
@@ -2214,9 +2372,11 @@ function App() {
     applyUrlRef.current = applyUrl
   })
   useEffect(() => {
-    // Wait for the session too: after Google sign-in the page comes back to the bare
-    // address, and the artist and view the user left from are restored here.
-    if (urlRestoredRef.current || !bands.length || !stageSize.width || auth.loading) return
+    // Back from Google sign-in, wait until the session has been read from the address;
+    // the artist and view the user left from are then restored here. Other visits don't
+    // wait for it: a session can take many seconds to refresh.
+    if (urlRestoredRef.current || !bands.length || !stageSize.width) return
+    if (auth.loading && isSignInReturn()) return
     // An artist page address needs the slug list first (unless it couldn't be loaded).
     if (slugFromPath(window.location.pathname) && !artistSlugs && !slugsFailed) return
     urlRestoredRef.current = true
@@ -2281,6 +2441,14 @@ function App() {
     if (newStep) window.history.pushState(null, '', next)
     else window.history.replaceState(null, '', next)
   }, [artistSlugs, bandsById, selectedId, viewMode])
+
+  // Tabs, bookmarks and history show which artist is open (as the artist pages do).
+  const selectedName = selectedBand?.name ?? null
+  useEffect(() => {
+    document.title = selectedName
+      ? `${selectedName}: similar artists, songs & setlists | My Music Universe`
+      : 'My Music Universe — a map of music'
+  }, [selectedName])
 
   const [shareNote, setShareNote] = useState<{ id: string; text: string } | null>(null)
   const shareTimerRef = useRef(0)
@@ -2356,7 +2524,7 @@ function App() {
     >
       <span className="legend-swatch all-swatch" />
       <span className="legend-name">All sounds</span>
-      <span className="legend-count">{bands.length.toLocaleString()}</span>
+      <span className="legend-count">{genreCounts.all.toLocaleString()}</span>
     </button>
     {auth.user && favourites.ids.size > 0 && (
       <button
@@ -2375,12 +2543,12 @@ function App() {
         <span className="legend-count">{favourites.ids.size.toLocaleString()}</span>
       </button>
     )}
-    {familyStats.map(({ family, count, genres }) => (
+    {familyStats.map(({ family, genres }) => (
       <LegendFamily
         key={family.id}
         family={family}
-        count={count}
-        genres={genres}
+        count={genreCounts.families.get(family.id) ?? 0}
+        genres={genres.map(([genre]) => [genre, genreCounts.genres.get(`${family.id}|${genre}`) ?? 0])}
         filter={genreFilter}
         expanded={expandedFamily === family.id}
         onToggleExpanded={() =>
@@ -2479,7 +2647,7 @@ function App() {
   )
 
   const searchPanel = (
-    <div className="search-panel">
+    <div className="search-panel" ref={searchPanelRef}>
       <div className="search-box">
         <Search size={17} className="search-icon" />
         <input
@@ -2528,7 +2696,7 @@ function App() {
             <X size={15} />
           </button>
         ) : (
-          <span className="search-shortcut">⌘ K</span>
+          <span className="search-shortcut">{IS_APPLE ? '⌘ K' : 'Ctrl K'}</span>
         )}
       </div>
       {searchOpen && searchQuery.trim() && (
@@ -2558,7 +2726,7 @@ function App() {
                   <strong>
                     <HighlightedName name={band.name} query={deferredQuery} />
                   </strong>
-                  <span>{band.primary_genre}</span>
+                  <span>{searchDetail(band, bandsById.get(band.id))}</span>
                 </span>
                 {bandsById.get(band.id) && (
                   <span className="result-tier">
@@ -2574,7 +2742,13 @@ function App() {
               </button>
             ))
           ) : (
-            <div className="no-results">No artists found. Try another spelling.</div>
+            <div className="no-results">
+              {loadError
+                ? 'The artists couldn’t be loaded, so search isn’t working yet.'
+                : loading
+                  ? 'Loading the artists…'
+                  : 'No artists found. Try another spelling.'}
+            </div>
           )}
         </div>
       )}
@@ -2582,11 +2756,21 @@ function App() {
   )
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${arrivalNote && !welcomeOpen ? 'has-arrival-note' : ''}`}>
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
       <header className="topbar">
-        <a className="brand" href="#" aria-label="My Music Universe home">
+        <a
+          className="brand"
+          href="/"
+          aria-label="My Music Universe home"
+          onClick={(event) => {
+            // A new tab or window (modifier keys) is left to the browser.
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            goHome()
+          }}
+        >
           <span className="brand-mark">
             <AudioLines size={18} strokeWidth={2.2} />
           </span>
@@ -2723,7 +2907,7 @@ function App() {
 
       <section
         ref={mapStageRef}
-        className="map-stage"
+        className={`map-stage ${selectedBand || tasteOpen ? 'has-side-panel' : ''}`}
         aria-label="Interactive artist similarity map"
       >
         <div className="map-grid" />
@@ -2757,6 +2941,9 @@ function App() {
           <div className="load-error" role="alert">
             <strong>Couldn’t load the music map</strong>
             <span>{loadError}</span>
+            <button className="live-retry" onClick={retryLoad}>
+              Try again
+            </button>
           </div>
         )}
         {!loading && !loadError && viewMode === '3d' && (!globePositions || !globeViewState) && (
@@ -2765,6 +2952,9 @@ function App() {
               <>
                 <strong>Couldn’t load the globe</strong>
                 <span>{globeError}</span>
+                <button className="live-retry" onClick={retryLoad}>
+                  Try again
+                </button>
               </>
             ) : (
               <>
@@ -2843,6 +3033,21 @@ function App() {
         {worldError && (
           <div className="globe-switch-error" role="alert">
             {worldError}
+            <button aria-label="Dismiss" onClick={() => setWorldError('')}>
+              <X size={13} />
+            </button>
+          </div>
+        )}
+        {anyFilterActive && !loading && !(isMobile && (selectedBand || tasteOpen)) && (
+          <div className={`filter-count ${matchCount ? '' : 'is-empty'}`} role="status">
+            {matchCount ? (
+              `${matchCount.toLocaleString()} ${matchCount === 1 ? 'artist matches' : 'artists match'}`
+            ) : (
+              <>
+                No artists match these filters.
+                <button onClick={clearAllFilters}>Clear all</button>
+              </>
+            )}
           </div>
         )}
         {!loading && !loadError && (viewMode === '2d' || (globePositions && globeViewState)) && (
@@ -2960,7 +3165,7 @@ function App() {
           >
             <span className="legend-heading-left">
               <SlidersHorizontal size={14} />
-              <span>GENRE CONSTELLATIONS</span>
+              <span>GENRES</span>
             </span>
             {legendOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
@@ -3117,12 +3322,14 @@ function App() {
             }}
             loaded={favourites.loaded}
             error={favourites.error}
+            onRetry={favourites.retry}
             picks={tastePicks}
             centres={tasteCentres.map((centre) => ({ home: centre.home, count: centre.members.length }))}
             activeCentre={activeCentre}
             onChooseCentre={(index) => {
               setTasteActive(index)
               focusTaste(index)
+              if (globeKind === 'world') void switchGlobe('universe')
             }}
             spread={tasteView.spread}
             nearby={tasteView.nearby}
@@ -3131,7 +3338,10 @@ function App() {
             stretch={tasteView.stretch}
             onAddPick={(bandId) => favourites.toggle(bandId)}
             onOpenArtist={flyToBand}
-            onShowCentre={() => focusTaste(tasteCentres.length > 1 ? activeCentre : 'all')}
+            onShowCentre={() => {
+              focusTaste(tasteCentres.length > 1 ? activeCentre : 'all')
+              if (globeKind === 'world') void switchGlobe('universe')
+            }}
             onShare={() => void shareTaste()}
             shareNote={shareNote?.id === 'taste' ? shareNote.text : null}
           />
@@ -3163,12 +3373,14 @@ function App() {
           live={live}
           player={player}
           similar={nearestNeighbors}
+          offOrigins={offOrigins}
+          onShowOnEchoes={() => void switchGlobe('universe')}
+          onRetry={() => selectedBand && void selectBand(selectedBand)}
           onOpenArtist={flyToBand}
         />
 
         <div className="map-credit">
-          <span className="credit-mark">S</span>
-          <span>BUILT FROM LISTENING PATTERNS</span>
+          <span>ARTIST DATA: MUSICBRAINZ &amp; DISCOGS</span>
         </div>
       </section>
       {aboutOpen && <AboutPanel onClose={closeAbout} onShowGuide={showGuide} />}
@@ -3176,7 +3388,7 @@ function App() {
         <div className="arrival-note" role="status">
           <span>
             {arrivalNote === 'welcome'
-              ? 'My Music Universe maps about 155,000 artists by how they sound: similar artists sit close together.'
+              ? 'My Music Universe maps 155,000 artists by sound: similar artists sit close together.'
               : 'That artist link isn’t on the map. Try searching for the name instead.'}
           </span>
           {arrivalNote === 'welcome' && (

@@ -12,7 +12,7 @@ export const REGIONS: readonly Region[] = [
       'RO', 'RS', 'RU', 'SE', 'SI', 'SK', 'SM', 'UA', 'VA', 'XK',
       // Historical / MusicBrainz-specific: Soviet Union, Yugoslavia, Czechoslovakia,
       // East Germany, "Europe".
-      'SU', 'YU', 'XC', 'XG', 'XE',
+      'SU', 'YU', 'CS', 'XC', 'XG', 'XE', 'SJ',
     ],
   },
   { id: 'north-america', label: 'North America', countries: ['US', 'CA', 'GL', 'BM'] },
@@ -22,7 +22,8 @@ export const REGIONS: readonly Region[] = [
     countries: [
       'MX', 'AG', 'AI', 'AR', 'BB', 'BO', 'BR', 'BS', 'CL', 'CO', 'CR', 'CU', 'DO', 'EC',
       'GF', 'GP', 'GT', 'GY', 'HN', 'HT', 'JM', 'KY', 'LC', 'MQ', 'NI', 'PA', 'PE', 'PR',
-      'PY', 'SR', 'SV', 'TT', 'UY', 'VC', 'VE', 'VG', 'VI',
+      'PY', 'SR', 'SV', 'TT', 'UY', 'VC', 'VE', 'VG', 'VI', 'AW', 'BL', 'BQ', 'BZ', 'CW', 'DM',
+      'FK', 'GD', 'KN', 'MF', 'MS', 'SX', 'TC',
     ],
   },
   {
@@ -31,7 +32,7 @@ export const REGIONS: readonly Region[] = [
     countries: [
       'AM', 'AZ', 'BD', 'BN', 'BT', 'CN', 'GE', 'HK', 'ID', 'IN', 'JP', 'KG', 'KH', 'KP',
       'KR', 'KZ', 'LA', 'LK', 'MM', 'MN', 'MO', 'MV', 'MY', 'NP', 'PH', 'PK', 'SG', 'TH',
-      'TJ', 'TM', 'TW', 'UZ', 'VN',
+      'TJ', 'TL', 'TM', 'TW', 'UZ', 'VN', 'AF',
     ],
   },
   {
@@ -48,13 +49,15 @@ export const REGIONS: readonly Region[] = [
     countries: [
       'AO', 'BF', 'BJ', 'BW', 'CD', 'CF', 'CG', 'CI', 'CM', 'CV', 'ET', 'GA', 'GH', 'GM',
       'GN', 'KE', 'LR', 'LS', 'MG', 'ML', 'MU', 'MW', 'MZ', 'NA', 'NE', 'NG', 'RE', 'RW',
-      'SL', 'SN', 'SO', 'SS', 'SZ', 'TD', 'TG', 'TZ', 'UG', 'YT', 'ZA', 'ZM', 'ZW',
+      'SL', 'SN', 'SO', 'SS', 'SZ', 'TD', 'TG', 'TZ', 'UG', 'YT', 'ZA', 'ZM', 'ZW', 'BI', 'DJ',
+      'ER', 'GQ', 'GW', 'KM', 'MR', 'SC', 'SH', 'ST',
     ],
   },
   {
     id: 'oceania',
     label: 'Oceania',
-    countries: ['AU', 'NZ', 'CK', 'FJ', 'FM', 'GU', 'NC', 'PF', 'PG', 'VU', 'WS', 'TO'],
+    countries: ['AU', 'NZ', 'CK', 'FJ', 'FM', 'GU', 'NC', 'PF', 'PG', 'VU', 'WS', 'TO', 'AS', 'KI', 'MH', 'MP',
+      'NF', 'NR', 'NU', 'PW', 'SB', 'TK', 'TV', 'WF'],
   },
   // Worldwide (XW), Antarctica, Heard Island…: no single region.
   { id: 'international', label: 'International / other', countries: ['XW', 'AQ', 'HM'] },

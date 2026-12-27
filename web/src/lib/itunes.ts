@@ -25,6 +25,9 @@ type ITunesResult = {
   artworkUrl100?: string
 }
 
+/** iTunes couldn't be asked (offline, or it limits requests): not the same as "none". */
+export class PreviewsUnavailable extends Error {}
+
 const MAX_PREVIEWS = 3
 const cache = new Map<string, TrackPreview[]>()
 
@@ -52,7 +55,8 @@ function escapeRegExp(value: string): string {
  * that matches: exact matches first, then names containing the band as whole words
  * (so "Mono" does not match "Monolord", but "Diljit Dosanjh" matches "Daddy Yankee &
  * Diljit Dosanjh"). Deduplicated by track name; at most 3. Successful lookups are
- * cached per band; failures return [] and are not cached. Aborts are rethrown.
+ * cached per band; failures throw PreviewsUnavailable and are not cached. Aborts are
+ * rethrown.
  */
 export async function fetchBandPreviews(
   bandName: string,
@@ -71,12 +75,12 @@ export async function fetchBandPreviews(
   let results: ITunesResult[]
   try {
     const response = await fetch(url, { signal })
-    if (!response.ok) return []
+    if (!response.ok) throw new PreviewsUnavailable(`iTunes ${response.status}`)
     const body = (await response.json()) as { results?: ITunesResult[] }
     results = Array.isArray(body.results) ? body.results : []
   } catch (error: unknown) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
-    return []
+    throw error instanceof PreviewsUnavailable ? error : new PreviewsUnavailable('iTunes unreachable')
   }
 
   const wanted = normalizeArtist(bandName)

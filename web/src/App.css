@@ -899,18 +899,6 @@
   pointer-events: none;
 }
 
-.credit-mark {
-  display: grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  border: 1px solid rgba(164, 245, 217, 0.2);
-  border-radius: 4px;
-  color: #9ce8cf;
-  font-family: Georgia, serif;
-  font-size: 10px;
-}
-
 .loading-state,
 .load-error {
   position: absolute;
@@ -1263,6 +1251,9 @@
 }
 
 .globe-switch-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   position: absolute;
   z-index: 6;
   top: 60px;
@@ -1273,6 +1264,86 @@
   background: rgba(60, 14, 18, 0.85);
   font-size: 12px;
   transform: translateX(-50%);
+}
+
+.globe-switch-error button {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+/* How many artists the filters leave, or that there are none. */
+.filter-count {
+  position: absolute;
+  z-index: 6;
+  top: 64px;
+  left: 50%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  color: #a9b8be;
+  background: rgba(10, 16, 22, 0.72);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.filter-count.is-empty {
+  color: #ffe6a6;
+}
+
+.filter-count button,
+.off-origins button,
+.text-retry {
+  padding: 0;
+  border: 0;
+  color: var(--mint);
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.off-origins {
+  margin-top: 8px;
+  color: #ffe6a6;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.tag-more {
+  font: inherit;
+  cursor: pointer;
+}
+
+/* An open artist or taste panel (right, 365px) moves these to the middle of what is left
+   of the map, between the filters and the panel. */
+@media (min-width: 768px) {
+  .has-side-panel .globe-switch,
+  .has-side-panel .filter-count {
+    left: calc((100% - 101px) / 2);
+  }
+
+  .has-side-panel .globe-compass {
+    right: 399px;
+  }
+}
+
+/* No room for all three: the filters step aside until the panel is closed. */
+@media (min-width: 768px) and (max-width: 999px) {
+  .has-side-panel .filter-dock {
+    display: none;
+  }
+
+  .has-side-panel .globe-switch,
+  .has-side-panel .filter-count {
+    left: calc((100% - 383px) / 2);
+  }
 }
 
 /* World globe compass (right): needle points north; click toggles north up / free. */
@@ -1322,6 +1393,10 @@
 @media (max-width: 767px) {
   .globe-switch {
     top: 72px;
+  }
+
+  .filter-count {
+    top: 116px;
   }
 
   .globe-compass {
@@ -3358,6 +3433,15 @@
   max-height: max(140px, calc(100dvh - 420px));
 }
 
+/* Short screens, such as a phone held sideways: the column scrolls as a whole. */
+@media (max-height: 600px) {
+  .filter-dock {
+    overflow-y: auto;
+    pointer-events: auto;
+    scrollbar-width: none;
+  }
+}
+
 .clear-all-filters {
   display: flex;
   width: 252px;
@@ -3834,7 +3918,8 @@ a.live-show:hover {
 .arrival-note {
   position: fixed;
   z-index: 30;
-  top: 81px;
+  /* Below the Echoes/Origins switch. */
+  top: 136px;
   left: 50%;
   display: flex;
   width: max-content;
@@ -3893,6 +3978,11 @@ a.live-show:hover {
     width: auto;
     max-width: none;
     transform: none;
+  }
+
+  /* The open artist sheet stops below the note, so the name and close button show. */
+  .has-arrival-note .detail-panel:not(.is-peek) {
+    max-height: calc(100dvh - 152px - env(safe-area-inset-top));
   }
 }
 

@@ -51,7 +51,9 @@ export function useAuth(): Auth {
 
   const signOut = useCallback(async () => {
     if (!supabase) return
-    await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut()
+    // The server couldn't be reached: still sign out on this device.
+    if (error) await supabase.auth.signOut({ scope: 'local' })
   }, [])
 
   return { available: Boolean(supabase), user, loading, signIn, signOut }
