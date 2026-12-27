@@ -15,7 +15,6 @@ import { useTaste } from './lib/useTaste'
 import {
   ArrowDownRight,
   ArrowUpRight,
-  AudioLines,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -33,6 +32,7 @@ import {
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
+import { LogoFlower, LogoName } from './Logo'
 import { WelcomePanel } from './WelcomePanel'
 import { dataSize, dataUrl } from './dataUrl'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
@@ -2811,11 +2811,9 @@ function App() {
             goHome()
           }}
         >
-          <span className="brand-mark">
-            <AudioLines size={18} strokeWidth={2.2} />
-          </span>
+          <LogoFlower />
           <span className="brand-copy">
-            <span className="brand-name">My Music Universe</span>
+            <LogoName />
           </span>
         </a>
         {!isMobile && <div className="topbar-search">{searchPanel}</div>}

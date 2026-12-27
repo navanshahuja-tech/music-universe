@@ -3,6 +3,7 @@
   --panel-border: rgba(194, 213, 227, 0.12);
   --muted: #74818d;
   --mint: #a4f5d9;
+  --gold: #ecc993;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -61,31 +62,17 @@
   min-width: 220px;
   align-items: center;
   gap: 10px;
-  color: inherit;
+  color: var(--gold);
   text-decoration: none;
 }
 
-.brand-mark {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1px solid rgba(164, 245, 217, 0.22);
-  border-radius: 10px;
-  color: var(--mint);
-  background: rgba(164, 245, 217, 0.08);
+.brand,
+.brand svg {
+  flex: none;
 }
 
-.brand-copy {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-
-.brand-name {
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
+.brand svg {
+  display: block;
 }
 
 .topbar-meta {
@@ -1015,11 +1002,6 @@
 
   .brand {
     min-width: 0;
-  }
-
-  .brand-mark {
-    width: 31px;
-    height: 31px;
   }
 
   .topbar-meta {
@@ -3383,6 +3365,13 @@
 .topbar-meta {
   flex: none;
   white-space: nowrap;
+}
+
+/* Small tablets: the flower alone, so the search box keeps its room. */
+@media (max-width: 919px) {
+  .brand-copy {
+    display: none;
+  }
 }
 
 @media (min-width: 768px) and (max-width: 1180px) {
