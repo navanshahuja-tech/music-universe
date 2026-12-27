@@ -1,6 +1,6 @@
 # Handoff — My Music Universe
 
-_Last updated: 2026-12-17_
+_Last updated: 2026-12-27_
 
 ## 1. Goal
 
@@ -27,8 +27,28 @@ Rounds of work so far:
 16. **Artist cities** (PRs #90–#93, 2026-12-17): `city`, `city_mbid` and `city_source` columns on `public.bands`, filled from MusicBrainz areas and then Wikidata. 95,129 of 155,000 artists have a city.
 17. **World globe "Origins"** (PR #94, 2026-12-17): a second globe with artists around their home cities, a switch to morph between it and the similarity globe ("Echoes"), a north-up compass and country names.
 18. **World globe fixes** (PR #95, 2026-12-17): dots on the ground on the world globe, artists whose city is abroad placed by their own country, and no similarity lines to artists without a spot.
+19. **Globe look and guide** (PRs #97–#101): soft glow and stars on both globes, sticky names, Echoes and Origins explained in About and the tutorial (which now slides and swipes), India's borders as officially shown in India.
+20. **Site audit** (PR #102, 2026-12-27): fixes from three reviews (product, QA, engineering).
+21. **Search engines** (PRs #103–#107, 2026-12-27): readable pages for Google, richer artist pages, sitemap dates and genre pages.
 
-## Latest session (2026-12-17): artist cities and the world globe
+## Latest session (2026-12-27): search engines
+
+**Status:** all merged, live and checked on www.mymusicuniverse.com.
+
+- **Readable pages (PR #104):** Googlebot reads only the first 2 MB of a file, so the app could never load its 23 MB map and replaced the page's text with an error. `web/src/main.tsx` no longer starts the app for search engines (`isSearchEngine` in `web/src/lib/crawler.ts`); they keep the HTML the server sent. **So what Google indexes is the server HTML**, from `index.html` and the Functions.
+- **Genres and spellings (PR #103):** synth-pop and similar count as Pop (`genre_families.py`). Search finds English spellings of names in other scripts (`pipeline/build_aliases.py` → `web/public/map_aliases.json`).
+- **Artist pages (PR #105):** `web/functions/artist/[slug].ts` and `_lib/artistPage.ts`. Wikipedia introduction, sounds, home city, what each similar artist shares, up to 12 further artists, English names.
+  - One database request, `public.artist_page(artist_id)` (migration `20261227000000_artist_page.sql`, applied; read-only, security invoker). The database is in Singapore, so each request costs about 1 s from the US.
+  - Pages are cached for a day at the edge. **Raise `PAGE_VERSION` in the handler when the page's content changes**, or cached copies stay. Without the Wikipedia text a page is cached for only an hour.
+- **Sitemap dates (PR #106):** `pipeline/build_artist_pages.py` writes `lastmod`. Existing pages keep their date and new ones get the day of the run. Raise `PAGES_CHANGED` only when all artist pages really get new content; Google ignores dates that prove wrong.
+- **Genre pages (PR #107):** `/genres` and `/genre/<slug>` for the 100 best-known genres.
+  - They are plain pages without the app, the same for visitors and search engines (`web/functions/genres.ts`, `web/functions/genre/[slug].ts`, `_lib/genrePage.ts`). That handler has its own `PAGE_VERSION`.
+  - Data: `pipeline/build_genre_pages.py` → `web/public/genres.json` and `sitemaps/genres.xml`. The monthly sync runs it through `build_artist_pages.py`. An artist counts under their main genre only, as in the map's filter. `NOT_GENRES` lists the labels left out.
+  - `/?genre=<name>` opens the globe filtered and turned to that genre.
+- **Search Console:** the domain property is verified and the sitemap submitted (9 December). On 27 December: about 13,600 pages indexed, 30,305 discovered but not crawled, 9,116 crawled but not indexed; 524 impressions and 2 clicks from 8 to 25 December, average position 39. Popular artists (Taylor Swift, Coldplay, The Beatles, …) were not indexed; indexing was requested for the home page and eight of them.
+- **Open problem: concerts fail on the live site.** `/api/live/<id>` answers `setlist.fm 429` (last seen 27 December, 19:05 UTC). Some lookups have failed since 17 December. Crawlers opening artist pages probably used up the 1,440 a day; since PR #104 they no longer do. If it goes on, the owner should ask setlist.fm for a higher limit.
+
+## Session of 2026-12-17: artist cities and the world globe
 
 **Status:** all merged and live on www.mymusicuniverse.com: PRs #90–#93 (cities; the migration and backfills ran on production), PR #94 (world globe) and PR #95 (world globe fixes). The user checked each on the test site first.
 
@@ -63,7 +83,7 @@ Rounds of work so far:
 - **CI note:** on PR #95 the e2e test "a first visit shows the tutorial once" timed out once (the canvas did not show within 5 s after the reload on the runner). It passed locally and on the one re-run. If it fails again, look at that 5 s wait.
 - **Idea raised but not done:** neighbouring city clouds overlap in dense regions (for example southern England).
 
-## Latest session (2026-12-16): smooth globe
+## Session of 2026-12-16: smooth globe
 
 **Status:** both PRs are merged and live on www.mymusicuniverse.com. The user confirmed both on the test site: the glide on phone and on Chrome on a Mac (three-finger drag), and the fades.
 
@@ -116,7 +136,7 @@ Rounds of work so far:
 
 ## 2. Current state
 
-Everything on `main` is merged and live: PRs #1–#95. Nothing is waiting for review.
+Everything on `main` is live: PRs #1–#107. No feature work is waiting for review.
 
 **Redesign (paused, not merged):** the Apple-style redesign is on branch `claude/eloquent-bell-ug4gzz`, 3 commits ahead of `main`:
 - `82bbde6`: blue accent, system font, frosted panels, sentence case;
@@ -127,7 +147,7 @@ Before merging that branch, fold its `HANDOFF.md` into this `handoff.md` and del
 
 The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was started that session (more colour tokens such as `--gold` and `--festival` in `index.css`, sentence-case labels, and light/dark tutorial screenshots), but it was **not saved**: it lived only in the cloud container. Redo it from the redesign branch's next steps.
 
-**Test site:** https://preview.music-universe.pages.dev currently shows the world globe fixes branch `claude/world-ground-1797507663` (the same code as `main`), not the redesign. To show the redesign again, run Actions → "Deploy to Cloudflare Pages" → Run workflow on `claude/eloquent-bell-ug4gzz`.
+**Test site:** https://preview.music-universe.pages.dev currently shows the genre pages branch `claude/genre-pages-1798400102` (the same code as `main`), not the redesign. To show the redesign again, run Actions → "Deploy to Cloudflare Pages" → Run workflow on `claude/eloquent-bell-ug4gzz`.
 
 **Sign-in and favourites work in production.** They were tested on 2026-12-04 with a real Google account on www.mymusicuniverse.com:
 - Google sign-in signs you in.
@@ -160,7 +180,7 @@ The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was s
 
 **Known limitation (decided, not a bug):** Google's sign-in screen says "continue to bgampwegdzazptfejnle.supabase.co" rather than the site's name, and Google lists the branding as unverified. We chose to leave it. Fixing it would need:
 - Supabase Pro ($25/month) plus the custom domain add-on ($10/month), to put sign-in on `auth.mymusicuniverse.com`;
-- verifying `mymusicuniverse.com` in Google Search Console;
+- `mymusicuniverse.com` verified in Google Search Console (done);
 - a visible Privacy link on the home page;
 - then submitting brand verification. Google won't verify while the `supabase.co` domain is listed.
 
@@ -195,6 +215,8 @@ The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was s
 | `web/src/lib/bio.ts` | `firstSentences()` (two sentences, abbreviation-aware, 320-char cap) and `fallbackLine()` |
 | `web/src/lib/useWikiBio.ts` | Fetches and caches the Wikipedia REST summary |
 | `web/src/lib/track.ts` | Fire-and-forget event insert |
+| `web/functions/artist/[slug].ts`, `web/functions/genre/[slug].ts`, `web/functions/genres.ts` | The pages search engines read; shared code in `web/functions/_lib/` |
+| `pipeline/build_artist_pages.py`, `pipeline/build_genre_pages.py` | Artist addresses, genre data and the sitemaps; run by the monthly sync |
 
 ## 4. Changes made
 
@@ -275,42 +297,47 @@ The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was s
 
 ## 6. Next steps
 
-1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat again on 2026-12-16.
-2. **World globe follow-ups, if the user wants them:**
-   - Check on the live site that the Echoes / Origins switch, the compass, the country names, and Cliff Richard in the UK all show.
+1. **Security housekeeping (owner):** regenerate the Playwright MCP Bridge extension token, because it was pasted into a chat again on 2026-12-27.
+2. **Search and concerts:**
+   - Check whether concerts load again; if not, the owner asks setlist.fm for a higher limit.
+   - Around 10 January, compare Search Console's Pages and Performance reports with the numbers above.
+   - The owner can request indexing for `/genres` and a few big genres, and share genre pages where they fit: links from other sites are the main thing missing.
+   - Ideas not yet agreed: country and city pages.
+   - Review the monthly sync due on 1 January. It comes as two PRs (the map, then "World globe positions"), and the changed workflow has not run for real yet.
+3. **World globe follow-ups, if the user wants them:**
    - Neighbouring city clouds overlap in dense regions (for example southern England).
    - Optional: clear or correct the 3,788 foreign cities in the database itself (writes need the user's approval).
    - Re-run "World positions" after a monthly sync adds cities.
-3. **Globe follow-ups, if the user wants them:**
+4. **Globe follow-ups, if the user wants them:**
    - Zooming (wheel or trackpad pinch) is still not as smooth as the rotation; the user mentioned it before the glide work.
    - A two-finger trackpad swipe zooms the globe; it could turn it instead.
    - The glide and fade feel can be tuned with `GLIDE_TIME_CONSTANT`, `MIN_FLICK_SPEED`, `LABEL_FADE_MS` and `LABEL_RIM_FADE_FROM`/`TO`.
-4. **Resume the redesign** on `claude/eloquent-bell-ug4gzz` when the user asks (it was paused):
+5. **Resume the redesign** on `claude/eloquent-bell-ug4gzz` when the user asks (it was paused):
    - get feedback on light and dark;
    - tidy leftover accents and check contrast;
    - retake the tutorial screenshots;
    - the logo is on hold until the user picks one;
    - open a PR, and merge only with the user's OK.
-5. **Still open from before:**
+6. **Still open from before:**
    - the user's choice of colour families for the dots;
    - growing the map past 150,000 artists (keep the map file under 25 MiB);
    - optional: Wikipedia coverage, Google brand verification, self-service account deletion.
-6. **Watch the data:** `public.events` and Cloudflare Web Analytics; the setlist.fm daily limit.
-7. **Locally:** switch to the latest `main`:
+7. **Watch the data:** `public.events` and Cloudflare Web Analytics; the setlist.fm daily limit.
+8. **Locally:** switch to the latest `main`:
 
 ```bash
 git checkout main && git pull
 ```
 
-### Site audit, December 2026 (branch `claude/audit-fixes-1798368872`)
+### Left over from the site audit (PR #102)
 
-Three reviews (product, QA, engineering) and their fixes. Until this is merged, don't merge a monthly artist sync: it would break Origins. From then on the sync carries `map_points_world.json` over, and its apply job opens a second PR ("World globe positions") for the new artists. Not fixed, waiting for the owner:
+Fixed since: genre families and English spellings (PR #103). The owner decided against a contact address on the privacy page. The monthly sync now carries `map_points_world.json` over, and its apply job opens a second PR ("World globe positions") for the new artists. Not fixed:
 
-- Genre families: subgenres such as synth-pop sit outside Pop (needs a data rebuild).
-- Search by Latin spelling for names in other scripts (needs alias data).
-- A contact address on the privacy page; a Cloudflare rate limit for `/api/live`.
+- Loading blocks the page for 5–7 seconds on slow devices.
 - Taste centre picks rank by map distance, not by similarity.
-- Loading still blocks the page for a few seconds on slow devices.
+- The tutorial's arrows cover play buttons on phones.
+- Song previews can belong to another artist of the same name.
+- A Cloudflare rate limit for `/api/live`; pinned GitHub Actions; caching headers for assets.
 
 ### Working notes for the next session
 
@@ -321,9 +348,9 @@ Three reviews (product, QA, engineering) and their fixes. Until this is merged, 
 git config --add remote.origin.fetch '+refs/heads/<b>:refs/remotes/origin/<b>' && git fetch origin <b>
 ```
 
-- **Checking the live site:** the cloud session's proxy blocks `www.mymusicuniverse.com`; run `curl` on the owner's Mac and grep the `/assets/index-*.js` bundle for a new class name.
+- **Checking the live site:** the owner's cloud environment allows `www.mymusicuniverse.com`, `preview.music-universe.pages.dev` and the Supabase host, so `curl` and Playwright work from the cloud session. Wikipedia and iTunes are blocked there; the Functions can reach Wikipedia.
 - **Testing:** in `web/`, build with the workflow's `VITE_*` values, run `npx vite preview --port 4173`, then use Playwright. Set `localStorage['mu-welcome-seen']='1'` to skip the intro. To simulate sign-in, put a fake session in `localStorage['sb-bgampwegdzazptfejnle-auth-token']` and route `…supabase.co/rest/v1/favourites`.
-- **E2E in the cloud session:** `PW_CHROMIUM=/opt/pw-browsers/chromium npx playwright test --trace off`. Three tests ("taste centre", "globe only…", "phone profile icon") fail in the cloud container on `main` too; CI passes them.
+- **E2E in the cloud session:** `PW_CHROMIUM=/opt/pw-browsers/chromium npx playwright test --trace off --workers=2 --fully-parallel`, after a fresh build. All 13 pass in about 1.5 minutes.
 - **Deploying a branch to the test site:** `gh api -X POST repos/navanshahuja-tech/music-universe/actions/workflows/deploy-pages.yml/dispatches -f ref=<branch>`.
 - **Working rules:**
   - Small PRs; every merge needs the user's OK.
