@@ -122,6 +122,17 @@ async function stubServices(page: Page, signedIn: boolean) {
   )
 }
 
+/**
+ * The map's canvas is only created once its data has loaded, which is slow on CI machines:
+ * wait for the artist count and for the loading message to go, then for the canvas. A test
+ * using this needs a longer limit than the default 60 s (test.setTimeout).
+ */
+async function expectMapLoaded(page: Page) {
+  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 60_000 })
+  await expect(page.locator('.loading-state')).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 30_000 })
+}
+
 test('the map loads and search opens an artist', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -198,6 +209,7 @@ test('a shared taste link shows the same taste centre to a signed-out visitor', 
 })
 
 test('a first visit shows the tutorial once', async ({ page }) => {
+  test.setTimeout(180_000) // loads the whole map twice
   await stubServices(page, false)
   // stubServices marks the intro as seen; undo that for the first load only.
   await page.addInitScript(() => {
@@ -229,12 +241,12 @@ test('a first visit shows the tutorial once', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Start exploring' }).click()
   await expect(dialog).toHaveCount(0)
   await page.reload()
-  // Loading and drawing the map takes a while on CI machines.
-  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 20_000 })
+  await expectMapLoaded(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('Skip tutorial closes it for good', async ({ page }) => {
+  test.setTimeout(180_000) // loads the whole map twice
   await stubServices(page, false)
   await page.addInitScript(() => {
     if (window.sessionStorage.getItem('tutorial-test')) return
@@ -247,8 +259,7 @@ test('Skip tutorial closes it for good', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Skip tutorial' }).click()
   await expect(dialog).toHaveCount(0)
   await page.reload()
-  // Loading and drawing the map takes a while on CI machines.
-  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 20_000 })
+  await expectMapLoaded(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
