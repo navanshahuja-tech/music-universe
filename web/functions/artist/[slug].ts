@@ -18,6 +18,8 @@ type Env = BandsEnv & {
 const CACHE_SECONDS = 24 * 60 * 60
 /** A page that had to do without its Wikipedia text is made again sooner. */
 const PARTIAL_CACHE_SECONDS = 60 * 60
+/** Raise it when the page's own content changes, so cached copies are made again. */
+const PAGE_VERSION = 2
 /** Further artists linked at the end of the page. */
 const MORE = 12
 
@@ -95,7 +97,7 @@ export const onRequestGet = async ({
   const index = await (await env.ASSETS.fetch(`${url.origin}/`)).text()
   // One cached copy per artist and build, whatever query string was added (share links,
   // tracking). A copy from before a deploy would ask for scripts that no longer exist.
-  const cacheKey = new Request(`${url.origin}/artist/${encodeURIComponent(slug)}?build=${buildId(index)}`)
+  const cacheKey = new Request(`${url.origin}/artist/${encodeURIComponent(slug)}?build=${buildId(index)}&page=${PAGE_VERSION}`)
   const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default
   const cached = await cache?.match(cacheKey)
   if (cached) return cached
