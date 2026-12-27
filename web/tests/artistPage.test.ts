@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onRequestGet } from '../functions/artist/[slug]'
 import {
   notFoundPage,
   pageDescription,
@@ -33,7 +34,10 @@ describe('artist page', () => {
   it('describes the artist in one line', () => {
     expect(summaryLine(OPETH)).toBe('Progressive metal band from Sweden, formed in 1990.')
     expect(summaryLine({ ...OPETH, type: 'Person', primary_genre: null, country: null })).toBe(
-      'Artist, active since 1990.',
+      'Artist, born 1990.',
+    )
+    expect(summaryLine({ ...OPETH, type: 'Person', ended: true, begin_year: 1947, end_year: 2016 })).toBe(
+      'Progressive metal artist from Sweden (1947–2016).',
     )
     expect(summaryLine({ ...OPETH, ended: true, end_year: 2001 })).toBe(
       'Progressive metal band from Sweden, 1990–2001.',
@@ -94,5 +98,53 @@ describe('artist addresses', () => {
     expect(new Set(Object.values(slugs)).size).toBe(entries.length)
     expect(entries.every(([slug, id]) => slug.length > 0 && !slug.includes('/') && ids.has(id))).toBe(true)
     expect(slugs['opeth']).toBe('c14b4180-dc87-481e-b17a-64e4150f90f6')
+  })
+})
+
+describe('/artist/<slug> handler', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const store = new Map<string, Response>()
+  const page = async (build: string) => {
+    const env = {
+      ASSETS: {
+        fetch: async (url: Request | string) =>
+          String(url).endsWith('.json')
+            ? Response.json({ opeth: OPETH.id })
+            : new Response(INDEX.replace('/src/main.tsx', `/assets/index-${build}.js`)),
+      },
+    }
+    const pending: Promise<unknown>[] = []
+    const response = await onRequestGet({
+      request: new Request('https://x/artist/opeth'),
+      env,
+      params: { slug: 'opeth' },
+      waitUntil: (promise) => pending.push(promise),
+    })
+    await Promise.all(pending)
+    return { status: response.status, text: await response.text(), headers: response.headers }
+  }
+  const stub = (answer: () => Response) => {
+    store.clear()
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (request: Request) => store.get(request.url)?.clone(),
+        put: async (request: Request, response: Response) => void store.set(request.url, response),
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => answer()))
+  }
+
+  it('never serves a page cached before a deploy', async () => {
+    stub(() => Response.json([{ ...OPETH, similar_ids: [] }]))
+    expect((await page('AAA')).text).toContain('/assets/index-AAA.js')
+    expect((await page('BBB')).text).toContain('/assets/index-BBB.js')
+  })
+
+  it('answers 503, uncached, when the database is down', async () => {
+    stub(() => new Response('', { status: 500 }))
+    const { status, headers } = await page('AAA')
+    expect(status).toBe(503)
+    expect(headers.get('cache-control')).toBe('no-store')
+    expect(store.size).toBe(0)
   })
 })

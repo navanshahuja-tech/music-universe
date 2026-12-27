@@ -45,10 +45,11 @@ export function summaryLine(artist: ArtistRow): string {
   let line = genre ? `${genre} ${kind}` : capitalise(kind)
   if (country) line += ` from ${country}`
   if (artist.begin_year) {
-    const verb = artist.type === 'Person' ? 'active since' : 'formed in'
-    line += artist.ended && artist.end_year
-      ? `, ${artist.begin_year}–${artist.end_year}`
-      : `, ${verb} ${artist.begin_year}`
+    // For a person the years are birth and death, not when they were active.
+    const person = artist.type === 'Person'
+    const years = `${artist.begin_year}–${artist.end_year}`
+    if (artist.ended && artist.end_year) line += person ? ` (${years})` : `, ${years}`
+    else line += `, ${person ? 'born' : 'formed in'} ${artist.begin_year}`
   }
   return `${line}.`
 }

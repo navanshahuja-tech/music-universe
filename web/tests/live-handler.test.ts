@@ -32,6 +32,9 @@ function setlistPage(total: number) {
   }
 }
 
+const setlistCalls = (mock: { mock: { calls: unknown[][] } }) =>
+  mock.mock.calls.filter(([url]) => String(url).includes('setlist.fm')).length
+
 async function call() {
   const pending: Promise<unknown>[] = []
   const response = await onRequestGet({
@@ -92,12 +95,29 @@ describe('/api/live handler', () => {
   })
 
   it('serves a fresh cached copy without calling setlist.fm', async () => {
-    const fetchMock = vi.fn(async () => Response.json(setlistPage(1)))
+    const fetchMock = vi.fn(async (_url: string) => Response.json(setlistPage(1)))
     vi.stubGlobal('fetch', fetchMock)
     await call()
     const second = await call()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(setlistCalls(fetchMock)).toBe(1)
     expect(second.body).toMatchObject({ status: 'ok', cached: true })
+  })
+
+  it('does not ask setlist.fm about an artist that is not ours', async () => {
+    const fetchMock = vi.fn(async (_url: string) => Response.json([]))
+    vi.stubGlobal('fetch', fetchMock)
+    const { response } = await call()
+    expect(response.status).toBe(404)
+    expect(setlistCalls(fetchMock)).toBe(0)
+  })
+
+  it('remembers a failure for a moment instead of asking again', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response('', { status: 429 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await call()
+    const { response } = await call()
+    expect(response.status).toBe(503)
+    expect(setlistCalls(fetchMock)).toBe(1)
   })
 
   it('treats a 404 as no concerts', async () => {

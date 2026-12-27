@@ -1,6 +1,16 @@
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
 /map_points.json
   Cache-Control: public, max-age=86400
 /map_points_sphere.json
+  Cache-Control: public, max-age=86400
+/map_points_world.json
+  Cache-Control: public, max-age=86400
+/world_base.json
+  Cache-Control: public, max-age=86400
+/festivals.json
   Cache-Control: public, max-age=86400
 /artist_slugs.json
   Cache-Control: public, max-age=86400
