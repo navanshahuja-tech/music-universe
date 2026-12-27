@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCrawler } from '../src/lib/track'
+import { isCrawler, isSearchEngine } from '../src/lib/crawler'
 
 describe('isCrawler', () => {
   it('knows search engines from visitors', () => {
@@ -14,5 +14,8 @@ describe('isCrawler', () => {
     ]
     expect(crawlers.map(isCrawler)).toEqual([true, true, true])
     expect(visitors.map(isCrawler)).toEqual([false, false])
+    expect(crawlers.map(isSearchEngine)).toEqual([true, true, true])
+    // The app must still open in a scripted browser (tests, speed checks).
+    expect(isSearchEngine('Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/141.0 Safari/537.36')).toBe(false)
   })
 })

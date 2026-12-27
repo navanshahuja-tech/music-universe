@@ -379,3 +379,21 @@ test('favourites that fail to load can be tried again, and a star shows at once'
   // The three saved ones and the one starred before they arrived.
   await expect(page.locator('.taste-pick-name')).toHaveCount(4)
 })
+
+test('a search engine keeps the readable page', async ({ browser }) => {
+  const context = await browser.newContext({
+    userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+  })
+  const page = await context.newPage()
+  const mapRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('map_points')) mapRequests.push(request.url())
+  })
+  await page.goto('/', { waitUntil: 'load' })
+  await page.waitForTimeout(1000)
+  await expect(page.locator('h1')).toHaveText(/an interactive map of music/)
+  await expect(page.locator('canvas')).toHaveCount(0)
+
+  expect(mapRequests).toEqual([])
+  await context.close()
+})
