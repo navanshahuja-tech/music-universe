@@ -1,0 +1,37 @@
+# One-off: builds web/public/map_aliases.json on this branch. Removed afterwards.
+name: Build aliases once
+on:
+  push:
+    branches: ["claude/pop-and-spellings-*"]
+    paths: ["pipeline/build_aliases.py"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r pipeline/requirements.txt
+      - name: Download the dump
+        run: |
+          mkdir -p output
+          python - <<'PY'
+          import sys
+          sys.path[:0] = ["pipeline", "."]
+          import sync_artists as s
+          session = s.dump_session()
+          print(s.latest_dump_name(session), file=open("output/name", "w"), end="")
+          print(s.DUMP_BASE, file=open("output/base", "w"), end="")
+          PY
+          curl -fsSL --retry 5 -C - -o output/artist.tar.xz "$(cat output/base)/$(cat output/name)/artist.tar.xz"
+      - run: python pipeline/build_aliases.py --dump output/artist.tar.xz 2>/dev/null
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/public/map_aliases.json
+          git commit -m "English spellings for names in other scripts"
+          git push
