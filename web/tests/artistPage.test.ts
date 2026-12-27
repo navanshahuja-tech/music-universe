@@ -5,6 +5,8 @@ import {
   notFoundPage,
   pageDescription,
   renderArtistPage,
+  secondCircle,
+  toSimilar,
   structuredData,
   summaryLine,
   type ArtistRow,
@@ -23,6 +25,8 @@ const OPETH: ArtistRow = {
   ended: false,
   primary_genre: 'progressive metal',
   wiki_title: 'Opeth',
+  tags: ['progressive metal', 'death metal', 'opeth', '1990', 'swedish', 'art rock'],
+  city: 'Stockholm',
 }
 const SIMILAR = [
   { name: 'Katatonia', slug: 'katatonia' },
@@ -75,6 +79,45 @@ describe('artist page', () => {
 
   it('keeps unknown artist addresses out of search results', () => {
     expect(notFoundPage(INDEX)).toContain('<meta name="robots" content="noindex" />')
+  })
+})
+
+describe('the richer artist page', () => {
+  const EARTH: ArtistRow = {
+    ...OPETH,
+    id: 'earth',
+    name: 'Barren Earth',
+    country: 'FI',
+    begin_year: 2007,
+    tags: ['Death Metal', 'progressive metal', 'folk metal'],
+  }
+
+  it('shows the bio with its source, sounds, home city and what similar artists share', () => {
+    const html = renderArtistPage(INDEX, OPETH, 'opeth', [toSimilar(OPETH, EARTH, 'barren-earth')], {
+      bio: { text: 'Opeth are a <band>.', url: 'https://en.wikipedia.org/wiki/Opeth' },
+      more: [{ name: 'Katatonia', slug: 'katatonia' }],
+    })
+    expect(html).toContain('Opeth are a &lt;band&gt;. <a href="https://en.wikipedia.org/wiki/Opeth"')
+    expect(html).toContain('<p>progressive metal, death metal, art rock</p>')
+    expect(html).toContain('<p>Stockholm</p>')
+    expect(html).toContain(
+      'Barren Earth</a>: Progressive metal band from Finland, formed in 2007. In common with Opeth: progressive metal, death metal.</li>',
+    )
+    expect(html).toContain('<a href="/artist/katatonia"')
+  })
+
+  it('leaves out what is not known', () => {
+    const html = renderArtistPage(INDEX, { ...OPETH, tags: null, city: null }, 'opeth', [])
+    expect(html).not.toContain('<h2')
+  })
+
+  it('goes one step further out, most agreed on first, only to artists with a page', () => {
+    const similar = [
+      { id: 'a', similar_ids: ['me', 'b', 'x', 'y'] },
+      { id: 'b', similar_ids: ['y', 'z', 'nopage'] },
+      { id: 'c', similar_ids: null },
+    ]
+    expect(secondCircle('me', similar, (id) => id !== 'nopage')).toEqual(['y', 'x', 'z'])
   })
 })
 
@@ -138,6 +181,19 @@ describe('/artist/<slug> handler', () => {
     stub(() => Response.json([{ ...OPETH, similar_ids: [] }]))
     expect((await page('AAA')).text).toContain('/assets/index-AAA.js')
     expect((await page('BBB')).text).toContain('/assets/index-BBB.js')
+  })
+
+  it('still answers when Wikipedia is down, and tries again sooner', async () => {
+    stub(() => Response.json([{ ...OPETH, similar_ids: [] }]))
+    const answers = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).includes('wikipedia.org')) throw new Error('down')
+      return answers(url, init)
+    })
+    const { status, headers, text } = await page('AAA')
+    expect(status).toBe(200)
+    expect(text).toContain('Stockholm')
+    expect(headers.get('cache-control')).toContain('s-maxage=3600')
   })
 
   it('answers 503, uncached, when the database is down', async () => {

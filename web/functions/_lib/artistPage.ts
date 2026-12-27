@@ -4,6 +4,8 @@
  * Pure functions, so they can be unit tested without the Pages runtime.
  */
 
+import { soundTags } from '../../src/lib/musicDna'
+
 export const SITE = 'https://www.mymusicuniverse.com'
 
 export type ArtistRow = {
@@ -16,9 +18,53 @@ export type ArtistRow = {
   ended: boolean | null
   primary_genre: string | null
   wiki_title: string | null
+  tags: string[] | null
+  city: string | null
 }
 
-export type Similar = { name: string; slug: string | null }
+/** A similar artist: `line` describes them, `shared` lists the sounds in common. */
+export type Similar = { name: string; slug: string | null; line?: string; shared?: string[] }
+
+/** What the page shows besides the artist's own row. */
+export type Extras = {
+  /** The start of the artist's Wikipedia article. */
+  bio?: { text: string; url: string } | null
+  /** Artists similar to the similar ones, all with a page of their own. */
+  more?: Similar[]
+}
+
+const MAX_SOUNDS = 8
+const MAX_SHARED = 3
+
+/** The artist's sounds, strongest first. */
+export const sounds = (artist: Pick<ArtistRow, 'name' | 'tags'>) => soundTags(artist.tags ?? [], artist.name)
+
+/** A similar artist's entry, from their row. */
+export function toSimilar(artist: ArtistRow, other: ArtistRow, slug: string | null): Similar {
+  const theirs = new Set(sounds(other).map((tag) => tag.toLowerCase()))
+  const shared = sounds(artist).filter((tag) => theirs.has(tag.toLowerCase()))
+  return { name: other.name, slug, line: summaryLine(other), shared: shared.slice(0, MAX_SHARED) }
+}
+
+/**
+ * Ids similar to the similar artists: those that several of them name first. Leaves out
+ * the artist, the similar ones, and anyone without a page.
+ */
+export function secondCircle(
+  artistId: string,
+  similar: readonly { id: string; similar_ids: string[] | null }[],
+  hasPage: (id: string) => boolean,
+  count = 12,
+): string[] {
+  const known = new Set([artistId, ...similar.map((row) => row.id)])
+  const votes = new Map<string, number>()
+  for (const row of similar) {
+    for (const id of row.similar_ids ?? []) {
+      if (!known.has(id) && hasPage(id)) votes.set(id, (votes.get(id) ?? 0) + 1)
+    }
+  }
+  return [...votes].sort((a, b) => b[1] - a[1]).slice(0, count).map(([id]) => id)
+}
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ESCAPES[c])
@@ -77,7 +123,9 @@ export function structuredData(artist: ArtistRow, slug: string): Record<string, 
     url: `${SITE}${artistPath(slug)}`,
     sameAs,
   }
-  if (artist.primary_genre) data.genre = artist.primary_genre
+  const genres = sounds(artist).slice(0, 5)
+  if (genres.length) data.genre = genres
+  else if (artist.primary_genre) data.genre = artist.primary_genre
   const country = countryName(artist.country)
   if (country) {
     data[artist.type === 'Person' ? 'nationality' : 'foundingLocation'] = { '@type': 'Country', name: country }
@@ -87,32 +135,55 @@ export function structuredData(artist: ArtistRow, slug: string): Record<string, 
   return data
 }
 
+const heading = (text: string) => `<h2 style="color: #dce8ed; font-size: 16px">${escapeHtml(text)}</h2>`
+
+const nameLink = ({ name, slug }: Similar) =>
+  slug ? `<a href="${artistPath(slug)}" style="color: #a4f5d9">${escapeHtml(name)}</a>` : escapeHtml(name)
+
 /** The readable block inside #root; React replaces it when the app starts. */
-export function readableBody(artist: ArtistRow, similar: Similar[]): string {
-  const items = similar
-    .map((s) =>
-      s.slug
-        ? `<li><a href="${artistPath(s.slug)}" style="color: #a4f5d9">${escapeHtml(s.name)}</a></li>`
-        : `<li>${escapeHtml(s.name)}</li>`,
+export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more = [] }: Extras = {}): string {
+  const name = escapeHtml(artist.name)
+  const parts = [`<h1 style="color: #dce8ed; font-size: 22px">${name}</h1>`, `<p>${escapeHtml(summaryLine(artist))}</p>`]
+  if (bio) {
+    parts.push(
+      `<p>${escapeHtml(bio.text)} <a href="${escapeHtml(bio.url)}" rel="noopener" style="color: #a4f5d9">Wikipedia</a> (CC BY-SA)</p>`,
     )
-    .join('')
-  const list = items ? `<h2 style="color: #dce8ed; font-size: 16px">Artists similar to ${escapeHtml(artist.name)}</h2><ul>${items}</ul>` : ''
+  }
+  const tags = sounds(artist).slice(0, MAX_SOUNDS)
+  if (tags.length) parts.push(heading(`What ${artist.name} sounds like`), `<p>${escapeHtml(tags.join(', '))}</p>`)
+  if (artist.city) parts.push(heading('Home city'), `<p>${escapeHtml(artist.city)}</p>`)
+  if (similar.length) {
+    const items = similar.map((entry) => {
+      const shared = entry.shared?.length ? ` In common with ${artist.name}: ${entry.shared.join(', ')}.` : ''
+      const detail = entry.line ? `: ${escapeHtml(entry.line + shared)}` : ''
+      return `<li>${nameLink(entry)}${detail}</li>`
+    })
+    parts.push(heading(`Artists like ${artist.name}`), `<ul>${items.join('')}</ul>`)
+  }
+  if (more.length) {
+    parts.push(heading(`More to explore from ${artist.name}`), `<p>${more.map(nameLink).join(', ')}</p>`)
+  }
+  parts.push(
+    `<p>See ${name} on My Music Universe, an interactive globe of about 155,000 artists placed by how they sound. ` +
+      `Hear previews of their top songs, and see recent concerts and setlists.</p>`,
+    `<p><a href="/" style="color: #a4f5d9">Explore the whole map of music</a></p>`,
+  )
   return (
     `<main style="max-width: 640px; margin: 20vh auto; padding: 0 24px; color: #9aa7b0; font: 15px/1.6 system-ui, sans-serif">` +
-    `<h1 style="color: #dce8ed; font-size: 22px">${escapeHtml(artist.name)}</h1>` +
-    `<p>${escapeHtml(summaryLine(artist))}</p>` +
-    `<p>Find ${escapeHtml(artist.name)} on My Music Universe, an interactive globe of about 155,000 artists placed by how they sound. ` +
-    `Discover similar artists around them, hear previews of their top songs, and see recent concerts and setlists.</p>` +
-    list +
-    `<p><a href="/" style="color: #a4f5d9">Explore the whole map of music</a></p>` +
-    `</main>`
+    `${parts.join('')}</main>`
   )
 }
 
 const replaceOnce = (html: string, pattern: RegExp, replacement: string) => html.replace(pattern, () => replacement)
 
 /** Puts the artist's details into the app's index.html. */
-export function renderArtistPage(indexHtml: string, artist: ArtistRow, slug: string, similar: Similar[]): string {
+export function renderArtistPage(
+  indexHtml: string,
+  artist: ArtistRow,
+  slug: string,
+  similar: Similar[],
+  extras: Extras = {},
+): string {
   const url = `${SITE}${artistPath(slug)}`
   const title = escapeHtml(pageTitle(artist))
   const description = escapeHtml(pageDescription(artist, similar))
@@ -125,7 +196,7 @@ export function renderArtistPage(indexHtml: string, artist: ArtistRow, slug: str
   html = replaceOnce(html, /<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${title}" />`)
   html = replaceOnce(html, /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${description}" />`)
   html = replaceOnce(html, /<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${json}</script>`)
-  html = replaceOnce(html, /<div id="root">[\s\S]*?<\/main>\s*<\/div>/, `<div id="root">${readableBody(artist, similar)}</div>`)
+  html = replaceOnce(html, /<div id="root">[\s\S]*?<\/main>\s*<\/div>/, `<div id="root">${readableBody(artist, similar, extras)}</div>`)
   return html
 }
 
