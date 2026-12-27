@@ -1,3 +1,4 @@
+import { isCrawler } from './crawler'
 import { supabase } from './supabase'
 
 export type TrackEvent =
@@ -13,10 +14,6 @@ export type TrackEvent =
   | 'similar_clicked'
   | 'map_ready'
   | 'taste_centre_created'
-
-/** Search engines open every artist page; counted, they would drown out the visitors. */
-export const isCrawler = (userAgent: string) =>
-  /(?:bot[/;)]|bot$)|crawl|spider|slurp|headless|lighthouse|google-inspectiontool|facebookexternalhit/i.test(userAgent)
 
 /**
  * Anonymous, fire-and-forget usage event (public.events is insert-only; no user id
