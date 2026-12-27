@@ -123,10 +123,11 @@ export const onRequestGet = async (context: {
     return json({ ...stored.body, cached: true, stale: false, fetchedAt: stored.fetchedAt })
   }
 
+  let reason = 'failed a moment ago'
   const failed = () =>
     stored
       ? json({ ...stored.body, cached: true, stale: true, fetchedAt: stored.fetchedAt })
-      : json({ status: 'error', retryable: true }, 503)
+      : json({ status: 'error', retryable: true, reason }, 503)
   const errorKey = new Request(`https://cache.internal/live/v2/error/${mbid}`)
   const limitKey = new Request('https://cache.internal/live/v2/limited')
   const remember = (key: Request) =>
@@ -155,6 +156,9 @@ export const onRequestGet = async (context: {
     )
     return json({ ...body, cached: false, stale: false, fetchedAt })
   } catch (error: unknown) {
+    // Without this, a refused key (403) looks the same as a busy setlist.fm.
+    reason = error instanceof UpstreamError ? `setlist.fm ${error.status}` : 'setlist.fm unreachable'
+    console.error('Concert lookup failed:', reason)
     remember(error instanceof UpstreamError && error.status === 429 ? limitKey : errorKey)
     return failed()
   }

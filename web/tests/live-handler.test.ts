@@ -75,7 +75,7 @@ describe('/api/live handler', () => {
     const { response, body } = await call()
     expect(response.status).toBe(503)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(body).toMatchObject({ status: 'error', retryable: true })
+    expect(body).toMatchObject({ status: 'error', retryable: true, reason: 'setlist.fm 429' })
   })
 
   it('stores a one-page summary as fresh for about an hour when page 2 fails', async () => {
