@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { morphProgress } from '../src/lib/artistPointsLayer'
 import {
@@ -63,5 +64,16 @@ describe('country names', () => {
     expect(countryLabelAlpha(chad, 0.06, 11)).toBe(1)
     // A longer name needs more room.
     expect(countryLabelAlpha(['Central African Rep.', 20.9, 7, 800], 0.06, 11)).toBe(0)
+  })
+})
+
+describe('the shipped map files', () => {
+  const read = (name: string) => JSON.parse(readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8'))
+  it('list the same artists in the same order', () => {
+    const ids = (read('map_points.json') as { id: string }[]).map((point) => point.id)
+    const sphere = read('map_points_sphere.json')
+    expect([sphere.count, sphere.first, sphere.last]).toEqual([ids.length, ids[0], ids[ids.length - 1]])
+    // Throws when they don't match, which would break Origins for everyone.
+    expect(parseWorldPositions(read('map_points_world.json'), ids).size).toBeGreaterThan(50_000)
   })
 })

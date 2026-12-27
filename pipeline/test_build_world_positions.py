@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_world_positions import (  # noqa: E402
     COUNTRY_POINTS,
+    carry_over,
     city_in_country,
     cloud_offsets,
     cloud_radius_km,
@@ -20,6 +21,13 @@ from build_world_positions import (  # noqa: E402
     layout,
     parse_point,
 )
+
+
+def test_carry_over_follows_the_new_order():
+    world = carry_over(["a", "b", "c"], [1.0, 2.0, None, None, 5.0, 6.0], ["c", "new", "b", "a"])
+    assert world[0].tolist() == [5.0, 6.0]
+    assert world[3].tolist() == [1.0, 2.0]
+    assert np.isnan(world[1:3]).all()
 
 
 def test_parse_point():

@@ -1,5 +1,5 @@
 """Tests for build_artist_pages.py: python3 -m pytest pipeline/test_build_artist_pages.py"""
-from build_artist_pages import assign_slugs, slugify
+from build_artist_pages import assign_slugs, retired_slugs, slugify
 
 
 def test_slugify():
@@ -22,6 +22,16 @@ def test_slugs_stay_stable_and_old_ones_stay_reserved():
     previous = {"nirvana": "id-b", "nirvana-2": "id-a", "gone": "id-old"}
     slugs = assign_slugs([("id-a", "Nirvana"), ("id-b", "Nirvana"), ("id-new", "Gone")], previous)
     assert slugs == {"nirvana-2": "id-a", "nirvana": "id-b", "gone-2": "id-new"}
+
+
+def test_a_retired_slug_is_never_reused_and_comes_back_with_its_artist():
+    first = assign_slugs([("id-a", "Cobra")], {})
+    second = assign_slugs([("id-b", "Asp")], first)
+    known = {**retired_slugs(first, second), **second}
+    third = assign_slugs([("id-c", "Cobra")], known)
+    assert third == {"cobra-2": "id-c"}
+    known = {**retired_slugs(known, third), **third}
+    assert assign_slugs([("id-a", "Cobra"), ("id-c", "Cobra")], known) == {"cobra": "id-a", "cobra-2": "id-c"}
 
 
 def _points():

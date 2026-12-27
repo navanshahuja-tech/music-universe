@@ -14,6 +14,7 @@ neighbours stay neighbours), then spread evenly by rank so the cloud is uniforml
 filled. Bigger cities get bigger clouds.
 
     SUPABASE_DB_URL=... python pipeline/build_world_positions.py
+    python pipeline/build_world_positions.py --carry-over   # monthly sync, see main()
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import json
 import logging
 import math
 import re
+import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
@@ -319,15 +321,45 @@ def write_world(path: Path, ids: Sequence[str], world: np.ndarray) -> None:
     path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
 
 
+def carry_over(old_ids: Sequence[str], old_flat: Sequence[float | None], ids: Sequence[str]) -> np.ndarray:
+    """The spots of ``old_ids`` (flat lon, lat, …) in the order of ``ids``; new artists get none."""
+    if len(old_flat) != 2 * len(old_ids):
+        raise SystemExit("The committed map_points_world.json does not match its map_points.json")
+    spot = {artist_id: index for index, artist_id in enumerate(old_ids)}
+    world = np.full((len(ids), 2), np.nan)
+    for index, artist_id in enumerate(ids):
+        old = spot.get(artist_id)
+        if old is not None and old_flat[2 * old] is not None:
+            world[index] = (old_flat[2 * old], old_flat[2 * old + 1])
+    return world
+
+
+def committed(name: str) -> Any:
+    """A file of web/public as last committed (before the sync rewrote it)."""
+    return json.loads(subprocess.check_output(["git", "show", f"HEAD:web/public/{name}"], cwd=ROOT))
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, default=PUBLIC / "map_points_world.json")
+    parser.add_argument(
+        "--carry-over",
+        action="store_true",
+        help="no database or network: put the committed spots in the new map's order (monthly sync)",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args = parse_args()
+    if args.carry_over:
+        old_ids = [point["id"] for point in committed("map_points.json")]
+        new_ids = [point["id"] for point in json.loads((PUBLIC / "map_points.json").read_text(encoding="utf-8"))]
+        world = carry_over(old_ids, committed("map_points_world.json")["lonLat"], new_ids)
+        write_world(args.output, new_ids, world)
+        logger.info("Carried over %s spots", f"{int(np.sum(~np.isnan(world[:, 0]))):,}")
+        return
     import psycopg2
     import requests
 

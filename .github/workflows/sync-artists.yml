@@ -158,6 +158,11 @@ jobs:
         # Slugs never change; if the lookup above failed, last month's list is kept.
         run: python pipeline/build_artist_pages.py --from-sync output/wiki_links.csv | tee output/artist_pages.txt
 
+      # The world globe's file lists the artists in map order, so it must change with
+      # the map. New artists get their spot after the merge (end of the apply job).
+      - name: Put the world globe's spots in the new map's order
+        run: python pipeline/build_world_positions.py --carry-over
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -188,7 +193,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add web/public/map_points.json web/public/map_points_sphere.json pipeline/last_sync.json \
+          git add web/public/map_points.json web/public/map_points_sphere.json \
+            web/public/map_points_world.json pipeline/last_sync.json pipeline/retired_slugs.json \
             web/public/artist_slugs.json web/public/sitemap.xml web/public/sitemaps
           if git diff --cached --quiet -- web/public; then
             echo "The map did not change; nothing to do."
@@ -221,6 +227,8 @@ jobs:
           - Artist pages: $pages
 
           The map is laid out afresh each month, so artists keep their neighbours but the map's overall shape changes. The run already passed lint, unit tests, the build and the smoke tests with the new map.
+
+          Artists new on the map aren't on Origins until the follow-up pull request ("World globe positions") that the apply job opens after this one is merged.
 
           **Merging** deploys the new map and starts the apply job, which writes all rows and the Wikipedia links to \`public.bands\`. The rows are kept as the \`bands-sync\` artifact for 30 days, so merge within that time.
           EOF
@@ -288,3 +296,26 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: python pipeline/wikidata_cities.py
+
+      # Cities of the new artists are in the database now: place them on the world globe.
+      # Merging the pull request deploys the file.
+      - name: Open a pull request with the new world globe positions
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python pipeline/build_world_positions.py
+          git add web/public/map_points_world.json
+          if git diff --cached --quiet; then
+            echo "No change."
+            exit 0
+          fi
+          branch="sync/world-positions-$(date -u +%Y-%m)-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -q -m "World globe positions after the monthly sync"
+          git push -q origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "World globe positions ($(date -u +%Y-%m))" \
+            --body "Places the artists that the monthly sync added on Origins. Merging deploys it. Merge it before the next monthly sync."
