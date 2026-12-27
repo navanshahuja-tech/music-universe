@@ -3,7 +3,7 @@ name: Build aliases once
 on:
   push:
     branches: ["claude/pop-and-spellings-*"]
-    paths: ["pipeline/build_aliases.py"]
+    paths: ["pipeline/build_aliases.py", ".github/workflows/tmp-aliases.yml"]
 permissions:
   contents: write
 jobs:
@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -34,4 +36,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add web/public/map_aliases.json
           git commit -m "English spellings for names in other scripts"
-          git push
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
