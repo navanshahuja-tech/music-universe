@@ -105,9 +105,15 @@ def build(web: Path, points: list[dict], slugs: dict[str, str], today: str | Non
     genres = pick_genres(paged, set(before))
     related = related_genres(genres, everyone)
 
+    def year(artist: dict) -> int:
+        """The year formed or born. Some solo projects give the year they started as the
+        birth year, so an unlikely one is left out."""
+        begin = artist.get("b") or 0
+        return 0 if artist.get("t") == "p" and begin > int(today[:4]) - 15 else begin
+
     def entry(artist: dict) -> dict:
         row = {"n": artist["name"], "s": slug_by_id[artist["id"]], "t": artist.get("t"),
-               "c": artist.get("c"), "b": artist.get("b"), "e": (aliases.get(artist["id"]) or [None])[0]}
+               "c": artist.get("c"), "b": year(artist), "e": (aliases.get(artist["id"]) or [None])[0]}
         return {key: value for key, value in row.items() if value}
 
     result = []
@@ -115,7 +121,7 @@ def build(web: Path, points: list[dict], slugs: dict[str, str], today: str | Non
         artists = paged[genre]
         shown = {a["id"] for a in artists[:TOP]}
         newer = [a for a in artists[TOP:]
-                 if (a.get("b") or 0) >= (1990 if a.get("t") == "p" else 2010)][:NEWER]
+                 if year(a) >= (1990 if a.get("t") == "p" else 2010)][:NEWER]
         shown |= {a["id"] for a in newer}
         countries = Counter(a["c"] for a in everyone[genre] if a.get("c"))
         places = []

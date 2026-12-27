@@ -70,13 +70,22 @@ export function countryName(code: string | null): string | null {
   }
 }
 
+/** Countries that take "the" inside a sentence. */
+const WITH_THE = new Set(['US', 'GB', 'NL', 'PH', 'AE', 'DO', 'BS', 'GM', 'MV', 'CF', 'CD', 'XU'])
+
+/** "Sweden", "the United States": for after "from". */
+export function fromCountry(code: string | null): string | null {
+  const name = countryName(code)
+  return name && code && WITH_THE.has(code.toUpperCase()) ? `the ${name}` : name
+}
+
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** "Progressive metal band from Sweden, formed in 1990." */
 export function summaryLine(artist: ArtistRow): string {
   const genre = artist.primary_genre ? capitalise(artist.primary_genre) : null
   const kind = artist.type === 'Person' ? 'artist' : artist.type === 'Group' ? 'band' : 'act'
-  const country = countryName(artist.country)
+  const country = fromCountry(artist.country)
   let line = genre ? `${genre} ${kind}` : capitalise(kind)
   if (country) line += ` from ${country}`
   if (artist.begin_year) {

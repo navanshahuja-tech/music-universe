@@ -28,7 +28,7 @@ describe('genre pages', () => {
     expect(html).toContain('王菲 (Faye Wong)</a><small>formed in 1990</small>')
     expect(html).toContain('of the 1,234 R&amp;B artists')
     expect(html).toContain('href="/?genre=r%26b"')
-    expect(html).toContain('More R&amp;B artists from United Kingdom')
+    expect(html).toContain('More R&amp;B artists from the United Kingdom')
     expect(html).toContain('<a href="/genre/soul">Soul</a>')
     expect(html).not.toContain('no page')
     expect(html).not.toContain('<b>')

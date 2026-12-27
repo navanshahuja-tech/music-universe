@@ -8,7 +8,7 @@ const CACHE_SECONDS = 24 * 60 * 60
 /** A page that had to do without its Wikipedia text is made again sooner. */
 const PARTIAL_CACHE_SECONDS = 60 * 60
 /** Raise it when the page's design changes, so cached copies are made again. */
-const PAGE_VERSION = 1
+const PAGE_VERSION = 2
 
 export const onRequestGet = async ({
   request,

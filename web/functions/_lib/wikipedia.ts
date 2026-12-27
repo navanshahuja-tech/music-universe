@@ -29,9 +29,15 @@ export async function fetchBio(title: string): Promise<Bio | null> {
  */
 export async function fetchGenreIntro(name: string, exact = false): Promise<Bio | null> {
   const title = name.charAt(0).toUpperCase() + name.slice(1)
+  let failure: unknown = null
   for (const candidate of exact ? [title] : [`${title} music`, title]) {
-    const bio = await fetchBio(candidate)
-    if (bio && /\b(music|musical|genre|subgenre)\b/i.test(bio.text)) return bio
+    try {
+      const bio = await fetchBio(candidate)
+      if (bio && /\b(music|musical|genre|subgenre|style of rock)\b/i.test(bio.text)) return bio
+    } catch (error) {
+      failure = error
+    }
   }
+  if (failure) throw failure
   return null
 }

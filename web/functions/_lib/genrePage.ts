@@ -3,7 +3,7 @@
  * the same for visitors and search engines, that link to the artists and to the globe.
  * Their data, public/genres.json, comes from pipeline/build_genre_pages.py.
  */
-import { artistPath, countryName, escapeHtml, fullName, SITE } from './artistPage'
+import { artistPath, countryName, escapeHtml, fromCountry, fullName, SITE } from './artistPage'
 
 export type GenreArtist = {
   /** Name, page address and English spelling. */
@@ -61,6 +61,7 @@ const STYLE = `
       h1 { margin: 28px 0 12px; color: #eef5f7; font-size: 32px; line-height: 1.2; }
       h2 { margin: 40px 0 12px; color: #eef5f7; font-size: 19px; }
       p { max-width: 680px; }
+      .licence { white-space: nowrap; }
       .button { display: inline-block; margin: 8px 0; padding: 10px 18px; border-radius: 999px; background: #a4f5d9; color: #08110e; font-weight: 600; }
       .artists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; margin: 0; padding: 0; list-style-position: inside; }
       .artists li { padding: 6px 0; border-bottom: 1px solid #17212a; color: #74858b; }
@@ -125,7 +126,7 @@ export function renderGenrePage(genre: Genre, all: Genre[], intro: Intro): strin
   const title = `${capitalise(label)} artists: ${genre.top.length} of the best known`
   const countries = genre.countries
     .slice(0, 3)
-    .map(([code, count]) => `${countryName(code)} (${number(count)})`)
+    .map(([code, count]) => `${fromCountry(code)} (${number(count)})`)
   const facts =
     `${listOf(best)} are among the best known of the ${number(genre.total)} ${label} artists on My Music Universe, ` +
     `an interactive globe of music.` + (countries.length ? ` The largest numbers come from ${listOf(countries)}.` : '')
@@ -138,7 +139,7 @@ export function renderGenrePage(genre: Genre, all: Genre[], intro: Intro): strin
   ]
   if (intro) {
     parts.push(`
-      <p>${escapeHtml(intro.text)} <a href="${escapeHtml(intro.url)}" rel="noopener">Wikipedia</a> (CC BY-SA)</p>`)
+      <p>${escapeHtml(intro.text)} <a href="${escapeHtml(intro.url)}" rel="noopener">Wikipedia</a> <span class="licence">(CC BY-SA)</span></p>`)
   }
   parts.push(
     `
@@ -148,7 +149,7 @@ export function renderGenrePage(genre: Genre, all: Genre[], intro: Intro): strin
   )
   if (genre.newer.length >= 3) parts.push(section(`Newer ${label} artists`, artistList(genre.newer)))
   for (const place of genre.places) {
-    parts.push(section(`More ${label} artists from ${countryName(place.c)}`, artistList(place.artists)))
+    parts.push(section(`More ${label} artists from ${fromCountry(place.c)}`, artistList(place.artists)))
   }
   if (related.length) {
     parts.push(section(`Genres that sound close to ${label}`, genreList(related)))

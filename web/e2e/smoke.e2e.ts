@@ -397,3 +397,13 @@ test('a search engine keeps the readable page', async ({ browser }) => {
   expect(mapRequests).toEqual([])
   await context.close()
 })
+
+test('a link from a genre page opens the globe on that genre', async ({ page }) => {
+  await stubServices(page, false)
+  await page.addInitScript(() => localStorage.setItem('mu-welcome-seen', '1'))
+  await page.goto('/?genre=progressive%20metal')
+  const count = POINTS.filter((point) => point.g === 'progressive metal').length
+  await expect(page.locator('.filter-count')).toHaveText(`${count} artists match · progressive metal`, { timeout: 30_000 })
+  await expect(page.locator('.legend-item.active')).toContainText('progressive metal')
+  expect(new URL(page.url()).search).toBe('')
+})

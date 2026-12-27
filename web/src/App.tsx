@@ -453,6 +453,8 @@ function App() {
   const [detailError, setDetailError] = useState('')
   const [hoveredBand, setHoveredBand] = useState<HoveredBand | null>(null)
   const [rawGenreFilter, setGenreFilter] = useState<GenreFilter>(null)
+  /** The genre a `?genre=` link opened: the globe turns to it, as it does for a festival. */
+  const [linkedGenre, setLinkedGenre] = useState<string | null>(null)
   const auth = useAuth()
   const favourites = useFavourites(auth.user, auth.loading, auth.signIn)
   const [accountOpen, setAccountOpen] = useState(false)
@@ -1433,11 +1435,13 @@ function App() {
     worldNorthUp,
   ])
 
-  // Picking a festival frames its artists (once per festival and view). The 5% most
-  // outlying artists are ignored so a single stray act doesn't zoom the view out.
+  // Picking a festival, or opening a link to a genre, frames its artists (once per
+  // festival or genre, and view). The most outlying artists are ignored (5%, or 25% of a
+  // genre, whose artists are more scattered) so a few stray acts don't zoom the view out.
   const festivalFitRef = useRef<string | null>(null)
   useEffect(() => {
-    if (genreFilter?.kind !== 'festival') {
+    const linked = genreFilter?.kind === 'genre' && genreFilter.value === linkedGenre
+    if (genreFilter?.kind !== 'festival' && !linked) {
       festivalFitRef.current = null
       return
     }
@@ -1445,8 +1449,9 @@ function App() {
     if (morphing) return
     const key = `${genreFilter.value}|${viewMode}|${globeKind}`
     if (festivalFitRef.current === key || !stageSize.width || !stageSize.height) return
-    const members = bands.filter((band) => genreFilter.ids.has(band.id))
+    const members = bands.filter((band) => matchesFilter(band, genreFilter))
     if (!members.length) return
+    const outliers = linked ? 0.25 : 0.05
     const wide = stageSize.width >= 900
 
     if (viewMode === '2d') {
@@ -1457,8 +1462,8 @@ function App() {
       }
       const xs = members.map((band) => band.x)
       const ys = members.map((band) => band.y)
-      const [minX, maxX] = [quantile(xs, 0.05), quantile(xs, 0.95)]
-      const [minY, maxY] = [quantile(ys, 0.05), quantile(ys, 0.95)]
+      const [minX, maxX] = [quantile(xs, outliers), quantile(xs, 1 - outliers)]
+      const [minY, maxY] = [quantile(ys, outliers), quantile(ys, 1 - outliers)]
       const pad = wide
         ? { left: 370, right: 120, top: 110, bottom: 80 }
         : mobilePad()
@@ -1483,7 +1488,7 @@ function App() {
     if (!points.length) return
     const center = centroid(points)
     const distances = points.map((point) => angularDistance(center, point)).sort((a, b) => a - b)
-    const spread = distances[Math.floor(0.95 * (distances.length - 1))]
+    const spread = distances[Math.floor((1 - outliers) * (distances.length - 1))]
     const box = wide
       ? Math.min(stageSize.width - 2 * 420, stageSize.height - 2 * 110)
       : Math.min(stageSize.width - 32, stageSize.height - mobilePad().top - mobilePad().bottom)
@@ -1494,7 +1499,7 @@ function App() {
     )
     const zoom = Math.max(globeFitZoom(Math.min(stageSize.width, stageSize.height)), Math.min(GLOBE_FOCUS_ZOOM, fitZoom))
     flyToGlobe(center[0], center[1], zoom)
-  }, [bands, flyTo, flyToGlobe, genreFilter, globeKind, globePositions, globeViewState, mobilePad, morphing, stageSize, viewMode])
+  }, [bands, flyTo, flyToGlobe, genreFilter, globeKind, globePositions, globeViewState, mobilePad, morphing, stageSize, viewMode, linkedGenre])
 
   const currentZoom = typeof viewState.zoom === 'number' ? viewState.zoom : INITIAL_ZOOM
   // On the globe, dot sizes and the star/dust cut-off follow an equivalent 2D zoom.
@@ -2345,7 +2350,12 @@ function App() {
       const search = params.toString()
       const { pathname, hash } = window.location
       window.history.replaceState(window.history.state, '', `${pathname}${search ? `?${search}` : ''}${hash}`)
-      if (bands.some((band) => band.g === genre)) setGenreFilter({ kind: 'genre', value: genre })
+      const known = bands.find((band) => band.g === genre)
+      if (known) {
+        setGenreFilter({ kind: 'genre', value: genre })
+        setLinkedGenre(genre)
+        setExpandedFamily(familyOf(known.f).id)
+      }
     }
     const view = viewFromUrl()
     if (view !== viewMode) switchView(view)
@@ -3071,7 +3081,8 @@ function App() {
         {anyFilterActive && !loading && !(isMobile && (selectedBand || tasteOpen)) && (
           <div className={`filter-count ${matchCount ? '' : 'is-empty'}`} role="status">
             {matchCount ? (
-              `${matchCount.toLocaleString()} ${matchCount === 1 ? 'artist matches' : 'artists match'}`
+              `${matchCount.toLocaleString()} ${matchCount === 1 ? 'artist matches' : 'artists match'}` +
+              (genreFilter?.kind === 'genre' ? ` · ${genreFilter.value}` : '')
             ) : (
               <>
                 No artists match these filters.
