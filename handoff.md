@@ -302,6 +302,16 @@ The user paused the redesign on 2026-12-16 to work on the globe. A tidy-up was s
 git checkout main && git pull
 ```
 
+### Site audit, December 2026 (branch `claude/audit-fixes-1798368872`)
+
+Three reviews (product, QA, engineering) and their fixes. Until this is merged, don't merge a monthly artist sync: it would break Origins. From then on the sync carries `map_points_world.json` over, and its apply job opens a second PR ("World globe positions") for the new artists. Not fixed, waiting for the owner:
+
+- Genre families: subgenres such as synth-pop sit outside Pop (needs a data rebuild).
+- Search by Latin spelling for names in other scripts (needs alias data).
+- A contact address on the privacy page; a Cloudflare rate limit for `/api/live`.
+- Taste centre picks rank by map distance, not by similarity.
+- Loading still blocks the page for a few seconds on slow devices.
+
 ### Working notes for the next session
 
 - **Opening PRs:** `gh api repos/navanshahuja-tech/music-universe/pulls` (POST). **Merging:** `PUT .../pulls/N/merge`.

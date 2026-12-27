@@ -20,22 +20,31 @@ const pending = new Map<string, Promise<LiveData>>()
 /** Artists whose Live tab was already reported to analytics this visit. */
 const tracked = new Set<string>()
 
+/** Give up on a request that hangs, so the tab can offer Retry. */
+const TIMEOUT_MS = 20_000
+
 type Fetched = { data: LiveData | null; cached: boolean; ms: number }
 
 async function request(mbid: string): Promise<Fetched> {
   const started = performance.now()
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   const response = await fetch(`/api/live/${encodeURIComponent(mbid)}`, {
     headers: { accept: 'application/json' },
+    signal: controller.signal,
   })
   const body = (await response.json().catch(() => null)) as
     | (LiveData & { cached?: boolean })
     | { status: string }
     | null
+  clearTimeout(timer)
   const ms = Math.round(performance.now() - started)
   const cached = Boolean(body && 'cached' in body && body.cached)
-  const ok = response.ok && (body?.status === 'ok' || body?.status === 'empty')
-  if (!ok) return { data: null, cached, ms }
-  const data = body as LiveData
+  const data = body as LiveData | null
+  const complete =
+    data?.status === 'empty' ||
+    (data?.status === 'ok' && Array.isArray(data.recent) && Array.isArray(data.topSongs))
+  if (!response.ok || !data || !complete) return { data: null, cached, ms }
   // Browsers may still hold a copy from before `upcoming` existed.
   return { data: data.status === 'ok' && !Array.isArray(data.upcoming) ? { ...data, upcoming: [] } : data, cached, ms }
 }

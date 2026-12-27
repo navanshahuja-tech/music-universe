@@ -83,6 +83,8 @@ export function MobileFilterSheet({
         aria-modal="true"
         aria-label="Filters"
         aria-hidden={!open}
+        // Closed, it is only moved off screen: keep the Tab key out of it.
+        inert={!open}
       >
         <div
           className="sheet-handle-zone"

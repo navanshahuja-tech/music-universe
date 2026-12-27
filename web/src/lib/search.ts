@@ -10,20 +10,39 @@ export type SearchResult = {
   popularity: number
 }
 
+/** Letters that don't decompose into a plain letter plus an accent. */
+const PLAIN_LETTERS: Record<string, string> = {
+  ø: 'o', đ: 'd', ð: 'd', ł: 'l', ħ: 'h', ŧ: 't', ı: 'i', æ: 'ae', œ: 'oe', ß: 'ss', þ: 'th',
+}
+
 /** Lower-case, accent-free form of a name, for matching. */
 export function normalizeName(value: string): string {
   return value
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
-    .toLocaleLowerCase()
+    .toLowerCase()
+    .replace(/[øđðłħŧıæœßþ]/g, (letter) => PLAIN_LETTERS[letter])
     .trim()
 }
 
-/** normalizeName with punctuation as single spaces: "AC/DC" → "ac dc". */
+/**
+ * normalizeName with punctuation as single spaces: "AC/DC" → "ac dc". "&" and a lone
+ * "+" read as "and", and symbols standing in for letters as those letters ("P!nk",
+ * "Ke$ha"). A name made only of symbols ("!!!") is kept as it is.
+ */
 function words(value: string): string {
-  return normalizeName(value)
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
+  const name = normalizeName(value)
+  return (
+    name
+      // No look-behind here: older Safari can't even load a script that has one.
+      .replace(/&/g, ' and ')
+      .replace(/(\s)\+(?=\s)/g, '$1and')
+      .replace(/(\p{L})!(?=\p{L})/gu, '$1i')
+      .replace(/(\p{L})\$/gu, '$1s')
+      .replace(/\$(?=\p{L})/gu, 's')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim() || name.replace(/\s+/g, ' ')
+  )
 }
 
 export function toSearchResult(band: MapPoint): SearchResult {
@@ -45,6 +64,8 @@ type Entry = {
   bare: string
   /** Without spaces ("theblackkeys"), so "acdc" finds "AC/DC". */
   compact: string
+  /** `full` without its "and"s, when it has any: "simon garfunkel" finds them too. */
+  loose: string
   /** log10 of popularity, for ranking. */
   fame: number
 }
@@ -54,11 +75,13 @@ export type SearchIndex = Entry[]
 export function buildSearchIndex(bands: readonly MapPoint[]): SearchIndex {
   return bands.map((band) => {
     const full = words(band.name)
+    const loose = full.includes(' and ') ? full.replaceAll(' and ', ' ') : ''
     return {
       band,
       full,
       bare: full.startsWith('the ') ? full.slice(4) : full,
       compact: full.replace(/ /g, ''),
+      loose,
       fame: Math.log10(Math.max(1, band.p)),
     }
   })
@@ -74,11 +97,13 @@ const TYPO = 3.5
 const FAME_PER_TIER = 1 / 1.2
 
 function matchTier(entry: Entry, query: string, compactQuery: string): number {
-  const { full, bare, compact } = entry
+  const { full, bare, compact, loose } = entry
   if (full === query || bare === query || compact === compactQuery) return EXACT
   if (full.startsWith(query) || bare.startsWith(query) || compact.startsWith(compactQuery)) return PREFIX
   if (full.includes(` ${query}`)) return WORD_PREFIX
   if (compactQuery.length >= 2 && compact.includes(compactQuery)) return CONTAINS
+  if (loose === query) return EXACT
+  if (loose.startsWith(query)) return PREFIX
   return -1
 }
 
@@ -136,8 +161,8 @@ export function searchArtists(index: SearchIndex, rawQuery: string, limit: numbe
  * narrows in a few milliseconds per keystroke instead of rescanning every artist.
  */
 export function createSearcher(index: SearchIndex) {
-  // Every direct match contains the compact query, so the entries containing the
-  // last compact query are a superset of any longer query's direct matches.
+  // Every direct match contains the compact query (with or without the name's "and"s),
+  // so the entries containing the last compact query are a superset of any longer query's direct matches.
   let lastCompact = ''
   let lastCandidates: Entry[] = index
   return (rawQuery: string, limit: number): SearchResult[] => {
@@ -147,11 +172,22 @@ export function createSearcher(index: SearchIndex) {
     const compactQuery = bareQuery.replace(/ /g, '')
     if (!compactQuery) return []
     const pool = lastCompact && compactQuery.startsWith(lastCompact) ? lastCandidates : index
-    const candidates = pool.filter((entry) => entry.compact.includes(compactQuery))
+    const candidates = pool.filter(
+      (entry) =>
+        entry.compact.includes(compactQuery) ||
+        (entry.loose !== '' && entry.loose.replaceAll(' ', '').includes(compactQuery)),
+    )
     lastCompact = compactQuery
     lastCandidates = candidates
     return rank(index, candidates, bareQuery, compactQuery, limit)
   }
+}
+
+/** createSearcher that builds its index the first time it is used (or warmed up). */
+export function lazySearcher(bands: readonly MapPoint[]) {
+  let search: ReturnType<typeof createSearcher> | null = null
+  const warmUp = () => (search ??= createSearcher(buildSearchIndex(bands)))
+  return { warmUp, search: (query: string, limit: number) => warmUp()(query, limit) }
 }
 
 /** Fewer direct matches than this and near-misses are added. */

@@ -12,8 +12,17 @@ function formatTime(seconds: number): string {
  * "Top previews" list: skeleton while loading, up to 3 playable tracks, each with links
  * to Apple Music and a YouTube search.
  */
-export function TopPreviews({ player, bandName }: { player: PreviewPlayer; bandName: string }) {
-  const { previews, previewsLoading, currentTrack, isPlaying, togglePlay } = player
+export function TopPreviews({
+  player,
+  bandName,
+  bandId,
+}: {
+  player: PreviewPlayer
+  bandName: string
+  bandId: string
+}) {
+  const { previews, previewsLoading, previewsFailed, failedUrl, currentTrack, isPlaying, togglePlay, loadBand } =
+    player
   return (
     <div className="detail-section">
       <div className="section-title">
@@ -49,7 +58,11 @@ export function TopPreviews({ player, bandName }: { player: PreviewPlayer; bandN
                 </button>
                 <span className="preview-copy">
                   <strong>{track.trackName}</strong>
-                  <span>{track.collectionName}</span>
+                  {failedUrl === track.previewUrl ? (
+                    <span role="status">Couldn’t play this. Tap ▶ to try again.</span>
+                  ) : (
+                    <span>{track.collectionName}</span>
+                  )}
                 </span>
                 <span className="preview-links">
                   {track.trackViewUrl && (
@@ -76,6 +89,13 @@ export function TopPreviews({ player, bandName }: { player: PreviewPlayer; bandN
               </div>
             )
           })}
+        </div>
+      ) : previewsFailed ? (
+        <div className="preview-empty" role="status">
+          Couldn’t load the previews.{' '}
+          <button className="text-retry" onClick={() => void loadBand(bandName, bandId)}>
+            Try again
+          </button>
         </div>
       ) : (
         <div className="preview-empty">No audio previews available</div>

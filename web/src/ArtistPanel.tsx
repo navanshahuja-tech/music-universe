@@ -1,4 +1,4 @@
-import { type RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import { ArrowUpRight, ExternalLink, Link as LinkIcon, Star, X } from 'lucide-react'
 import { familyOf, rgb } from './genres'
 import type { MapPoint } from './mapLayers'
@@ -6,6 +6,7 @@ import { popularityTier } from './popularity'
 import { countryFlag, countryName } from './places'
 import { LivePanel } from './LivePanel'
 import { MusicControlBar, TopPreviews } from './MusicPlayer'
+import { soundTags } from './lib/musicDna'
 import { track } from './lib/track'
 import type { Favourites } from './lib/useFavourites'
 import type { LiveState } from './lib/useLiveData'
@@ -42,7 +43,8 @@ export type ArtistBio = {
 
 export type PanelTab = 'overview' | 'live'
 
-const MAX_TAGS = 24
+/** Tags shown before "+N more". */
+const MAX_TAGS = 12
 
 type ArtistPanelProps = {
   /** The selected artist; null hides the panel. */
@@ -76,6 +78,11 @@ type ArtistPanelProps = {
   live: { state: LiveState; retry: () => void }
   player: PreviewPlayer
   similar: MapPoint[]
+  /** Origins is showing and this artist isn't on it (no known home city). */
+  offOrigins: boolean
+  onShowOnEchoes: () => void
+  /** Loads the artist's details again after an error. */
+  onRetry: () => void
   onOpenArtist: (band: MapPoint) => void
 }
 
@@ -107,6 +114,9 @@ export function ArtistPanel({
   live,
   player,
   similar,
+  offOrigins,
+  onShowOnEchoes,
+  onRetry,
   onOpenArtist,
 }: ArtistPanelProps) {
   // Phones: the sheet follows the finger (anywhere outside the scrolling content).
@@ -117,6 +127,10 @@ export function ArtistPanel({
     setExpanded,
     onClose,
   })
+  // The artist whose full tag list was opened.
+  const [allTagsFor, setAllTagsFor] = useState<string | null>(null)
+  const tags = metadata ? soundTags(metadata.tags, metadata.name) : []
+  const shownTags = allTagsFor === band?.id ? tags : tags.slice(0, MAX_TAGS)
   return (
     <aside
       ref={panelRef}
@@ -256,6 +270,12 @@ export function ArtistPanel({
                   </span>
                 )
               })()}
+              {offOrigins && (
+                <div className="off-origins" role="status">
+                  Home city unknown, so not on Origins.{' '}
+                  <button onClick={onShowOnEchoes}>See on Echoes</button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -322,17 +342,22 @@ export function ArtistPanel({
             </div>
           )}
           {error && (
-            <div className="no-results" role="alert">{error}</div>
+            <div className="no-results" role="alert">
+              {error}{' '}
+              <button className="text-retry" onClick={onRetry}>
+                Try again
+              </button>
+            </div>
           )}
 
-          {metadata && (
+          {tags.length > 0 && (
             <>
           <div className="detail-section">
             <div className="section-title">
               <span>MUSIC DNA</span>
             </div>
             <div className="tag-list">
-              {metadata.tags.slice(0, MAX_TAGS).map((tag, index) => (
+              {shownTags.map((tag, index) => (
                 <span
                   className={`tag-pill ${index === 0 ? 'primary-tag' : ''}`}
                   key={`${index}-${tag}`}
@@ -341,21 +366,23 @@ export function ArtistPanel({
                   {tag}
                 </span>
               ))}
-              {metadata.tags.length > MAX_TAGS && (
-                <span className="tag-pill">+{metadata.tags.length - MAX_TAGS} more</span>
+              {tags.length > shownTags.length && (
+                <button className="tag-pill tag-more" onClick={() => setAllTagsFor(band.id)}>
+                  +{tags.length - shownTags.length} more
+                </button>
               )}
             </div>
           </div>
             </>
           )}
 
-          <TopPreviews player={player} bandName={band.name} />
+          <TopPreviews player={player} bandName={band.name} bandId={band.id} />
 
           <div className="neighbor-section">
             <div className="section-title neighbor-title">
               <span>SIMILAR ARTISTS</span>
             </div>
-            <div className="neighbor-list">
+            <div className="neighbor-list" aria-busy={loading}>
               {similar.map((band, index) => {
                 const color = familyOf(band.f).color
                 return (

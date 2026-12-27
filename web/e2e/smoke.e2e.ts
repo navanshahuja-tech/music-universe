@@ -229,7 +229,8 @@ test('a first visit shows the tutorial once', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Start exploring' }).click()
   await expect(dialog).toHaveCount(0)
   await page.reload()
-  await expect(page.locator('canvas').first()).toBeVisible()
+  // Loading and drawing the map takes a while on CI machines.
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
@@ -246,7 +247,8 @@ test('Skip tutorial closes it for good', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Skip tutorial' }).click()
   await expect(dialog).toHaveCount(0)
   await page.reload()
-  await expect(page.locator('canvas').first()).toBeVisible()
+  // Loading and drawing the map takes a while on CI machines.
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
@@ -316,4 +318,64 @@ test('an artist page address opens that artist, and selecting another moves the 
   await page.goto('/artist/not-a-real-artist-xyz?map=flat')
   await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
   await expect(page.locator('.detail-panel.visible')).toHaveCount(0)
+})
+
+test('the globe opens straight away, even while the session is still being refreshed', async ({ page }) => {
+  await stubServices(page, true)
+  await page.addInitScript((session) => {
+    const expired = { ...session, expires_at: 1_700_000_000 }
+    window.localStorage.setItem('sb-bgampwegdzazptfejnle-auth-token', JSON.stringify(expired))
+  }, SESSION)
+  await page.route(/auth\/v1\/token/, () => {}) // never answers
+  await page.goto('/artist/radiohead')
+  await expect(page.getByRole('group', { name: 'Globe' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText('Radiohead', { timeout: 20_000 })
+  await expect(page).toHaveTitle(/^Radiohead:/)
+
+  // The logo goes home.
+  await page.getByRole('link', { name: 'My Music Universe home' }).click()
+  await expect(page.locator('.detail-panel.visible')).toHaveCount(0)
+  await expect(page).toHaveURL(/:\d+\/$/)
+  await expect(page).toHaveTitle(/^My Music Universe/)
+})
+
+test('an artist with no home city says so on Origins', async ({ page }) => {
+  await stubServices(page, false)
+  await page.goto('/artist/rihanna')
+  await expect(page.locator('.detail-panel.visible h2')).toHaveText('Rihanna', { timeout: 20_000 })
+  const origins = page.getByRole('button', { name: 'Origins', exact: true })
+  await origins.click({ timeout: 20_000 })
+  await expect(page.locator('.off-origins')).toContainText('not on Origins', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'See on Echoes' }).click()
+  await expect(page.locator('.off-origins')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Echoes', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('favourites that fail to load can be tried again, and a star shows at once', async ({ page }) => {
+  await stubServices(page, true)
+  let broken = true
+  await page.route(/rest\/v1\/favourites/, (route) => {
+    if (route.request().method() !== 'GET') return route.fulfill({ status: 201, body: '' })
+    if (broken) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"internal"}' })
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(FAVOURITES.map((p) => ({ band_id: p.id }))),
+    })
+  })
+  await page.goto('/?map=flat')
+  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
+  await page.getByLabel('Search artists').fill('Björk')
+  await page.locator('.search-result', { hasText: 'Björk' }).first().click()
+  const star = page.locator('.fav-star')
+  await star.click()
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.detail-panel.visible')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Find my taste centre' }).click()
+  const retry = page.locator('.taste-panel').getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible({ timeout: 15_000 })
+  broken = false
+  await retry.click()
+  // The three saved ones and the one starred before they arrived.
+  await expect(page.locator('.taste-pick-name')).toHaveCount(4)
 })

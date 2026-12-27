@@ -402,7 +402,7 @@ export function createMapLayers({
         getFameLift: [globe?.surfaceKey ?? 0],
         getWorldPosition: [globe?.world?.positionKey ?? 0],
         getDustScore: [activeFilter, selectedBandId, connectionKey, favouriteKey],
-        getFillColor: [activeFilter, selectedBandId, connectionKey],
+        getFillColor: [activeFilter, selectedBandId, connectionKey, favouriteKey],
         getLineColor: [selectedBandId, radiusScale < 0.8, connectionKey],
         getLineWidth: [selectedBandId, connectionKey],
       },

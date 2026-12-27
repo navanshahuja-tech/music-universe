@@ -80,7 +80,11 @@ export function fallbackLine(meta: FallbackMeta, similarNames: readonly string[]
   const noun = TYPE_NOUN[meta.type] ?? 'artist'
   const place = nationality(meta.country)
   let first = place ? `${capitalise(noun)} from ${place}` : capitalise(noun)
-  if (meta.begin_year) {
+  if (meta.type === 'Person') {
+    // For a person the years are birth and death, not when they were active.
+    if (meta.begin_year && meta.end_year) first += ` (${meta.begin_year}–${meta.end_year})`
+    else if (meta.begin_year) first += `, born ${meta.begin_year}`
+  } else if (meta.begin_year) {
     const end = meta.end_year ?? (meta.ended ? null : 'present')
     first += end ? `, active ${meta.begin_year}–${end}` : `, from ${meta.begin_year}`
   }
