@@ -66,3 +66,24 @@ def test_an_artist_that_left_the_map_loses_its_page_but_not_its_slug():
     previous = {"top": "id-top", "gone": "id-offmap"}
     slugs = assign_slugs([("id-top", "Top"), ("id-new", "Gone")], previous)
     assert slugs == {"top": "id-top", "gone-2": "id-new"}
+
+
+def test_sitemap_dates(tmp_path):
+    from build_artist_pages import PAGES_CHANGED, SITE, write_outputs
+
+    sitemaps = tmp_path / "public" / "sitemaps"
+    sitemaps.mkdir(parents=True)
+    (sitemaps / "artists-1.xml").write_text(
+        f"<url><loc>{SITE}/artist/old</loc></url>\n"
+        f"<url><loc>{SITE}/artist/later</loc><lastmod>2090-01-02</lastmod></url>\n")
+
+    slugs = {"old": "1", "later": "2", "new": "3"}
+    for today in ("2090-03-04", "2090-05-06"):  # A second run changes nothing.
+        write_outputs(tmp_path, slugs, today=today)
+        text = (sitemaps / "artists-1.xml").read_text()
+        assert f"/artist/old</loc><lastmod>{PAGES_CHANGED}</lastmod>" in text
+        assert "/artist/later</loc><lastmod>2090-01-02</lastmod>" in text
+        assert "/artist/new</loc><lastmod>2090-03-04</lastmod>" in text
+    index = (tmp_path / "public" / "sitemap.xml").read_text()
+    assert "/sitemaps/artists-1.xml</loc><lastmod>2090-03-04</lastmod>" in index
+    assert "/sitemaps/main.xml</loc></sitemap>" in index
