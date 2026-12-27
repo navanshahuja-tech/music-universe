@@ -15,7 +15,8 @@ export async function fetchBio(title: string): Promise<{ text: string; url: stri
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`Wikipedia ${response.status}`)
   const summary = (await response.json()) as { type?: string; extract?: string }
-  const text = summary.extract?.trim()
+  // Leaving out a pronunciation can leave a space before a comma or bracket.
+  const text = summary.extract?.replace(/\s+([,;.)])/g, '$1').trim()
   if (!text || summary.type === 'disambiguation') return null
   return { text: firstSentences(text, 3, 600), url: `https://en.wikipedia.org/wiki/${path}` }
 }

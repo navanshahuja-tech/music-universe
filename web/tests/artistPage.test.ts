@@ -5,7 +5,6 @@ import {
   notFoundPage,
   pageDescription,
   renderArtistPage,
-  secondCircle,
   toSimilar,
   structuredData,
   summaryLine,
@@ -111,13 +110,16 @@ describe('the richer artist page', () => {
     expect(html).not.toContain('<h2')
   })
 
-  it('goes one step further out, most agreed on first, only to artists with a page', () => {
-    const similar = [
-      { id: 'a', similar_ids: ['me', 'b', 'x', 'y'] },
-      { id: 'b', similar_ids: ['y', 'z', 'nopage'] },
-      { id: 'c', similar_ids: null },
-    ]
-    expect(secondCircle('me', similar, (id) => id !== 'nopage')).toEqual(['y', 'x', 'z'])
+  it('gives the English spelling of a name in another script', () => {
+    const joe = { ...OPETH, name: '久石譲', english: 'Joe Hisaishi' }
+    const html = renderArtistPage(INDEX, joe, 'joe', [toSimilar(OPETH, joe, null)])
+    expect(html).toContain('<title>久石譲 (Joe Hisaishi): similar artists')
+    expect(html).toContain('<li>久石譲 (Joe Hisaishi): ')
+    expect(structuredData(joe, 'joe')).toMatchObject({ name: '久石譲', alternateName: 'Joe Hisaishi' })
+  })
+
+  it('gives a single year once', () => {
+    expect(summaryLine({ ...OPETH, ended: true, begin_year: 1997, end_year: 1997 })).toMatch(/, 1997\.$/)
   })
 })
 
@@ -152,7 +154,7 @@ describe('/artist/<slug> handler', () => {
       ASSETS: {
         fetch: async (url: Request | string) =>
           String(url).endsWith('.json')
-            ? Response.json({ opeth: OPETH.id })
+            ? Response.json(String(url).includes('slugs') ? { opeth: OPETH.id } : {})
             : new Response(INDEX.replace('/src/main.tsx', `/assets/index-${build}.js`)),
       },
     }
@@ -178,13 +180,13 @@ describe('/artist/<slug> handler', () => {
   }
 
   it('never serves a page cached before a deploy', async () => {
-    stub(() => Response.json([{ ...OPETH, similar_ids: [] }]))
+    stub(() => Response.json({ artist: OPETH, similar: [], more: [{ id: OPETH.id, name: 'More' }, { id: 'no-page', name: 'Hidden' }] }))
     expect((await page('AAA')).text).toContain('/assets/index-AAA.js')
     expect((await page('BBB')).text).toContain('/assets/index-BBB.js')
   })
 
   it('still answers when Wikipedia is down, and tries again sooner', async () => {
-    stub(() => Response.json([{ ...OPETH, similar_ids: [] }]))
+    stub(() => Response.json({ artist: OPETH, similar: [], more: [{ id: OPETH.id, name: 'More' }, { id: 'no-page', name: 'Hidden' }] }))
     const answers = vi.mocked(fetch).getMockImplementation()!
     vi.mocked(fetch).mockImplementation(async (url, init) => {
       if (String(url).includes('wikipedia.org')) throw new Error('down')
@@ -193,6 +195,8 @@ describe('/artist/<slug> handler', () => {
     const { status, headers, text } = await page('AAA')
     expect(status).toBe(200)
     expect(text).toContain('Stockholm')
+    expect(text).toContain('>More</a>')
+    expect(text).not.toContain('Hidden')
     expect(headers.get('cache-control')).toContain('s-maxage=3600')
   })
 

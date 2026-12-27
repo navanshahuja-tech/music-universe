@@ -7,8 +7,8 @@
  * publishable key the site already ships), the similar artists' rows and the start of the
  * Wikipedia article, and cached at the edge for a day.
  */
-import { notFoundPage, renderArtistPage, secondCircle, toSimilar, type ArtistRow } from '../_lib/artistPage'
-import { queryBands, type BandsEnv } from '../_lib/bands'
+import { fullName, notFoundPage, renderArtistPage, toSimilar } from '../_lib/artistPage'
+import { queryArtistPage, type BandsEnv } from '../_lib/bands'
 import { fetchBio } from '../_lib/wikipedia'
 
 type Env = BandsEnv & {
@@ -18,9 +18,8 @@ type Env = BandsEnv & {
 const CACHE_SECONDS = 24 * 60 * 60
 /** A page that had to do without its Wikipedia text is made again sooner. */
 const PARTIAL_CACHE_SECONDS = 60 * 60
-const FIELDS = 'id,name,type,country,begin_year,end_year,ended,primary_genre,wiki_title,tags,city,similar_ids'
-
-type Row = ArtistRow & { similar_ids: string[] | null }
+/** Further artists linked at the end of the page. */
+const MORE = 12
 
 type Slugs = { byslug: Map<string, string>; byId: Map<string, string> }
 let slugsPromise: Promise<Slugs> | null = null
@@ -41,6 +40,20 @@ function loadSlugs(env: Env, origin: string): Promise<Slugs> {
       throw error
     })
   return slugsPromise
+}
+
+type Aliases = Record<string, string[]>
+let aliasesPromise: Promise<Aliases> | null = null
+
+/** English spellings by artist id. The page works without them, so this never fails. */
+function loadAliases(env: Env, origin: string): Promise<Aliases> {
+  aliasesPromise ??= env.ASSETS.fetch(`${origin}/map_aliases.json`)
+    .then((response) => response.json() as Promise<Aliases>)
+    .catch(() => {
+      aliasesPromise = null
+      return {}
+    })
+  return aliasesPromise
 }
 
 const html = (body: string, status: number, cache: string) =>
@@ -108,40 +121,28 @@ export const onRequestGet = async ({
   let body: string
   let complete = true
   try {
-    const [artist] = await queryBands<Row[]>(
-      env,
-      `select=${FIELDS}&id=eq.${encodeURIComponent(id)}`,
-    )
-    if (!artist) return html(notFoundPage(index), 404, 'public, max-age=300')
-    const similarIds = (artist.similar_ids ?? []).slice(0, 10)
-    const byIds = <T>(fields: string, ids: string[]) =>
-      ids.length ? queryBands<T[]>(env, `select=${fields}&id=in.(${ids.map(encodeURIComponent).join(',')})`) : Promise.resolve([])
-    const [rows, bio] = await Promise.all([
-      byIds<Row>(FIELDS, similarIds),
-      (artist.wiki_title ? fetchBio(artist.wiki_title) : Promise.resolve(null)).catch(() => {
-        complete = false
-        return null
-      }),
-    ])
-    const slugOf = (similarId: string) => slugs.byId.get(similarId) ?? null
-    const known = new Map(rows.map((row) => [row.id, row]))
-    // The database answers in its own order; keep the most similar first.
-    const ordered = similarIds.flatMap((similarId) => known.get(similarId) ?? [])
-    const moreIds = secondCircle(artist.id, ordered, (similarId) => slugOf(similarId) !== null)
-    const moreNames = new Map(
-      (await byIds<{ id: string; name: string }>('id,name', moreIds).catch(() => [])).map((row) => [row.id, row.name]),
-    )
+    const [data, aliases] = await Promise.all([queryArtistPage(env, id), loadAliases(env, url.origin)])
+    if (!data) return html(notFoundPage(index), 404, 'public, max-age=300')
+    const withEnglish = <T extends { id: string }>(row: T) => ({ ...row, english: aliases[row.id]?.[0] })
+    const slugOf = (artistId: string) => slugs.byId.get(artistId) ?? null
+    const artist = withEnglish(data.artist)
+    const bio = artist.wiki_title
+      ? await fetchBio(artist.wiki_title).catch(() => {
+          complete = false
+          return null
+        })
+      : null
     body = renderArtistPage(
       index,
       artist,
       slug,
-      ordered.map((row) => toSimilar(artist, row, slugOf(row.id))),
+      data.similar.map((row) => toSimilar(artist, withEnglish(row), slugOf(row.id))),
       {
         bio,
-        more: moreIds.flatMap((moreId) => {
-          const name = moreNames.get(moreId)
-          return name ? { name, slug: slugOf(moreId) } : []
-        }),
+        more: data.more
+          .filter((row) => slugOf(row.id))
+          .slice(0, MORE)
+          .map((row) => ({ name: fullName(withEnglish(row)), slug: slugOf(row.id) })),
       },
     )
   } catch {

@@ -17,10 +17,17 @@ export type ArtistRow = {
   end_year: number | null
   ended: boolean | null
   primary_genre: string | null
-  wiki_title: string | null
+  wiki_title?: string | null
   tags: string[] | null
-  city: string | null
+  /** Only sent for the page's own artist. */
+  city?: string | null
+  /** English spelling of a name in another script (map_aliases.json). */
+  english?: string
 }
+
+/** "久石譲 (Joe Hisaishi)": people search for either. */
+export const fullName = ({ name, english }: { name: string; english?: string }) =>
+  english ? `${name} (${english})` : name
 
 /** A similar artist: `line` describes them, `shared` lists the sounds in common. */
 export type Similar = { name: string; slug: string | null; line?: string; shared?: string[] }
@@ -43,27 +50,7 @@ export const sounds = (artist: Pick<ArtistRow, 'name' | 'tags'>) => soundTags(ar
 export function toSimilar(artist: ArtistRow, other: ArtistRow, slug: string | null): Similar {
   const theirs = new Set(sounds(other).map((tag) => tag.toLowerCase()))
   const shared = sounds(artist).filter((tag) => theirs.has(tag.toLowerCase()))
-  return { name: other.name, slug, line: summaryLine(other), shared: shared.slice(0, MAX_SHARED) }
-}
-
-/**
- * Ids similar to the similar artists: those that several of them name first. Leaves out
- * the artist, the similar ones, and anyone without a page.
- */
-export function secondCircle(
-  artistId: string,
-  similar: readonly { id: string; similar_ids: string[] | null }[],
-  hasPage: (id: string) => boolean,
-  count = 12,
-): string[] {
-  const known = new Set([artistId, ...similar.map((row) => row.id)])
-  const votes = new Map<string, number>()
-  for (const row of similar) {
-    for (const id of row.similar_ids ?? []) {
-      if (!known.has(id) && hasPage(id)) votes.set(id, (votes.get(id) ?? 0) + 1)
-    }
-  }
-  return [...votes].sort((a, b) => b[1] - a[1]).slice(0, count).map(([id]) => id)
+  return { name: fullName(other), slug, line: summaryLine(other), shared: shared.slice(0, MAX_SHARED) }
 }
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -93,7 +80,7 @@ export function summaryLine(artist: ArtistRow): string {
   if (artist.begin_year) {
     // For a person the years are birth and death, not when they were active.
     const person = artist.type === 'Person'
-    const years = `${artist.begin_year}–${artist.end_year}`
+    const years = artist.begin_year === artist.end_year ? `${artist.begin_year}` : `${artist.begin_year}–${artist.end_year}`
     if (artist.ended && artist.end_year) line += person ? ` (${years})` : `, ${years}`
     else line += `, ${person ? 'born' : 'formed in'} ${artist.begin_year}`
   }
@@ -101,7 +88,7 @@ export function summaryLine(artist: ArtistRow): string {
 }
 
 export function pageTitle(artist: ArtistRow): string {
-  return `${artist.name}: similar artists, songs & setlists | My Music Universe`
+  return `${fullName(artist)}: similar artists, songs & setlists | My Music Universe`
 }
 
 export function pageDescription(artist: ArtistRow, similar: Similar[]): string {
@@ -123,6 +110,7 @@ export function structuredData(artist: ArtistRow, slug: string): Record<string, 
     url: `${SITE}${artistPath(slug)}`,
     sameAs,
   }
+  if (artist.english) data.alternateName = artist.english
   const genres = sounds(artist).slice(0, 5)
   if (genres.length) data.genre = genres
   else if (artist.primary_genre) data.genre = artist.primary_genre
@@ -142,7 +130,8 @@ const nameLink = ({ name, slug }: Similar) =>
 
 /** The readable block inside #root; React replaces it when the app starts. */
 export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more = [] }: Extras = {}): string {
-  const name = escapeHtml(artist.name)
+  const shown = fullName(artist)
+  const name = escapeHtml(shown)
   const parts = [`<h1 style="color: #dce8ed; font-size: 22px">${name}</h1>`, `<p>${escapeHtml(summaryLine(artist))}</p>`]
   if (bio) {
     parts.push(
@@ -150,18 +139,18 @@ export function readableBody(artist: ArtistRow, similar: Similar[], { bio, more 
     )
   }
   const tags = sounds(artist).slice(0, MAX_SOUNDS)
-  if (tags.length) parts.push(heading(`What ${artist.name} sounds like`), `<p>${escapeHtml(tags.join(', '))}</p>`)
+  if (tags.length) parts.push(heading(`What ${shown} sounds like`), `<p>${escapeHtml(tags.join(', '))}</p>`)
   if (artist.city) parts.push(heading('Home city'), `<p>${escapeHtml(artist.city)}</p>`)
   if (similar.length) {
     const items = similar.map((entry) => {
-      const shared = entry.shared?.length ? ` In common with ${artist.name}: ${entry.shared.join(', ')}.` : ''
+      const shared = entry.shared?.length ? ` In common with ${shown}: ${entry.shared.join(', ')}.` : ''
       const detail = entry.line ? `: ${escapeHtml(entry.line + shared)}` : ''
       return `<li>${nameLink(entry)}${detail}</li>`
     })
-    parts.push(heading(`Artists like ${artist.name}`), `<ul>${items.join('')}</ul>`)
+    parts.push(heading(`Artists like ${shown}`), `<ul>${items.join('')}</ul>`)
   }
   if (more.length) {
-    parts.push(heading(`More to explore from ${artist.name}`), `<p>${more.map(nameLink).join(', ')}</p>`)
+    parts.push(heading(`More to explore from ${shown}`), `<p>${more.map(nameLink).join(', ')}</p>`)
   }
   parts.push(
     `<p>See ${name} on My Music Universe, an interactive globe of about 155,000 artists placed by how they sound. ` +
