@@ -5,7 +5,8 @@ web/public/map_points.json for their names. Output:
   web/public/artist_slugs.json   {slug: id}, in popularity order
   web/public/sitemap.xml         sitemap index: the main sitemap and the artist ones
   web/public/sitemaps/main.xml   home page and privacy page
-  web/public/sitemaps/artists-N.xml  at most 50,000 artist URLs each
+  web/public/sitemaps/artists-N.xml  at most 50,000 artist URLs each, with the day each
+                                 page was added or last changed in a way readers notice
 
 Slugs are stable: an artist keeps the slug it had in the previous artist_slugs.json, and
 a new artist never takes a slug another artist already has. A name that clashes gets
@@ -27,13 +28,18 @@ import csv
 import json
 import re
 import unicodedata
+from datetime import date
 from pathlib import Path
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, unescape
 
 SITE = "https://www.mymusicuniverse.com"
 # {slug: id} of artists that no longer have a page.
 RETIRED = Path(__file__).resolve().parent / "retired_slugs.json"
 MAX_URLS = 50_000
+# The day the content of all artist pages last changed. Update it when they get new text or
+# sections (web/functions/_lib/artistPage.ts), not for small fixes: search engines stop
+# trusting the dates if pages turn out to be the same.
+PAGES_CHANGED = "2026-12-27"
 
 # Letters that NFKD doesn't split into a base letter plus an accent.
 SPECIAL = str.maketrans({
@@ -95,29 +101,53 @@ def save_retired(retired: dict[str, str]) -> None:
     RETIRED.write_text(json.dumps(retired, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
 
 
-def urlset(urls: list[str]) -> str:
-    body = "".join(f"  <url><loc>{escape(u)}</loc></url>\n" for u in urls)
+def urlset(urls: list[tuple[str, str | None]]) -> str:
+    """The sitemap for (address, last changed day or None) pairs."""
+    body = "".join(
+        f"  <url><loc>{escape(url)}</loc>{f'<lastmod>{day}</lastmod>' if day else ''}</url>\n"
+        for url, day in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             f"{body}</urlset>\n")
 
 
-def write_outputs(web: Path, slugs: dict[str, str]) -> None:
+def load_days(sitemaps: Path) -> dict[str, str | None]:
+    """{address: last changed day} from the current artist sitemaps."""
+    days: dict[str, str | None] = {}
+    for path in sitemaps.glob("artists-*.xml"):
+        for url, day in re.findall(r"<loc>([^<]*)</loc>(?:<lastmod>([^<]*)</lastmod>)?",
+                                   path.read_text(encoding="utf-8")):
+            days[unescape(url)] = day or None
+    return days
+
+
+def last_changed(url: str, days: dict[str, str | None], today: str) -> str:
+    """A new page counts from today; the others keep their day, or the day all changed."""
+    return max(days[url] or "", PAGES_CHANGED) if url in days else today
+
+
+def write_outputs(web: Path, slugs: dict[str, str], today: str | None = None) -> None:
+    today = today or date.today().isoformat()
     public = web / "public"
     (public / "artist_slugs.json").write_text(
         json.dumps(slugs, ensure_ascii=False, separators=(",", ":")) + "\n")
     sitemaps = public / "sitemaps"
     sitemaps.mkdir(exist_ok=True)
+    days = load_days(sitemaps)
     for old in sitemaps.glob("artists-*.xml"):
         old.unlink()
-    (sitemaps / "main.xml").write_text(urlset([f"{SITE}/", f"{SITE}/privacy.html"]))
-    names = ["main.xml"]
+    (sitemaps / "main.xml").write_text(urlset([(f"{SITE}/", None), (f"{SITE}/privacy.html", None)]))
+    names: list[tuple[str, str | None]] = [("main.xml", None)]
     keys = list(slugs)
     for i in range(0, len(keys), MAX_URLS):
         name = f"artists-{i // MAX_URLS + 1}.xml"
-        (sitemaps / name).write_text(urlset([f"{SITE}/artist/{s}" for s in keys[i:i + MAX_URLS]]))
-        names.append(name)
-    entries = "".join(f"  <sitemap><loc>{SITE}/sitemaps/{n}</loc></sitemap>\n" for n in names)
+        urls = [f"{SITE}/artist/{slug}" for slug in keys[i:i + MAX_URLS]]
+        dated = [(url, last_changed(url, days, today)) for url in urls]
+        (sitemaps / name).write_text(urlset(dated))
+        names.append((name, max(day for _, day in dated)))
+    entries = "".join(
+        f"  <sitemap><loc>{SITE}/sitemaps/{name}</loc>{f'<lastmod>{day}</lastmod>' if day else ''}</sitemap>\n"
+        for name, day in names)
     (public / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
