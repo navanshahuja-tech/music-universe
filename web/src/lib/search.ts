@@ -8,7 +8,12 @@ export type SearchResult = {
   x: number
   y: number
   popularity: number
+  /** The English spelling that matched, when the name itself didn't. */
+  alias?: string
 }
+
+/** English spellings of names in other scripts, by artist id (map_aliases.json). */
+export type Aliases = Readonly<Record<string, readonly string[]>>
 
 /** Letters that don't decompose into a plain letter plus an accent. */
 const PLAIN_LETTERS: Record<string, string> = {
@@ -66,25 +71,33 @@ type Entry = {
   compact: string
   /** `full` without its "and"s, when it has any: "simon garfunkel" finds them too. */
   loose: string
+  /** Set when this entry is another spelling of the artist's name. */
+  alias?: string
   /** log10 of popularity, for ranking. */
   fame: number
 }
 
 export type SearchIndex = Entry[]
 
-export function buildSearchIndex(bands: readonly MapPoint[]): SearchIndex {
-  return bands.map((band) => {
-    const full = words(band.name)
-    const loose = full.includes(' and ') ? full.replaceAll(' and ', ' ') : ''
-    return {
-      band,
-      full,
-      bare: full.startsWith('the ') ? full.slice(4) : full,
-      compact: full.replace(/ /g, ''),
-      loose,
-      fame: Math.log10(Math.max(1, band.p)),
-    }
-  })
+function toEntry(band: MapPoint, name: string, alias?: string): Entry {
+  const full = words(name)
+  const loose = full.includes(' and ') ? full.replaceAll(' and ', ' ') : ''
+  return {
+    band,
+    alias,
+    full,
+    bare: full.startsWith('the ') ? full.slice(4) : full,
+    compact: full.replace(/ /g, ''),
+    loose,
+    fame: Math.log10(Math.max(1, band.p)),
+  }
+}
+
+export function buildSearchIndex(bands: readonly MapPoint[], aliases: Aliases = {}): SearchIndex {
+  return bands.flatMap((band) => [
+    toEntry(band, band.name),
+    ...(aliases[band.id] ?? []).map((alias) => toEntry(band, alias, alias)),
+  ])
 }
 
 // How well the name matches; lower is better. A more popular artist can still rank
@@ -184,9 +197,9 @@ export function createSearcher(index: SearchIndex) {
 }
 
 /** createSearcher that builds its index the first time it is used (or warmed up). */
-export function lazySearcher(bands: readonly MapPoint[]) {
+export function lazySearcher(bands: readonly MapPoint[], aliases?: Aliases) {
   let search: ReturnType<typeof createSearcher> | null = null
-  const warmUp = () => (search ??= createSearcher(buildSearchIndex(bands)))
+  const warmUp = () => (search ??= createSearcher(buildSearchIndex(bands, aliases)))
   return { warmUp, search: (query: string, limit: number) => warmUp()(query, limit) }
 }
 
@@ -226,6 +239,12 @@ function rank(
   const offer = (entry: Entry, tier: number) => {
     const score = tier * FAME_PER_TIER - entry.fame
     if (top.length === limit && score >= top[limit - 1].score) return
+    // An artist is listed once, by whichever spelling matched best.
+    const listed = top.findIndex((item) => item.entry.band === entry.band)
+    if (listed >= 0) {
+      if (top[listed].score <= score) return
+      top.splice(listed, 1)
+    }
     let at = top.length
     while (at > 0 && top[at - 1].score > score) at--
     top.splice(at, 0, { entry, score })
@@ -261,7 +280,9 @@ function rank(
       }
     }
   }
-  return top.map(({ entry }) => toSearchResult(entry.band))
+  return top.map(({ entry }) =>
+    entry.alias ? { ...toSearchResult(entry.band), alias: entry.alias } : toSearchResult(entry.band),
+  )
 }
 
 /**
