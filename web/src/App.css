@@ -326,6 +326,15 @@
   cursor: pointer;
 }
 
+/* The English spelling of a name in another script. */
+.result-copy .result-alias {
+  display: inline;
+  margin-left: 4px;
+  color: #a9b8be;
+  font-size: inherit;
+  font-weight: 400;
+}
+
 .search-result:hover,
 .search-result.active {
   background: rgba(219, 237, 242, 0.07);

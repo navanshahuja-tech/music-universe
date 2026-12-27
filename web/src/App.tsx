@@ -46,7 +46,7 @@ import { fetchJsonWithProgress } from './lib/fetchWithProgress'
 import { takeReturn } from './lib/returnTo'
 import { artistPath, loadArtistSlugs, slugFromPath, type ArtistSlugs } from './lib/artistSlugs'
 import { isRepeatLoad, startVisit } from './lib/visit'
-import { lazySearcher, matchRange, type SearchResult } from './lib/search'
+import { lazySearcher, matchRange, type Aliases, type SearchResult } from './lib/search'
 import { useLabelCharacters } from './lib/useLabelCharacters'
 import { touchedRecently } from './lib/recentTouch'
 import { useDeckRecovery } from './lib/useDeckRecovery'
@@ -1123,7 +1123,21 @@ function App() {
   // Search runs in the browser over the whole map on every keystroke (lib/search);
   // while the user keeps typing it only re-checks the previous letter's matches.
   // The index is built a few seconds after the map appears, or at the first letter if that is sooner.
-  const { search: searchArtists, warmUp } = useMemo(() => lazySearcher(bandsByPopularity), [bandsByPopularity])
+  const [aliases, setAliases] = useState<Aliases>()
+  const { search: searchArtists, warmUp } = useMemo(
+    () => lazySearcher(bandsByPopularity, aliases),
+    [aliases, bandsByPopularity],
+  )
+  // English spellings of names in other scripts. Search works without them.
+  useEffect(() => {
+    if (!bandsByPopularity.length) return
+    const controller = new AbortController()
+    fetch(dataUrl('map_aliases.json'), { signal: controller.signal })
+      .then((response) => (response.ok ? (response.json() as Promise<Aliases>) : undefined))
+      .then(setAliases)
+      .catch(() => {})
+    return () => controller.abort()
+  }, [bandsByPopularity])
   useEffect(() => {
     if (!bandsByPopularity.length) return
     const timer = window.setTimeout(warmUp, 4000)
@@ -2725,6 +2739,12 @@ function App() {
                 <span className="result-copy">
                   <strong>
                     <HighlightedName name={band.name} query={deferredQuery} />
+                    {band.alias && (
+                      <span className="result-alias">
+                        {' '}
+                        <HighlightedName name={band.alias} query={deferredQuery} />
+                      </span>
+                    )}
                   </strong>
                   <span>{searchDetail(band, bandsById.get(band.id))}</span>
                 </span>

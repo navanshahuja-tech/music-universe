@@ -63,6 +63,21 @@ describe('searchArtists', () => {
     expect(search('!!!', 8)[0].name).toBe('!!!')
     expect(search('mol', 8)[0].name).toBe('MØL')
   })
+  it('finds names in other scripts by their English spelling, once each', () => {
+    const list = [band('Пётр Ильич Чайковский', 575), band('宇多田ヒカル', 240), band('Utada', 20)]
+    const aliases = {
+      'Пётр Ильич Чайковский': ['Pyotr Ilyich Tchaikovsky', 'Tchaikovsky Pyotr Ilyich'],
+      宇多田ヒカル: ['Hikaru Utada', 'Utada Hikaru'],
+    }
+    const search = createSearcher(buildSearchIndex(list, aliases))
+    const found = search('tchaikovsky', 8)
+    expect(found.map((r) => r.name)).toEqual(['Пётр Ильич Чайковский'])
+    expect(found[0].alias).toBe('Tchaikovsky Pyotr Ilyich')
+    expect(search('tchaikovksy', 8)[0].name).toBe('Пётр Ильич Чайковский')
+    expect(search('utada hik', 8).map((r) => r.name)).toEqual(['宇多田ヒカル'])
+    expect(search('чайк', 8)).toHaveLength(1)
+    expect(search('чайк', 8)[0].alias).toBeUndefined()
+  })
   it('forgives typos, but does not pad good matches with them', () => {
     expect(names('metalica')[0]).toBe('Metallica')
     expect(names('radiohed')[0]).toBe('Radiohead')
