@@ -58,7 +58,6 @@
 
 .brand {
   display: flex;
-  min-width: 220px;
   align-items: center;
   gap: 10px;
   color: inherit;
@@ -775,11 +774,6 @@
   .topbar {
     height: 58px;
     padding: 0 16px;
-  }
-
-  .brand {
-    min-width: 0;
-    flex: none;
   }
 
   .brand-mark {
@@ -3096,16 +3090,10 @@
   overflow-y: auto;
 }
 
+.brand,
 .topbar-meta {
   flex: none;
   white-space: nowrap;
-}
-
-@media (min-width: 768px) and (max-width: 1180px) {
-  .brand,
-  .topbar-meta {
-    min-width: 0;
-  }
 }
 
 @media (max-width: 767px) {
