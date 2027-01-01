@@ -4,6 +4,7 @@ import { useDialogFocus } from './lib/useDialogFocus'
 import { useSwipeSteps } from './lib/useSwipeSteps'
 import globeShot from './assets/tutorial/1-globe.webp'
 import originsShot from './assets/tutorial/origins.webp'
+import similarShot from './assets/tutorial/similar.webp'
 import searchShot from './assets/tutorial/2-search.webp'
 import favouriteShot from './assets/tutorial/3-favourite.webp'
 import previewsShot from './assets/tutorial/4-previews.webp'
@@ -11,6 +12,7 @@ import liveShot from './assets/tutorial/5-live.webp'
 import setlistShot from './assets/tutorial/6-setlist.webp'
 import globePhone from './assets/tutorial/1-globe-mobile.webp'
 import originsPhone from './assets/tutorial/origins-mobile.webp'
+import similarPhone from './assets/tutorial/similar-mobile.webp'
 import searchPhone from './assets/tutorial/2-search-mobile.webp'
 import favouritePhone from './assets/tutorial/3-favourite-mobile.webp'
 import previewsPhone from './assets/tutorial/4-previews-mobile.webp'
@@ -21,7 +23,11 @@ type WelcomePanelProps = {
   onClose: () => void
   onOpenAbout: () => void
   isMobile: boolean
+  /** All the steps (from About) instead of the first visit's three. */
+  full: boolean
 }
+
+const SHORT_STEPS = 3
 
 /**
  * A screenshot of the map (made by tutorial/capture.e2e.ts) and its size in pixels.
@@ -30,8 +36,8 @@ type WelcomePanelProps = {
 type Shot = { src: string; width: number; height: number; alt: string }
 type Step = { shot: Shot; title: string; text: ReactNode }
 
-/** First-visit tutorial: a short click-through of what you can do on the map. */
-export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelProps) {
+/** The tutorial: three steps on a first visit, all eight from About. */
+export function WelcomePanel({ onClose, onOpenAbout, isMobile, full }: WelcomePanelProps) {
   // The step shown, the one it replaced while that slides away (null once it's gone), and
   // which way the last change went. The direction outlives the slide: dropping it at the
   // end would swap the page's animation and replay it, a flicker.
@@ -47,17 +53,17 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
   const pick = (desktop: Shot, phone: string, phoneAlt = desktop.alt): Shot =>
     isMobile ? { src: phone, width: 1170, height: 879, alt: phoneAlt } : desktop
 
-  const steps: Step[] = [
+  // The first SHORT_STEPS are the whole first visit: find an artist, then others like them.
+  const allSteps: Step[] = [
     {
       shot: pick(
         {
           src: globeShot,
           width: 1194,
           height: 720,
-          alt: 'The globe of artists, coloured by genre, with the genre list on the left',
+          alt: 'The globe of artists, coloured by genre',
         },
         globePhone,
-        'The globe of artists, coloured by genre',
       ),
       title: 'Every dot is an artist',
       text: (
@@ -71,27 +77,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
     {
       shot: pick(
         {
-          src: originsShot,
-          width: 1194,
-          height: 720,
-          alt: 'The Origins globe zoomed in on Europe: artists in clouds around their home cities, with country names',
-        },
-        originsPhone,
-      ),
-      title: 'Two globes: Echoes and Origins',
-      text: (
-        <>
-          The switch at the top turns the globe of similar sounds (<b>Echoes</b>) into a world
-          map of where artists come from (<b>Origins</b>): each sits by their home city,
-          grouped by genre. The compass keeps north up; {tap.toLowerCase()} it to turn freely.
-        </>
-      ),
-    },
-    {
-      shot: pick(
-        {
           src: searchShot,
-          width: 1154,
+          width: 1152,
           height: 720,
           alt: 'The search box with “opeth” typed and Opeth, Progressive Metal, as the first match',
         },
@@ -101,8 +88,44 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       text: (
         <>
           Start typing a name in the search box, like Opeth here: matches appear from the
-          first letter. Pick one to fly straight to them and see their 5 most similar
-          artists.
+          first letter. Pick one to fly straight to them.
+        </>
+      ),
+    },
+    {
+      shot: pick(
+        {
+          src: similarShot,
+          width: 1194,
+          height: 720,
+          alt: 'Opeth on the globe with lines to its 5 most similar artists, listed in the panel beside it',
+        },
+        similarPhone,
+        'Opeth on the globe with lines to its most similar artists',
+      ),
+      title: 'Hear who sounds alike',
+      text: (
+        <>
+          Lines lead to the 5 artists who sound most like yours. {tap} one to hear their top
+          song, then carry on from there.
+        </>
+      ),
+    },
+    {
+      shot: pick(
+        {
+          src: previewsShot,
+          width: 1143,
+          height: 492,
+          alt: 'Top previews for Opeth with Ghost of Perdition playing in the player bar',
+        },
+        previewsPhone,
+      ),
+      title: 'Listen to their top songs',
+      text: (
+        <>
+          Opening an artist plays 30-second previews of their top songs. {tap} any song to
+          play it, or open it in Apple Music or YouTube to add it to your playlists.
         </>
       ),
     },
@@ -128,18 +151,19 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
     {
       shot: pick(
         {
-          src: previewsShot,
-          width: 1143,
-          height: 549,
-          alt: 'Top previews for Opeth with Ghost of Perdition playing in the player bar',
+          src: originsShot,
+          width: 1194,
+          height: 720,
+          alt: 'The Origins globe zoomed in on Europe: artists in clouds around their home cities, with country names',
         },
-        previewsPhone,
+        originsPhone,
       ),
-      title: 'Listen to their top songs',
+      title: 'Two globes: Echoes and Origins',
       text: (
         <>
-          Opening an artist plays 30-second previews of their top songs. {tap} any song to
-          play it, or open it in Apple Music or YouTube to add it to your playlists.
+          The switch at the top turns the globe of similar sounds (<b>Echoes</b>) into a world
+          map of where artists come from (<b>Origins</b>): each sits by their home city,
+          grouped by genre. The compass keeps north up; {tap.toLowerCase()} it to turn freely.
         </>
       ),
     },
@@ -157,7 +181,8 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       text: (
         <>
           The <b>Live</b> tab shows upcoming shows and recent concerts with their full
-          setlists. Use <b>Festivals 2027</b> to see who’s playing and plan your summer.
+          setlists. Use <b>Festivals 2027</b>, in Filters, to see who’s playing and plan your
+          summer.
         </>
       ),
     },
@@ -165,7 +190,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       shot: pick(
         {
           src: setlistShot,
-          width: 711,
+          width: 852,
           height: 720,
           alt: 'Opeth’s most-played live songs, with The Grand Conjuration preview playing',
         },
@@ -180,6 +205,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       ),
     },
   ]
+  const steps = full ? allSteps : allSteps.slice(0, SHORT_STEPS)
 
   const panelRef = useRef<HTMLDivElement>(null)
   useDialogFocus(panelRef)

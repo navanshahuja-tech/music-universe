@@ -194,10 +194,8 @@ test('origins: the world globe', async ({ page }) => {
   await waitForMap(page)
   await page.getByRole('button', { name: 'Origins' }).click()
   await page.waitForTimeout(4000)
-  // Europe starts on the far edge: turn it to the front (a short drag down), then zoom
-  // two steps, so its city clouds, big names and countries fill the top of the view.
-  await dragMap(page, { x: 640, y: 250 }, 0, 110)
-  await page.mouse.move(640, 280)
+  // Zoom two steps in on Europe, so its city clouds, big names and countries fill the view.
+  await page.mouse.move(650, 310)
   for (let step = 0; step < 2; step += 1) {
     await page.mouse.wheel(0, -120)
     await page.waitForTimeout(500)
@@ -220,7 +218,7 @@ test('2: search', async ({ page }) => {
   await shot(page, '2-search', { x: search.x - 24, y: 0, width: search.width + 48, height: (search.width + 48) * 0.625 })
 })
 
-test('3-6: favourite, previews and live', async ({ page }) => {
+test('similar artists, 3-6: favourite, previews and live', async ({ page }) => {
   await stub(page, true)
   await page.goto(`/?artist=${BAND.id}`)
   await waitForMap(page)
@@ -230,6 +228,27 @@ test('3-6: favourite, previews and live', async ({ page }) => {
   await page.waitForTimeout(4000)
   await page.mouse.move(1000, 30)
   const card = await box(page, '.detail-panel.visible')
+
+  // Similar: the list in the panel, beside Opeth and its lines on the globe.
+  await page.locator('.detail-panel.visible .neighbor-section').scrollIntoViewIfNeeded()
+  const list = await box(page, '.detail-panel.visible .neighbor-section')
+  const similarFrame = {
+    x: card.x + card.width + 8 - FRAME.width,
+    y: Math.min(800 - FRAME.height, list.y - 14),
+    width: FRAME.width,
+    height: FRAME.height,
+  }
+  const beside = await box(page, '.map-stage')
+  const start = { x: card.x / 2, y: beside.y + beside.height / 2 }
+  const middle = { x: (similarFrame.x + card.x) / 2, y: similarFrame.y + similarFrame.height / 2 }
+  await dragMap(page, start, middle.x - start.x, middle.y - start.y)
+  await page.mouse.move(1000, 30)
+  await page.waitForTimeout(1500)
+  await shot(page, 'similar', similarFrame)
+  await page.goto(`/?artist=${BAND.id}`)
+  await waitForMap(page)
+  await expect(panel.locator('.preview-row').first()).toBeVisible()
+  await page.waitForTimeout(4000)
 
   // 3: the gold star in the header, beside Opeth's ringed dot. Opeth starts in the middle
   // of the map, far from the panel: drag it over to just left of the panel first.
@@ -286,7 +305,7 @@ test('3-6: favourite, previews and live', async ({ page }) => {
     .getByRole('button', { name: 'Pause a preview of The Grand Conjuration' })
     .boundingBox()
   const songs = await box(page, '.detail-panel.visible .live-song-list')
-  const top6 = Math.max(card.y, Math.min(songs.y - 36, (pause?.y ?? songs.y) - 150))
+  const top6 = Math.max(card.y, Math.min(songs.y - 36, (pause?.y ?? songs.y) - 120))
   await shot(page, '6-setlist', {
     x: card.x - 8,
     y: top6,
@@ -325,17 +344,17 @@ test.describe('mobile', () => {
     await page.goto('/')
     await waitForMap(page)
     await page.waitForTimeout(2500)
-    const globeTop = (await box(page, '.search-panel')).y
-    await shot(page, '1-globe-mobile', cut(globeTop + 44))
+    // From just below the Echoes / Origins switch, so the globe fills the cut.
+    const globeSwitch = await box(page, '.globe-switch')
+    await shot(page, '1-globe-mobile', cut(globeSwitch.y + globeSwitch.height + 30))
 
     // Origins: Europe zoomed in by a two-finger pinch (the wheel doesn't zoom on a phone).
     await page.getByRole('button', { name: 'Origins' }).click()
     await page.waitForTimeout(4000)
-    await dragMap(page, { x: 195, y: 300 }, 0, 110)
     const cdp = await page.context().newCDPSession(page)
     const fingers = (d: number) => [
-      { x: 195 - d, y: 330, id: 0 },
-      { x: 195 + d, y: 330, id: 1 },
+      { x: 210 - d, y: 285, id: 0 },
+      { x: 210 + d, y: 285, id: 1 },
     ]
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
@@ -353,23 +372,27 @@ test.describe('mobile', () => {
       touchPoints: [],
     })
     await page.waitForTimeout(3500)
-    await shot(page, 'origins-mobile', cut(globeTop + 44))
-    await page.getByRole('button', { name: 'Echoes' }).click()
-    await page.waitForTimeout(4000)
+    await shot(page, 'origins-mobile', cut(globeSwitch.y - 8))
+    // A fresh start, so the search picture has the whole globe behind it.
+    await page.goto('/')
+    await waitForMap(page)
+    await page.waitForTimeout(2500)
 
     await page.getByLabel('Search artists').pressSequentially('opeth', { delay: 60 })
     await expect(page.locator('.search-result').first()).toContainText('Opeth')
     await page.waitForTimeout(800)
-    await shot(page, '2-search-mobile', cut(globeTop - 12))
+    await shot(page, '2-search-mobile', cut(0))
 
-    // 3: the gold star in the peek sheet, below Opeth's dot on the map.
+    // Similar: Opeth's lines on the globe, above the sheet.
     await page.locator('.search-result', { hasText: 'Opeth' }).first().click()
     const panel = page.locator('.detail-panel.visible')
     await expect(panel.locator('h2')).toHaveText('Opeth')
     await expect(panel.locator('.preview-row').first()).toBeAttached()
     await page.waitForTimeout(4000)
     const name = await box(page, '.detail-panel.visible h2')
-    await shot(page, '3-favourite-mobile', cut(name.y + name.height + 2 - width * 0.75))
+    await shot(page, 'similar-mobile', cut(globeSwitch.y + globeSwitch.height + 4))
+    // 3: the gold star next to the name in the sheet, low enough to clear the tutorial's arrows.
+    await shot(page, '3-favourite-mobile', cut(name.y + name.height + 34 - width * 0.75))
 
     // 4: the expanded sheet's top previews above the player bar.
     await page.getByRole('button', { name: 'Expand artist panel' }).click()

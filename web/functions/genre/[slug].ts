@@ -1,4 +1,4 @@
-/** GET /genre/<slug>: a genre's artists, with the start of its Wikipedia article. */
+/** GET /genre/<slug>: a genre's artists, then the start of its Wikipedia article. */
 import { genreNotFoundPage, genrePath, renderGenrePage, type Genre } from '../_lib/genrePage'
 import { loadGenres, type AssetsEnv } from '../_lib/genres'
 import { edgeCache, html } from '../_lib/html'
@@ -8,7 +8,7 @@ const CACHE_SECONDS = 24 * 60 * 60
 /** A page that had to do without its Wikipedia text is made again sooner. */
 const PARTIAL_CACHE_SECONDS = 60 * 60
 /** Raise it when the page's design changes, so cached copies are made again. */
-const PAGE_VERSION = 2
+const PAGE_VERSION = 3
 
 export const onRequestGet = async ({
   request,

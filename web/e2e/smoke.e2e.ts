@@ -266,12 +266,12 @@ test('a first visit shows the tutorial once', async ({ page }) => {
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('#welcome-title')).toHaveText('Every dot is an artist')
   await page.keyboard.press('ArrowRight')
-  await expect(dialog.locator('#welcome-title')).toHaveText('Two globes: Echoes and Origins')
+  await expect(dialog.locator('#welcome-title')).toHaveText('Search for your artist')
   await dialog.getByRole('button', { name: 'Back' }).click()
   await expect(dialog.locator('#welcome-title')).toHaveText('Every dot is an artist')
   // The arrows on the screenshot move like Back and Next.
   await dialog.getByRole('button', { name: 'Next step' }).click()
-  await expect(dialog.locator('#welcome-title')).toHaveText('Two globes: Echoes and Origins')
+  await expect(dialog.locator('#welcome-title')).toHaveText('Search for your artist')
   // At 1440×900 the whole card fits on screen, with nothing to scroll, even with the
   // longest step's text.
   await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeInViewport({ ratio: 1 })
@@ -281,8 +281,9 @@ test('a first visit shows the tutorial once', async ({ page }) => {
   await expect(dialog.locator('#welcome-title')).toHaveText('Every dot is an artist')
   await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeInViewport({ ratio: 1 })
   expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
-  for (let step = 0; step < 6; step += 1) await dialog.getByRole('button', { name: 'Next', exact: true }).click()
-  await expect(dialog.locator('#welcome-title')).toHaveText('Hear what they play live')
+  for (let step = 0; step < 2; step += 1) await dialog.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(dialog.locator('#welcome-title')).toHaveText('Hear who sounds alike')
+  await expect(dialog.locator('.tutorial-count')).toHaveText('Step 3 of 3')
   await dialog.getByRole('button', { name: 'Start exploring' }).click()
   await expect(dialog).toHaveCount(0)
   await page.reload()
@@ -505,8 +506,16 @@ test('Live and About show the essentials first and the rest on request', async (
   await expect(legends).toBeHidden()
   await about.getByText('How to read the map').click()
   await expect(legends).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(about).toHaveCount(0)
+  // The tutorial opened from here has every step, each fitting the card.
+  await about.getByRole('button', { name: 'Show the tutorial' }).click()
+  const tutorial = page.getByRole('dialog')
+  const body = tutorial.locator('.tutorial-body')
+  for (let step = 1; step <= 8; step += 1) {
+    await expect(tutorial.locator('.tutorial-count')).toHaveText(`Step ${step} of 8`)
+    expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
+    await tutorial.getByRole('button', { name: step < 8 ? 'Next' : 'Start exploring', exact: true }).click()
+  }
+  await expect(tutorial).toHaveCount(0)
 
   await page.getByLabel('Search artists').fill('Radiohead')
   await page.locator('.search-result', { hasText: 'Radiohead' }).first().click()
