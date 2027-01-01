@@ -122,12 +122,22 @@ async function stubServices(page: Page, signedIn: boolean) {
   )
 }
 
+/** The search box says how many artists there are once the map has them. */
+const mapLoaded = (page: Page) =>
+  expect(page.getByLabel('Search artists')).toHaveAttribute('placeholder', /^Search [\d,]+ artists…$/, {
+    timeout: 20_000,
+  })
+
 test('the map loads and search opens an artist', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await stubServices(page, false)
   await page.goto('/?map=flat')
-  await expect(page.locator('.meta-number')).toHaveText(POINTS.length.toLocaleString('en-US'))
+  await mapLoaded(page)
+  await expect(page.getByLabel('Search artists')).toHaveAttribute(
+    'placeholder',
+    `Search ${POINTS.length.toLocaleString('en-US')} artists…`,
+  )
   await expect(page.locator('canvas').first()).toBeVisible()
 
   await page.getByLabel('Search artists').fill('Radiohead')
@@ -194,9 +204,10 @@ test('the artist panel shows its similar artists without scrolling, and opens th
 
 test('a signed-in user with three favourites gets a taste centre', async ({ page }) => {
   await stubServices(page, true)
+  // Its button is hidden for now (SHOW_TASTE_CENTRE): open it the way signing in does.
+  await page.addInitScript(() => window.sessionStorage.setItem('mu-taste-return', '1'))
   await page.goto('/?map=flat')
-  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
-  await page.getByRole('button', { name: 'Find my taste centre' }).click()
+  await mapLoaded(page)
   const panel = page.locator('.taste-panel')
   await expect(panel.locator('.taste-home')).toContainText(/^Your centre sits in \S/)
   await expect(panel.locator('.taste-pick-name')).toHaveText(FAVOURITES.map((p) => p.name).sort((a, b) => a.localeCompare(b)))
@@ -215,16 +226,17 @@ test('a shared taste link shows the same taste centre to a signed-out visitor', 
   const link = FAVOURITES.map((p, index) => `${p.id}${index === 0 ? '*' : ''}`).join(',')
   await page.goto(`/?taste=${link}&map=flat`)
   // The shared link is applied once the map has loaded, which is slow on CI machines.
-  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
+  await mapLoaded(page)
   const panel = page.locator('.taste-panel')
   await expect(panel.locator('h2')).toHaveText('A shared taste centre', { timeout: 15_000 })
   await expect(panel.locator('.taste-home')).toContainText(/^Their centre sits in \S/)
   await expect(panel.locator('.taste-near-row')).toHaveCount(10)
   await expect(panel.locator('.taste-spread-label')).toContainText('Taste spread')
 
-  // "Find your own" leaves the shared centre and drops it from the address.
-  await panel.getByRole('button', { name: 'Find your own' }).click()
-  await expect(panel.locator('h2')).toHaveText('Your taste centre')
+  // The visitor's own is hidden for now; closing drops the shared one from the address.
+  await expect(panel.getByRole('button', { name: 'Find your own' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Close taste centre' }).click()
+  await expect(panel).toHaveCount(0)
   await expect(page).not.toHaveURL(/taste=/)
 })
 
@@ -347,7 +359,7 @@ test('an artist page address opens that artist, and selecting another moves the 
 
   // An unknown address still opens the map.
   await page.goto('/artist/not-a-real-artist-xyz?map=flat')
-  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
+  await mapLoaded(page)
   await expect(page.locator('.detail-panel.visible')).toHaveCount(0)
 })
 
@@ -394,21 +406,22 @@ test('favourites that fail to load can be tried again, and a star shows at once'
     })
   })
   await page.goto('/?map=flat')
-  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
+  await mapLoaded(page)
   await page.getByLabel('Search artists').fill('Björk')
   await page.locator('.search-result', { hasText: 'Björk' }).first().click()
   const star = page.locator('.fav-star')
   await star.click()
   await expect(star).toHaveAttribute('aria-pressed', 'true')
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.detail-panel.visible')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Find my taste centre' }).click()
-  const retry = page.locator('.taste-panel').getByRole('button', { name: 'Try again' })
+  const retry = page.locator('.fav-error').getByRole('button', { name: 'Try again' })
   await expect(retry).toBeVisible({ timeout: 15_000 })
   broken = false
   await retry.click()
+  await expect(retry).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.detail-panel.visible')).toHaveCount(0)
   // The three saved ones and the one starred before they arrived.
-  await expect(page.locator('.taste-pick-name')).toHaveCount(4)
+  await page.getByRole('button', { name: 'Account' }).click()
+  await expect(page.locator('.account-count')).toHaveText('4 favourites')
 })
 
 test('a search engine keeps the readable page', async ({ browser }) => {
@@ -435,6 +448,35 @@ test('a link from a genre page opens the globe on that genre', async ({ page }) 
   await page.goto('/?genre=progressive%20metal')
   const count = POINTS.filter((point) => point.g === 'progressive metal').length
   await expect(page.locator('.filter-count')).toHaveText(`${count} artists match · progressive metal`, { timeout: 30_000 })
-  await expect(page.locator('.legend-item.active')).toContainText('progressive metal')
+  await expect(page.locator('.colour-key-row.is-active')).toContainText('progressive metal')
   expect(new URL(page.url()).search).toBe('')
+})
+
+test('the colour key filters by genre, and Filters holds the rest with festivals last', async ({ page }) => {
+  await stubServices(page, false)
+  await page.goto('/?map=flat')
+  await mapLoaded(page)
+  const metal = page.locator('.colour-key-row', { hasText: 'Metal' })
+  await metal.click()
+  await expect(metal).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.filter-count')).toContainText('artists match')
+  await metal.click()
+  await expect(page.locator('.filter-count')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Clear all' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  await expect(page.locator('.filter-dock .legend-heading')).toHaveText([
+    'Genres',
+    'Country & type',
+    'Fame & era',
+    /^Festivals/,
+  ])
+  await expect(page.getByRole('button', { name: 'Close filters' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.colour-key')).toBeVisible()
+
+  // The taste centre is hidden for now, its T key included.
+  await page.keyboard.press('t')
+  await expect(page.locator('.taste-panel')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /taste centre/i })).toHaveCount(0)
 })

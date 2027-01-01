@@ -86,6 +86,7 @@
   font-size: 13px;
   font-weight: 650;
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .topbar-meta {
@@ -97,30 +98,6 @@
   min-width: 220px;
   justify-content: flex-end;
   gap: 7px;
-}
-
-.meta-number {
-  color: #dce8ed;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.meta-label,
-.map-coordinate {
-  color: #788590;
-  font-size: 10px;
-}
-
-.topbar-meta-divider {
-  width: 1px;
-  height: 18px;
-  margin: 0 9px;
-  background: rgba(198, 219, 227, 0.13);
-}
-
-.map-coordinate {
-  letter-spacing: 0.1em;
 }
 
 .map-stage {
@@ -140,20 +117,6 @@
   user-select: text;
 }
 
-.map-grid {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.34;
-  background-image:
-    linear-gradient(rgba(139, 165, 176, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(139, 165, 176, 0.055) 1px, transparent 1px);
-  background-position: center center;
-  background-size: 80px 80px;
-  mask-image: radial-gradient(ellipse at 48% 49%, #000 8%, transparent 76%);
-}
-
 .map-vignette {
   position: absolute;
   z-index: 2;
@@ -164,94 +127,32 @@
     linear-gradient(0deg, rgba(8, 12, 17, 0.3), transparent 20%, transparent 70%, rgba(8, 12, 17, 0.16));
 }
 
-.map-crosshair {
-  position: absolute;
-  z-index: 1;
-  width: 17px;
-  height: 17px;
-  opacity: 0.28;
-  pointer-events: none;
-}
-
-.map-crosshair::before,
-.map-crosshair::after {
-  position: absolute;
-  content: "";
-  background: #a4f5d9;
-}
-
-.map-crosshair::before {
-  top: 8px;
-  left: 0;
-  width: 17px;
-  height: 1px;
-}
-
-.map-crosshair::after {
-  top: 0;
-  left: 8px;
-  width: 1px;
-  height: 17px;
-}
-
-.crosshair-one {
-  top: 37%;
-  left: 45%;
-}
-
-.crosshair-two {
-  right: 33%;
-  bottom: 24%;
-  transform: scale(0.7);
-}
-
 .map-stage > div.deckgl {
   z-index: 3 !important;
 }
 
-.legend-heading-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #92aaad;
-  font-size: 9px;
-  font-weight: 650;
-  letter-spacing: 0.16em;
-}
-
-.search-panel {
-  position: absolute;
-  z-index: 12;
-  top: 152px;
-  left: 30px;
-  /* Same width as the genre legend below it, so the second dock column (Explore, Fame
-     & Era, Festivals) never runs under the search box. */
-  width: min(252px, calc(100vw - 42px));
-}
-
 .search-box {
   display: flex;
-  height: 44px;
+  height: 42px;
   align-items: center;
   gap: 11px;
   padding: 0 12px;
-  border: 1px solid rgba(200, 219, 224, 0.14);
-  border-radius: 7px;
-  background: rgba(17, 24, 31, 0.93);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(200, 224, 226, 0.32);
+  border-radius: 10px;
+  background: rgba(30, 41, 50, 0.95);
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease;
 }
 
 .search-box:focus-within {
-  border-color: rgba(164, 245, 217, 0.5);
-  box-shadow: 0 0 0 3px rgba(164, 245, 217, 0.07), 0 12px 32px rgba(0, 0, 0, 0.25);
+  border-color: rgba(164, 245, 217, 0.7);
+  box-shadow: 0 0 0 3px rgba(164, 245, 217, 0.1);
 }
 
 .search-icon {
   flex: none;
-  color: #8ca09f;
+  color: #b9c9cb;
 }
 
 .search-box input {
@@ -259,13 +160,14 @@
   min-width: 0;
   border: 0;
   outline: 0;
-  color: #e8f0f2;
+  color: #f2f8f8;
   background: transparent;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .search-box input::placeholder {
-  color: #77838d;
+  color: #a9b8be;
+  opacity: 1;
 }
 
 .search-shortcut {
@@ -273,9 +175,8 @@
   padding: 3px 5px;
   border: 1px solid rgba(194, 213, 227, 0.12);
   border-radius: 4px;
-  color: #71808a;
-  font-size: 9px;
-  letter-spacing: 0.04em;
+  color: #94a3aa;
+  font-size: 11px;
 }
 
 .search-clear,
@@ -412,11 +313,6 @@
   background: rgba(14, 20, 27, 0.92);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.25);
   backdrop-filter: blur(16px);
-  transition: width 180ms ease;
-}
-
-.genre-legend.is-closed {
-  width: 252px;
 }
 
 .legend-heading {
@@ -434,8 +330,12 @@
 }
 
 .legend-heading-left {
-  color: #c3d0d2;
-  font-size: 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #dce6ea;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .legend-heading-left svg {
@@ -447,10 +347,6 @@
 }
 
 .legend-list {
-  /* Never taller than the space between the search box and the bottom of the map
-     (~460 px of header, search and panel chrome). */
-  max-height: max(120px, min(400px, calc(100vh - 460px)));
-  max-height: max(120px, min(400px, calc(100dvh - 460px)));
   overflow: auto;
   padding: 5px;
   scrollbar-color: #394750 transparent;
@@ -460,13 +356,13 @@
 .legend-item {
   display: flex;
   width: 100%;
-  height: 26px;
+  height: 28px;
   align-items: center;
   gap: 9px;
   padding: 0 7px;
   border: 0;
   border-radius: 4px;
-  color: #99a6ad;
+  color: #b3c0c6;
   text-align: left;
   background: transparent;
   cursor: pointer;
@@ -496,70 +392,21 @@
 .legend-name {
   flex: 1;
   overflow: hidden;
-  font-size: 10px;
+  font-size: 12px;
   text-overflow: ellipsis;
   text-transform: capitalize;
   white-space: nowrap;
 }
 
 .legend-count {
-  color: #687781;
-  font-size: 9px;
+  margin-left: auto;
+  color: #94a3aa;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-
-.legend-footer {
-  display: flex;
-  height: 29px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 12px;
-  border-top: 1px solid rgba(196, 218, 226, 0.08);
-  color: #667780;
-  font-size: 7px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-}
-
-.legend-footer-line {
-  width: 13px;
-  height: 1px;
-  background: #84d9bd;
 }
 
 .genre-legend.is-closed .legend-heading {
   border-bottom: 0;
-}
-
-.genre-legend.is-closed .legend-footer {
-  display: none;
-}
-
-.map-instructions {
-  position: absolute;
-  z-index: 5;
-  right: 30px;
-  bottom: 56px; /* sits above .map-credit (bottom: 30px) */
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #788893;
-  font-size: 9px;
-  pointer-events: none;
-}
-
-.pan-icon {
-  display: grid;
-  width: 23px;
-  height: 23px;
-  place-items: center;
-  border: 1px solid rgba(199, 222, 225, 0.13);
-  border-radius: 5px;
-  color: #a2b3b8;
-}
-
-.instruction-dot {
-  color: #4a575f;
 }
 
 .map-tooltip {
@@ -825,21 +672,6 @@
   text-decoration: underline;
 }
 
-.map-credit {
-  position: absolute;
-  z-index: 5;
-  right: 31px;
-  bottom: 30px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #62717a;
-  font-size: 7px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  pointer-events: none;
-}
-
 .loading-state,
 .load-error {
   position: absolute;
@@ -947,6 +779,7 @@
 
   .brand {
     min-width: 0;
+    flex: none;
   }
 
   .brand-mark {
@@ -958,32 +791,15 @@
     min-width: 0;
   }
 
-  .topbar-meta-divider,
-  .map-coordinate {
-    display: none;
-  }
-
   .map-stage {
     inset: 58px 0 0;
   }
 
-  .search-panel {
-    top: 123px;
-    left: 13px;
-    width: min(224px, calc(100vw - 26px));
-  }
-
   .genre-legend,
-  .genre-legend.is-closed,
   .festival-panel,
   .stage-panel,
   .explore-panel {
     width: min(224px, calc(100vw - 26px));
-  }
-
-  .map-instructions,
-  .map-credit {
-    display: none;
   }
 
   .detail-panel {
@@ -1012,13 +828,6 @@
   .map-tooltip {
     max-width: min(230px, calc(100vw - 30px));
   }
-}
-
-@media (max-width: 420px) {
-  .meta-label {
-    display: none;
-  }
-
 }
 
 /* Genre families: each family row can expand to its biggest subgenres. */
@@ -1070,40 +879,6 @@
   width: 5px;
   height: 5px;
   opacity: 0.75;
-}
-
-/* Size key: dot radius encodes popularity within the genre family. */
-.size-key {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-top: 1px solid rgba(195, 216, 225, 0.09);
-  color: #6f7f89;
-  font-size: 8.5px;
-  letter-spacing: 0.08em;
-}
-
-.size-key b {
-  color: #b9c8cd;
-  font-weight: 500;
-}
-
-.size-key-dots {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.size-key-dots i {
-  display: block;
-  border-radius: 50%;
-  background: #a4f5d9;
-  opacity: 0.85;
-}
-
-.genre-legend.is-closed .size-key {
-  display: none;
 }
 
 /* 2D / 3D view toggle in the top bar. */
@@ -1163,7 +938,7 @@
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
-  color: #8d9ca6;
+  color: #a3b1b9;
   background: transparent;
   font-size: 12.5px;
   font-weight: 600;
@@ -1173,7 +948,7 @@
 }
 
 .globe-switch-option.active {
-  color: #0b1218;
+  color: #effaf8;
 }
 
 .globe-switch-thumb {
@@ -1182,8 +957,9 @@
   bottom: 3px;
   left: 3px;
   width: calc(50% - 3px);
+  border: 1px solid rgba(188, 255, 239, 0.34);
   border-radius: 999px;
-  background: #bcffef;
+  background: rgba(188, 255, 239, 0.15);
   transition: transform 420ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 
@@ -1267,11 +1043,11 @@
 }
 
 /* An open artist or taste panel (right, 365px) moves these to the middle of what is left
-   of the map, between the filters and the panel. */
+   of the map, between the colour key and the panel. */
 @media (min-width: 768px) {
   .has-side-panel .globe-switch,
   .has-side-panel .filter-count {
-    left: calc((100% - 101px) / 2);
+    left: calc((100% - 165px) / 2);
   }
 
   .has-side-panel .globe-compass {
@@ -1337,15 +1113,16 @@
 
 @media (max-width: 767px) {
   .globe-switch {
-    top: 72px;
+    top: 12px;
   }
 
-  .filter-count {
-    top: 116px;
+  .filter-count,
+  .globe-switch-error {
+    top: 56px;
   }
 
   .globe-compass {
-    top: 72px;
+    top: 12px;
     right: 12px;
     width: 36px;
     height: 36px;
@@ -1441,20 +1218,15 @@
 
 /* "About this map" button and dialog. */
 .about-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  margin-right: 10px;
-  padding: 0 11px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
   border: 1px solid rgba(195, 216, 225, 0.16);
-  border-radius: 6px;
-  color: #9fb0ba;
+  border-radius: 50%;
+  color: #b3c0c6;
   background: rgba(10, 16, 22, 0.6);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   cursor: pointer;
 }
 
@@ -2431,7 +2203,7 @@
   letter-spacing: 0.04em;
 }
 
-/* Fame & Era panel: stacked above the Festivals panel, right of the genre legend. */
+/* "Country & type" and "Fame & era" filters. */
 
 .stage-panel.is-closed .legend-heading,
 .explore-panel.is-closed .legend-heading {
@@ -2450,39 +2222,53 @@
   border: 1px solid rgba(164, 245, 217, 0.45);
   border-radius: 10px;
   color: #a4f5d9;
-  font-size: 9px;
-  letter-spacing: 0.02em;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .stage-group-title {
-  padding: 9px 7px 4px;
-  color: #6f8a86;
-  font-size: 8.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+  padding: 11px 7px 5px;
+  color: #94a3aa;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
 }
 
-.stage-bar {
-  display: block;
-  height: 5px;
+.stage-group-title small {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* The dot a fame tier has on the map, in a slot as wide as the biggest. */
+.stage-dot {
+  display: grid;
+  width: 12px;
   flex: none;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #a4f5d9, rgba(164, 245, 217, 0.35));
+  place-items: center;
+}
+
+.stage-dot i {
+  display: block;
+  border-radius: 50%;
+  background: #a4f5d9;
 }
 
 .stage-list .legend-item .legend-name {
   flex: none;
-  min-width: 72px;
+  width: 78px;
 }
 
 .stage-hint {
-  overflow: hidden;
-  flex: 1;
-  color: #5d6c75;
-  font-size: 8.5px;
-  text-overflow: ellipsis;
+  flex: none;
+  color: #94a3aa;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -2496,7 +2282,7 @@
 
 .stage-era-dot.is-unknown {
   border-style: dashed;
-  border-color: #6f7f89;
+  border-color: #94a3aa;
 }
 
 .legend-item.active .stage-era-dot {
@@ -2504,23 +2290,21 @@
 }
 
 .stage-footer {
-  justify-content: flex-start;
+  padding: 7px 12px;
+  border-top: 1px solid rgba(196, 218, 226, 0.08);
 }
 
 .stage-clear {
-  margin-left: auto;
-  padding: 2px 8px;
-  border: 1px solid rgba(164, 245, 217, 0.35);
-  border-radius: 4px;
+  padding: 3px 0;
+  border: 0;
   color: #a4f5d9;
   background: transparent;
-  font-size: 9px;
-  letter-spacing: 0.06em;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .stage-clear:hover {
-  background: rgba(164, 245, 217, 0.1);
+  text-decoration: underline;
 }
 
 .stage-panel .stage-active-chip {
@@ -2569,10 +2353,7 @@
    Desktop is untouched: everything below only applies on phone-sized screens. */
 @media (max-width: 767px) {
   /* Decorations must never extend the page (iOS widens the layout viewport). */
-  .ambient,
-  .map-crosshair,
-  .map-instructions,
-  .map-credit {
+  .ambient {
     display: none;
   }
 
@@ -2588,9 +2369,6 @@
   }
 
   .brand-copy,
-  .meta-number,
-  .meta-label,
-  .topbar-meta-divider,
   .topbar-label {
     display: none;
   }
@@ -2620,18 +2398,7 @@
     font-size: 12px;
   }
 
-  /* "Find an artist": full width under the top bar; 16 px text so iOS never zooms. */
-  .search-panel {
-    top: 12px;
-    right: max(12px, env(safe-area-inset-right));
-    left: max(12px, env(safe-area-inset-left));
-    width: auto;
-  }
-
-  .search-box {
-    height: 46px;
-  }
-
+  /* 16 px text, so iOS never zooms in on the field. */
   .search-box input,
   input,
   select,
@@ -2641,12 +2408,6 @@
 
   .search-shortcut {
     display: none;
-  }
-
-  .search-results {
-    max-width: calc(100vw - 1.5rem);
-    max-height: 55dvh;
-    overflow-y: auto;
   }
 
   .map-tooltip {
@@ -2893,11 +2654,6 @@
     padding: 0;
   }
 
-  .is-embedded .legend-footer,
-  .is-embedded .size-key {
-    display: none;
-  }
-
   .filter-sheet .legend-item {
     height: 42px;
     font-size: 14px;
@@ -2926,7 +2682,11 @@
   }
 
   .filter-sheet .stage-hint {
-    font-size: 11px;
+    font-size: 12px;
+  }
+
+  .filter-sheet .stage-list .legend-name {
+    width: 94px;
   }
 
   .filter-sheet .festival-band {
@@ -3022,12 +2782,10 @@
 
 /* Favourites: star in the artist panel, legend row, account control */
 .fav-error {
-  margin-left: auto;
-  margin-right: 6px;
+  margin-top: 6px;
   color: #f59a8f;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .fav-star {
@@ -3078,8 +2836,8 @@
 
 .account-avatar {
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   place-items: center;
   overflow: hidden;
@@ -3095,7 +2853,7 @@
 /* Signed out: a muted profile icon that turns mint on hover or while its menu is open. */
 .account-avatar.is-guest {
   border-color: rgba(195, 216, 225, 0.22);
-  color: #9aa7b0;
+  color: #b3c0c6;
 }
 
 .account-avatar.is-guest.open {
@@ -3148,11 +2906,11 @@
 
 .account-count {
   margin-top: 3px;
-  color: #788893;
-  font-size: 11px;
+  color: #94a3aa;
+  font-size: 12px;
 }
 
-.account-signout {
+.account-item {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3161,13 +2919,13 @@
   padding: 7px 8px;
   border: 1px solid rgba(195, 216, 225, 0.16);
   border-radius: 6px;
-  color: #9fb0ba;
+  color: #b3c0c6;
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
-.account-signout:hover {
+.account-item:hover {
   color: #ecf4f4;
   border-color: rgba(164, 245, 217, 0.35);
 }
@@ -3175,8 +2933,8 @@
 .account-privacy {
   display: block;
   margin-top: 8px;
-  color: #788893;
-  font-size: 11px;
+  color: #94a3aa;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -3321,12 +3079,21 @@
   width: 68%;
 }
 
-/* Search in the top bar (desktop). Phones keep it full width under the bar. */
+/* Search in the top bar, between the logo and the profile button. */
 .topbar-search {
-  flex: 1 1 420px;
-  min-width: 160px;
-  max-width: 420px;
+  flex: 1 1 480px;
+  min-width: 0;
+  max-width: 480px;
   margin: 0 24px;
+}
+
+.search-panel {
+  position: relative;
+}
+
+.search-results {
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
 }
 
 .topbar-meta {
@@ -3335,41 +3102,39 @@
 }
 
 @media (min-width: 768px) and (max-width: 1180px) {
-  .brand {
+  .brand,
+  .topbar-meta {
     min-width: 0;
   }
+}
 
+@media (max-width: 767px) {
   .topbar-search {
-    margin: 0 16px;
+    max-width: none;
+    margin: 0;
   }
 
-  .meta-number,
-  .meta-label,
-  .topbar-meta-divider {
-    display: none;
+  .search-box {
+    height: 40px;
+  }
+
+  /* The results span the screen, not just the box. */
+  .search-panel {
+    position: static;
+  }
+
+  .search-results {
+    top: calc(100% + 6px);
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: 55dvh;
   }
 }
 
-.topbar-search .search-panel {
-  position: relative;
-  top: auto;
-  left: auto;
-  width: 100%;
-}
-
-.topbar-search .search-box {
-  height: 38px;
-  box-shadow: none;
-}
-
-.topbar-search .search-results {
-  top: 44px;
-  max-height: calc(100dvh - 90px);
-  overflow-y: auto;
-}
-
-/* Filter panels: one column on the left of the map, top to bottom. Only one panel is
-   open at a time, and its list takes the height the closed headers leave. */
+/* Left of the map (desktop): the colour key and the Filters button, or, once that is
+   pressed, the filter panels. Only one panel is open at a time, and its list takes the
+   height the closed headers leave. */
 .filter-dock {
   position: absolute;
   z-index: 10;
@@ -3387,8 +3152,20 @@
   pointer-events: auto;
 }
 
+.filter-dock > .is-open {
+  display: flex;
+  min-height: 180px;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+
+.filter-dock .legend-heading,
+.filter-dock .stage-footer {
+  flex: none;
+}
+
 .filter-dock .legend-list {
-  max-height: max(140px, calc(100dvh - 420px));
+  min-height: 0;
 }
 
 /* Short screens, such as a phone held sideways: the column scrolls as a whole. */
@@ -3400,33 +3177,123 @@
   }
 }
 
-.clear-all-filters {
+.colour-key {
   display: flex;
-  width: 252px;
-  height: 34px;
+  width: 188px;
+  flex-direction: column;
+  padding: 5px;
+  border-radius: 10px;
+  background: rgba(10, 15, 21, 0.62);
+  backdrop-filter: blur(10px);
+}
+
+.colour-key-row,
+.colour-key-more {
+  display: flex;
+  height: 28px;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px solid rgba(195, 216, 225, 0.13);
-  border-radius: 8px;
-  color: #dce8ed;
-  background: rgba(14, 20, 27, 0.92);
-  backdrop-filter: blur(16px);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  gap: 9px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  color: #b3c0c6;
+  background: transparent;
+  font-size: 12px;
+  text-align: left;
   cursor: pointer;
 }
 
-.clear-all-filters:hover:not(:disabled) {
-  border-color: rgba(164, 245, 217, 0.45);
-  color: var(--mint);
+.colour-key-row .legend-swatch {
+  width: 9px;
+  height: 9px;
 }
 
-.clear-all-filters:disabled {
-  color: #55636c;
-  cursor: default;
+.colour-key-row .legend-swatch:not([style], .favourites-swatch) {
+  background: var(--mint);
+}
+
+.colour-key-name {
+  text-transform: capitalize;
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colour-key-row:hover,
+.colour-key-more:hover {
+  color: #ecf4f4;
+  background: rgba(204, 229, 231, 0.07);
+}
+
+.colour-key-row.is-active {
+  color: #ecf4f4;
+  background: rgba(164, 245, 217, 0.14);
+  font-weight: 600;
+}
+
+.colour-key-more {
+  padding-left: 26px;
+  color: #94a3aa;
+}
+
+.filter-dock-head {
+  display: flex;
+  width: 252px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 12px;
+  color: #ecf4f4;
+  font-size: 14px;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-button,
+.filter-clear {
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid rgba(195, 216, 225, 0.2);
+  border-radius: 18px;
+  color: #dce6ea;
+  background: rgba(14, 20, 27, 0.92);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-button:hover,
+.filter-clear:hover {
+  border-color: rgba(164, 245, 217, 0.45);
+}
+
+.filter-button.is-active {
+  border-color: rgba(164, 245, 217, 0.55);
+  color: #a4f5d9;
+}
+
+.filter-clear {
+  color: #b3c0c6;
+  font-weight: 400;
+}
+
+.filter-badge {
+  display: grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 9px;
+  color: #071015;
+  background: #a4f5d9;
+  font-size: 11px;
 }
 
 /* Artist panel tabs: Overview | Live. */

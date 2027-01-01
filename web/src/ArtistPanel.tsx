@@ -199,11 +199,6 @@ export function ArtistPanel({
       {band && (
         <>
           <div className="panel-topline">
-            {favourites.error && (
-              <span className="fav-error" role="status">
-                {favourites.error}
-              </span>
-            )}
             <button
               className="panel-close"
               aria-label="Close artist details"
@@ -308,6 +303,16 @@ export function ArtistPanel({
                   </>
                 )}
               </p>
+              {favourites.error && (
+                <div className="fav-error" role="status">
+                  {favourites.error}{' '}
+                  {!favourites.loaded && (
+                    <button className="text-retry" onClick={favourites.retry}>
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
               {offOrigins && (
                 <div className="off-origins" role="status">
                   Home city unknown, so not on Origins.{' '}

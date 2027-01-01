@@ -5,8 +5,8 @@ export type FilterTab = 'genres' | 'explore' | 'stage' | 'festivals'
 
 const TABS: { id: FilterTab; label: string }[] = [
   { id: 'genres', label: 'Genres' },
-  { id: 'explore', label: 'Explore' },
-  { id: 'stage', label: 'Fame & Era' },
+  { id: 'explore', label: 'Country & type' },
+  { id: 'stage', label: 'Fame & era' },
   { id: 'festivals', label: 'Festivals' },
 ]
 
@@ -25,7 +25,7 @@ type MobileFilterSheetProps = {
 
 /**
  * Mobile (≤767 px) home for every filter: one bottom sheet with a tab per filter group.
- * The tabs render the same components as the desktop dock, so state and logic are
+ * The tabs render the same components as the desktop column, so state and logic are
  * shared. Drag the handle down (or tap the backdrop / X) to close.
  */
 export function MobileFilterSheet({
