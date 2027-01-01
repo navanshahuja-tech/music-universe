@@ -13,7 +13,6 @@ import { TastePanel } from './TastePanel'
 import { decodeTaste, encodeTaste, type NearFilters } from './lib/taste'
 import { useTaste } from './lib/useTaste'
 import {
-  ArrowUpRight,
   AudioLines,
   ChevronDown,
   ChevronRight,
@@ -2753,17 +2752,6 @@ function App() {
                   </strong>
                   <span>{searchDetail(band, bandsById.get(band.id))}</span>
                 </span>
-                {bandsById.get(band.id) && (
-                  <span className="result-tier">
-                    {
-                      popularityTier(
-                        bandsById.get(band.id)!.fp,
-                        familyOf(bandsById.get(band.id)!.f).label,
-                      ).label
-                    }
-                  </span>
-                )}
-                <ArrowUpRight size={14} className="result-arrow" />
               </button>
             ))
           ) : (

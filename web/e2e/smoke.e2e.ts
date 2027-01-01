@@ -103,8 +103,22 @@ async function stubServices(page: Page, signedIn: boolean) {
         from: '2026-01-01',
         to: '2026-01-01',
         upcoming: [],
-        recent: [],
-        topSongs: [{ name: 'Idioteque', count: 1, cover: false, coverOf: null }],
+        recent: [1, 2, 3, 4].map((day) => ({
+          date: `2026-01-0${day}`,
+          venue: `Venue ${day}`,
+          city: 'Oxford',
+          country: 'United Kingdom',
+          countryCode: 'GB',
+          tour: null,
+          songs: 20,
+          url: null,
+        })),
+        topSongs: ['Idioteque', 'Airbag', 'Lucky', 'Bodysnatchers', 'Nude', 'Reckoner'].map((name) => ({
+          name,
+          count: 1,
+          cover: false,
+          coverOf: null,
+        })),
         artistUrl: 'https://www.setlist.fm/',
         statsUrl: 'https://www.setlist.fm/',
       }),
@@ -479,4 +493,30 @@ test('the colour key filters by genre, and Filters holds the rest with festivals
   await page.keyboard.press('t')
   await expect(page.locator('.taste-panel')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /taste centre/i })).toHaveCount(0)
+})
+
+test('Live and About show the essentials first and the rest on request', async ({ page }) => {
+  await stubServices(page, false)
+  await page.goto('/?map=flat')
+  await mapLoaded(page)
+  await page.getByRole('button', { name: 'About this map' }).click()
+  const about = page.getByRole('dialog', { name: 'About this map' })
+  const legends = about.getByText('within their own genre')
+  await expect(legends).toBeHidden()
+  await about.getByText('How to read the map').click()
+  await expect(legends).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(about).toHaveCount(0)
+
+  await page.getByLabel('Search artists').fill('Radiohead')
+  await page.locator('.search-result', { hasText: 'Radiohead' }).first().click()
+  await page.getByRole('tab', { name: /Live/ }).click()
+  await expect(page.locator('.live-show')).toHaveCount(3)
+  await expect(page.locator('.live-song')).toHaveCount(5)
+  await page.getByRole('button', { name: 'Show all 6' }).click()
+  await expect(page.locator('.live-song')).toHaveCount(6)
+  await page.getByRole('button', { name: 'Show all 4' }).click()
+  await expect(page.locator('.live-show')).toHaveCount(4)
+  await page.getByRole('button', { name: 'Show fewer' }).first().click()
+  await expect(page.locator('.live-show')).toHaveCount(3)
 })

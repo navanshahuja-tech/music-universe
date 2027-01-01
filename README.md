@@ -619,10 +619,10 @@ after sign-in.
 
 ### Live on stage (setlist.fm)
 
-The artist panel has **Overview | Live** tabs. Live shows the artist's 10 latest
-concerts and the 10 songs played most over the last 40 shows that have songs (counted
-once per show; `tape` intros left out; case and punctuation variants merged; covers
-labelled), with links to setlist.fm. Each song's ▶ looks up an iTunes preview on the
+The artist panel has **Overview | Live** tabs. Live shows the artist's 3 latest
+concerts and the 5 songs played most ("Show all" opens all 10 of each), counted over the
+last 40 shows that have songs (each song once per show; `tape` intros left out; case and
+punctuation variants merged; covers labelled), with links to setlist.fm. Each song's ▶ looks up an iTunes preview on the
 first tap. Nothing is requested until the tab is opened.
 
 - **Server:** a Cloudflare Pages Function, `web/functions/api/live/[mbid].ts`
@@ -647,9 +647,16 @@ first tap. Nothing is requested until the tab is opened.
 
 ### About this map
 
-**About this map** (the ⓘ in the top bar, or in the account menu on phones) opens a plain-language explanation of how positions,
-colour, size, lines and the globe work, plus the map's limits
-(`web/src/AboutPanel.tsx`).
+**About this map** (the ⓘ in the top bar, or in the account menu on phones) says in three
+lines what the map is for. How to read it, the two globes, the filters, and songs and
+concerts are folded below (`web/src/AboutPanel.tsx`).
+
+### Text sizes and colours
+
+Nothing is set smaller than 11 px, and reading text is at least 12 px
+(`web/tests/textSizes.test.ts` checks the floor). Plain text uses one of three colours from
+`web/src/index.css`: `--text` (names and headings), `--text-soft` (reading text) and
+`--text-quiet` (labels and notes), all well above 4.5:1 contrast.
 
 ### Mobile web (≤767 px)
 
