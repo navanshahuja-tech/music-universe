@@ -64,8 +64,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 around their home cities, country by country.
               </li>
               <li>
-                <b>Mark your favourites</b> and find your <b>taste centre</b>: where your taste
-                sits on the map and who lives nearby.
+                <b>Mark your favourites</b>: they get a gold ring on the map, and you can show
+                only them.
               </li>
               <li>
                 <b>Plan festivals</b>: see who is announced for the big 2027 rock and metal festivals and
@@ -146,15 +146,15 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 <b>Search</b>: start typing a name and matches appear from the first letter.
               </li>
               <li>
-                <b>Genres</b>: click a genre in the legend to show only that genre, or open it
-                for its subgenres.
+                <b>Genres</b>: click a genre to show only that genre, and again to show them all.
+                Its subgenres are in <b>Filters</b>, with the filters below.
               </li>
               <li>
-                <b>Fame &amp; Era</b>: show only legends or underground acts, or artists from a
+                <b>Fame &amp; era</b>: show only legends or underground acts, or artists from a
                 decade. Combine them: “Underground + 2020s+” finds genuinely new acts.
               </li>
               <li>
-                <b>Explore</b>: filter by region and country, by acts that are still active or
+                <b>Country &amp; type</b>: filter by region and country, by acts that are still active or
                 have ended, and by bands, solo artists, orchestras and more.
               </li>
               <li>
@@ -165,12 +165,11 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
           </section>
 
           <section>
-            <h3>Favourites &amp; your taste centre</h3>
+            <h3>Favourites</h3>
             <p>
               Sign in with Google and tap the <b>☆</b> next to an artist’s name to save them.
-              Favourites get a gold ring on the map. Star at least 3 and the{' '}
-              <b>Taste centre</b> shows where your taste sits, the artists closest to it,
-              stretch picks from other genres, and a link to share it with friends.
+              Favourites get a gold ring on the map. Click <b>Favourites</b> with the genres to
+              show only them.
             </p>
           </section>
 

@@ -118,5 +118,5 @@ export function artistTypeOf(code: string | undefined): string {
 
 export const STATUSES = [
   { id: 'active', label: 'Active' },
-  { id: 'ended', label: 'Ended', hint: 'Split up, or the artist has died' },
+  { id: 'ended', label: 'Ended', hint: 'Split up or died' },
 ] as const

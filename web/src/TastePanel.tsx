@@ -12,8 +12,8 @@ type TastePanelProps = {
   mode: 'own' | 'shared'
   /** Shared mode: how many artists the link names (some may not be on the map). */
   sharedCount: number
-  /** Shared mode: switch to the visitor's own taste centre. */
-  onOpenOwn: () => void
+  /** Shared mode: switch to the visitor's own taste centre (absent while that is hidden). */
+  onOpenOwn?: () => void
   /** Sign-in is configured (Supabase available). */
   authAvailable: boolean
   authLoading: boolean
@@ -133,10 +133,12 @@ export function TastePanel({
               : `${picks.length ? `Only ${picks.length}` : 'None'} of the ${sharedCount} artists in this link ${picks.length === 1 ? 'is' : 'are'} on the map, too few for a taste centre.`
             : 'This taste link has no artists in it.'}
         </p>
-        <button className="taste-show" onClick={onOpenOwn}>
-          <Crosshair size={13} />
-          Find your own taste centre
-        </button>
+        {onOpenOwn && (
+          <button className="taste-show" onClick={onOpenOwn}>
+            <Crosshair size={13} />
+            Find your own taste centre
+          </button>
+        )}
       </>
     )
   } else if (own && !authAvailable) {
@@ -243,9 +245,11 @@ export function TastePanel({
               Share
             </button>
           ) : (
-            <button className="taste-show taste-share" onClick={onOpenOwn}>
-              Find your own
-            </button>
+            onOpenOwn && (
+              <button className="taste-show taste-share" onClick={onOpenOwn}>
+                Find your own
+              </button>
+            )
           )}
           {shareNote && (
             <span className="share-note" role="status">

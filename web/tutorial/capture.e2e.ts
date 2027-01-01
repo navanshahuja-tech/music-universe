@@ -145,7 +145,7 @@ async function box(page: Page, selector: string): Promise<Box> {
 }
 
 async function waitForMap(page: Page) {
-  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 60_000 })
+  await expect(page.getByLabel('Search artists')).toHaveAttribute('placeholder', /\d/, { timeout: 60_000 })
   await expect(page.locator('.loading-state')).toHaveCount(0, { timeout: 60_000 })
 }
 

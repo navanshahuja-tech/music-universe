@@ -279,6 +279,9 @@ Code: `web/src/lib/useAuth.ts`, `web/src/lib/useFavourites.ts`.
 
 ### Taste centre (Releases 3a and 3b)
 
+**Hidden since January 2027** (`SHOW_TASTE_CENTRE` in `web/src/App.tsx`): no button, T key or
+"Find your own". Links people already shared still open. When shown, it works like this:
+
 **Taste centre** in the top bar (or the T key) opens a panel built from the signed-in
 user's favourites; signed out, it explains sign-in and reopens after it. With 3 or more
 favourites on the map it shows:
@@ -491,9 +494,16 @@ Putting underground artists deep inside the sphere was rejected because the came
 can't enter the globe, so deep artists would always be thousands of km away and
 unreadable.
 
-### Explore filters (place, status, artist type)
+### Colour key and Filters
 
-The **Explore** panel (`web/src/ExplorePanel.tsx`) offers three multi-select filters
+On desktop the left of the globe has a slim key (`web/src/ColourKey.tsx`): the 8 biggest genre
+families with their colours, each a click to show only that genre. A filter without a row of its
+own, such as a subgenre or a festival, appears on top with an ✕. **Filters** swaps the key for four
+panels, one open at a time: Genres (with subgenres), Country & type, Fame & era, Festivals.
+
+### Country & type filters (place, artist type, status)
+
+The **Country & type** panel (`web/src/ExplorePanel.tsx`) offers three multi-select filters
 that combine with everything else.
 
 - **Where they're from:** 8 regions, each expanding to its countries, plus "Unknown
@@ -508,9 +518,9 @@ The pipeline writes `c` (country), `t` (type code `g`/`p`/`o`/`v`) and `d: 1` (e
 to each point in `map_points.json`. Counts update live, each respecting the other
 filters; for example Finland + Active + Bands + Metal gives 454.
 
-### Fame & Era filters
+### Fame & era filters
 
-The **Fame & Era** panel (`web/src/StagePanel.tsx`) offers two multi-select filters.
+The **Fame & era** panel (`web/src/StagePanel.tsx`) offers two multi-select filters.
 They combine with each other and with the genre or festival filter, and each row shows
 a live count.
 
@@ -531,12 +541,9 @@ a live count.
   so the pipeline estimates birth + 20 and flags it with `e: 1`. About 34% of artists
   have no year.
 
-The dock panels act as an accordion: Fame & Era and Festivals close each other, and on
-phones only one panel is open at a time.
-
 ### Festival filter (2027)
 
-The legend's **Festivals 2027** list covers Wacken Open Air, Hellfest, Graspop Metal
+The **Festivals 2027** panel covers Wacken Open Air, Hellfest, Graspop Metal
 Meeting, Download, Summer Breeze and Bloodstock. Selecting one highlights and labels
 the announced acts that are on the map, frames them in 2D or 3D, and shows a card with
 the dates, coverage ("52 of 70 announced acts are on the map"), a clickable band list,
@@ -640,7 +647,7 @@ first tap. Nothing is requested until the tab is opened.
 
 ### About this map
 
-The top bar's **About this map** opens a plain-language explanation of how positions,
+**About this map** (the ⓘ in the top bar, or in the account menu on phones) opens a plain-language explanation of how positions,
 colour, size, lines and the globe work, plus the map's limits
 (`web/src/AboutPanel.tsx`).
 
@@ -653,11 +660,10 @@ Phones get their own layout. The desktop layout is untouched and verified identi
   address bar never hides the controls. Inputs use 16 px text so iOS doesn't auto-zoom.
   Safe-area insets pad the top bar, the floating buttons and the bottom sheets.
 - **Layout:**
-  - a compact one-line top bar (logo, About and Fame-height icons, 2D/3D);
-  - "Find an artist" pinned full width;
+  - a one-line top bar: logo, search, account menu (which has About);
   - the four filter panels replaced by a floating **Filters** button (with an
     active-filter badge and Clear all) that opens one bottom sheet with tabs (Genres ·
-    Explore · Fame & Era · Festivals). The tabs reuse the desktop components in
+    Country & type · Fame & era · Festivals). The tabs reuse the desktop components in
     `embedded` mode (`web/src/MobileFilterSheet.tsx`).
 - **Artist panel:** a bottom sheet whose *peek* height is measured to end at the genre
   line, plus the music bar. Popularity, details and the rest appear when you expand it

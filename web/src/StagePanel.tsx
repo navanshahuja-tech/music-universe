@@ -1,6 +1,9 @@
 import { ChevronDown, ChevronUp, Gauge } from 'lucide-react'
 import { ERAS, FAME_TIERS } from './popularity'
 
+/** Dot size per fame tier, as on the map: a genre's legends are its biggest dots. */
+const TIER_DOTS = [12, 9, 7, 5, 4]
+
 type StagePanelProps = {
   /** Mobile filter sheet: no collapsible header, list always shown. */
   embedded?: boolean
@@ -53,7 +56,7 @@ export function StagePanel({
         <button className="legend-heading" onClick={onToggleOpen} aria-expanded={open}>
           <span className="legend-heading-left">
             <Gauge size={14} />
-            <span>FAME &amp; ERA</span>
+            <span>Fame &amp; era</span>
           </span>
           <span className="festival-heading-right">
             {chip && (
@@ -69,6 +72,7 @@ export function StagePanel({
         <div className="legend-list stage-list">
           <div className="stage-group-title">
             <span>FAME IN ITS GENRE</span>
+            <small>Shown by dot size on the globe</small>
           </div>
           {FAME_TIERS.map((tier, index) => (
             <button
@@ -78,17 +82,16 @@ export function StagePanel({
               onClick={() => onToggleFame(index)}
               title={tier.hint}
             >
-              <span
-                className="stage-bar"
-                style={{ width: `${10 + (FAME_TIERS.length - 1 - index) * 5}px` }}
-              />
+              <span className="stage-dot" aria-hidden="true">
+                <i style={{ width: TIER_DOTS[index], height: TIER_DOTS[index] }} />
+              </span>
               <span className="legend-name">{tier.label}</span>
               <span className="stage-hint">{tier.hint}</span>
               <span className="legend-count">{fameCounts[index].toLocaleString()}</span>
             </button>
           ))}
           <div className="stage-group-title">
-            <span>ERA · WHEN THEY STARTED</span>
+            <span>WHEN THEY STARTED</span>
           </div>
           {ERAS.map((item, index) => (
             <button
@@ -104,15 +107,11 @@ export function StagePanel({
           ))}
         </div>
       )}
-      {open && (
-        <div className="legend-footer stage-footer">
-          <span className="legend-footer-line" />
-          <span>PICK ANY · COMBINES WITH GENRE</span>
-          {(fame.size > 0 || era.size > 0) && (
-            <button className="stage-clear" onClick={onClear}>
-              Clear
-            </button>
-          )}
+      {open && !embedded && (fame.size > 0 || era.size > 0) && (
+        <div className="stage-footer">
+          <button className="stage-clear" onClick={onClear}>
+            Clear fame &amp; era
+          </button>
         </div>
       )}
     </div>

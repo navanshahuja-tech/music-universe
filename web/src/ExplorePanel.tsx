@@ -37,8 +37,8 @@ function placeLabel(key: string): string {
 }
 
 /**
- * Explore filter: where artists are from (region → country), whether they are still
- * active, and what kind of act they are. Multi-select; combines with every other filter.
+ * "Country & type" filter: where artists are from (region → country), what kind of act
+ * they are and whether they are still active. Multi-select; combines with every other filter.
  */
 export function ExplorePanel({
   embedded = false,
@@ -73,11 +73,11 @@ export function ExplorePanel({
         <button className="legend-heading" onClick={onToggleOpen} aria-expanded={open}>
           <span className="legend-heading-left">
             <Compass size={14} />
-            <span>EXPLORE</span>
+            <span>Country &amp; type</span>
           </span>
           <span className="festival-heading-right">
             {summary && (
-              <span className="stage-active-chip explore-chip" title="Explore filter is on">
+              <span className="stage-active-chip explore-chip" title="Country / type filter is on">
                 {summary}
               </span>
             )}
@@ -150,6 +150,24 @@ export function ExplorePanel({
           })}
 
           <div className="stage-group-title">
+            <span>ARTIST TYPE</span>
+          </div>
+          {ARTIST_TYPES.map((item) => (
+            <button
+              key={item.id}
+              className={`legend-item ${types.has(item.id) ? 'active' : ''}`}
+              aria-pressed={types.has(item.id)}
+              onClick={() => onToggleType(item.id)}
+            >
+              <span className="stage-era-dot" />
+              <span className="legend-name">{item.label}</span>
+              <span className="legend-count">
+                {(typeCounts.get(item.id) ?? 0).toLocaleString()}
+              </span>
+            </button>
+          ))}
+
+          <div className="stage-group-title">
             <span>STATUS</span>
           </div>
           {STATUSES.map((item) => (
@@ -168,35 +186,13 @@ export function ExplorePanel({
               </span>
             </button>
           ))}
-
-          <div className="stage-group-title">
-            <span>ARTIST TYPE</span>
-          </div>
-          {ARTIST_TYPES.map((item) => (
-            <button
-              key={item.id}
-              className={`legend-item ${types.has(item.id) ? 'active' : ''}`}
-              aria-pressed={types.has(item.id)}
-              onClick={() => onToggleType(item.id)}
-            >
-              <span className="stage-era-dot" />
-              <span className="legend-name">{item.label}</span>
-              <span className="legend-count">
-                {(typeCounts.get(item.id) ?? 0).toLocaleString()}
-              </span>
-            </button>
-          ))}
         </div>
       )}
-      {open && (
-        <div className="legend-footer stage-footer">
-          <span className="legend-footer-line" />
-          <span>PICK ANY · COMBINES WITH ALL FILTERS</span>
-          {active && (
-            <button className="stage-clear" onClick={onClear}>
-              Clear
-            </button>
-          )}
+      {open && active && !embedded && (
+        <div className="stage-footer">
+          <button className="stage-clear" onClick={onClear}>
+            Clear country &amp; type
+          </button>
         </div>
       )}
     </div>

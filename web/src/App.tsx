@@ -13,7 +13,6 @@ import { TastePanel } from './TastePanel'
 import { decodeTaste, encodeTaste, type NearFilters } from './lib/taste'
 import { useTaste } from './lib/useTaste'
 import {
-  ArrowDownRight,
   ArrowUpRight,
   AudioLines,
   ChevronDown,
@@ -22,21 +21,21 @@ import {
   Crosshair,
   ExternalLink,
   Info,
+  Music2,
   Search,
   SlidersHorizontal,
   Ticket,
   Star,
-  LogIn,
-  LogOut,
-  UserRound,
   X,
 } from 'lucide-react'
 import type { OrthographicViewState } from '@deck.gl/core'
 import { AboutPanel } from './AboutPanel'
+import { AccountMenu } from './AccountMenu'
+import { ColourKey } from './ColourKey'
 import { WelcomePanel } from './WelcomePanel'
 import { dataSize, dataUrl } from './dataUrl'
 import { usePreviewPlayer } from './lib/usePreviewPlayer'
-import { isMobileViewport, useIsMobile } from './lib/useIsMobile'
+import { useIsMobile } from './lib/useIsMobile'
 import { MobileFilterSheet, type FilterTab } from './MobileFilterSheet'
 import { besideBox, LabelGrid, type PlacedLabels } from './lib/labelGrid'
 import { labelTextWidth } from './lib/labelWidth'
@@ -138,10 +137,15 @@ const SHOW_FAME_HEIGHT_TOGGLE = false
  * never written into links) still opens it. Set to true to bring the switch back.
  */
 const SHOW_MAP_VIEW_TOGGLE = false
+/**
+ * The taste centre's button, its T key and "Find your own" are hidden for now: it isn't part
+ * of finding similar artists. Links people already shared still open.
+ */
+const SHOW_TASTE_CENTRE = false
 
 /** Floating UI that sits on top of the map; labels are never placed underneath it. */
 const OVERLAY_SELECTOR =
-  '.search-panel, .search-results, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .clear-all-filters, .mobile-filter-bar, .globe-switch, .globe-compass, .filter-count, .detail-panel.visible, .taste-panel, .map-credit, .map-instructions'
+  '.colour-key, .filter-dock-head, .genre-legend, .festival-panel, .stage-panel, .explore-panel, .filter-bar, .mobile-filter-bar, .globe-switch, .globe-compass, .filter-count, .detail-panel.visible, .taste-panel'
 
 const MAP_VIEW = new OrthographicView({
   id: 'music-map',
@@ -458,23 +462,6 @@ function App() {
   const auth = useAuth()
   const favourites = useFavourites(auth.user, auth.loading, auth.signIn)
   const [accountOpen, setAccountOpen] = useState(false)
-  const accountWrapRef = useRef<HTMLDivElement>(null)
-  // The account menu closes on a click or tap outside it, and on Escape.
-  useEffect(() => {
-    if (!accountOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!accountWrapRef.current?.contains(event.target as Node)) setAccountOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setAccountOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [accountOpen])
   // The Favourites filter always uses the current set, so unstarring updates the map.
   // With no favourites (signed out, or none left) it falls back to all sounds.
   const genreFilter = useMemo<GenreFilter>(() => {
@@ -513,12 +500,12 @@ function App() {
   const [festivals, setFestivals] = useState<Festival[]>([])
   const [festivalError, setFestivalError] = useState('')
   // Collapsed by default so the panel doesn't cover the map until it's wanted.
-  const [festivalsOpen, setFestivalsOpen] = useState(false)
   // Phone layout (≤767 px): one Filters bottom sheet replaces the dock, and the artist
   // panel opens as a "peek" bottom sheet that can be expanded.
   const isMobile = useIsMobile()
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
-  const [filterTab, setFilterTab] = useState<FilterTab>('genres')
+  // Filters: a column of panels on desktop (one open at a time), a tabbed sheet on phones.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filterTab, setFilterTab] = useState<FilterTab | null>('genres')
   const [detailExpanded, setDetailExpanded] = useState(false)
   const activeFestival =
     genreFilter?.kind === 'festival'
@@ -529,29 +516,22 @@ function App() {
   // and with the genre/festival filter.
   const [fameFilter, setFameFilter] = useState<ReadonlySet<number>>(() => new Set())
   const [eraFilter, setEraFilter] = useState<ReadonlySet<number>>(() => new Set())
-  const [stageOpen, setStageOpen] = useState(false)
   // Place entries are "r:<region id>" or "c:<country code>" (either may match).
   const [placeFilter, setPlaceFilter] = useState<ReadonlySet<string>>(() => new Set())
   const [statusFilter, setStatusFilter] = useState<ReadonlySet<string>>(() => new Set())
   const [typeFilter, setTypeFilter] = useState<ReadonlySet<string>>(() => new Set())
-  const [exploreOpen, setExploreOpen] = useState(false)
-  /**
-   * Filter panels behave like an accordion: they are stacked in one column, so opening
-   * one closes all the others and the column never overflows the screen.
-   */
-  const togglePanel = (panel: 'genres' | 'explore' | 'stage' | 'festivals') => {
-    const isOpen = { genres: legendOpen, explore: exploreOpen, stage: stageOpen, festivals: festivalsOpen }
-    const opening = !isOpen[panel]
-    const setters = {
-      genres: setLegendOpen,
-      explore: setExploreOpen,
-      stage: setStageOpen,
-      festivals: setFestivalsOpen,
-    }
-    for (const other of ['genres', 'explore', 'stage', 'festivals'] as const) {
-      setters[other](other === panel ? opening : false)
-    }
-  }
+  // Desktop: the Filters button and the panels replace each other, so keyboard focus moves along.
+  const filterDockRef = useRef<HTMLDivElement>(null)
+  const filtersWereOpenRef = useRef(false)
+  useEffect(() => {
+    if (filtersOpen === filtersWereOpenRef.current) return
+    filtersWereOpenRef.current = filtersOpen
+    filterDockRef.current
+      ?.querySelector<HTMLElement>(filtersOpen ? '.filter-dock-head button' : '.filter-button')
+      ?.focus({ preventScroll: true })
+  }, [filtersOpen])
+  const togglePanel = (panel: FilterTab) =>
+    setFilterTab((current) => (current === panel ? null : panel))
   const placeMatches = useCallback(
     (band: MapPoint) =>
       placeFilter.size === 0 ||
@@ -642,23 +622,19 @@ function App() {
     setTypeFilter(new Set())
   }
   const [expandedFamily, setExpandedFamily] = useState<string | null>(null)
-  // Open on wide screens; collapsed on phones, where the dock stacks vertically.
-  const [legendOpen, setLegendOpen] = useState(
-    () => !isMobileViewport(),
-  )
   const searchInputRef = useRef<HTMLInputElement>(null)
   const mapStageRef = useRef<HTMLElement>(null)
   const detailRequestRef = useRef(0)
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
-  /** Map area left visible on phones: below the search bar, above the artist sheet. */
   const hasSelection = selectedBand !== null
   // Phone artist sheet "peek": only the header (name + genre) and the music bar show.
   // Its height is measured from the rendered panel; 240 px until the first measure.
   const detailPanelRef = useRef<HTMLElement>(null)
   const [peekHeight, setPeekHeight] = useState(0)
   const peekReserve = hasSelection ? peekHeight || 240 : 72
+  /** Map area left visible on phones: below the top bar, above the artist sheet. */
   const mobilePad = useCallback(
-    () => ({ left: 16, right: 16, top: 76, bottom: peekReserve }),
+    () => ({ left: 16, right: 16, top: 16, bottom: peekReserve }),
     [peekReserve],
   )
   const [overlayRects, setOverlayRects] = useState<Rect[]>([])
@@ -1094,15 +1070,12 @@ function App() {
   }, [
     stageSize,
     selectedBand,
-    legendOpen,
+    filtersOpen,
+    filterTab,
     expandedFamily,
-    festivalsOpen,
     genreFilter,
-    stageOpen,
-    exploreOpen,
     isMobile,
     detailExpanded,
-    filterSheetOpen,
     fameFilter,
     eraFilter,
     placeFilter,
@@ -2233,7 +2206,7 @@ function App() {
   const openTaste = () => {
     if (selectedBand) closeDetails()
     setAboutOpen(false)
-    setFilterSheetOpen(false)
+    setFiltersOpen(false)
     setTasteOpen(true)
     setTasteActive(0)
     focusTaste('all')
@@ -2281,9 +2254,10 @@ function App() {
       if (accountOpen || searchResultsOpen) return // Escape closes those first
       if (selectedBand) closeDetails()
       else if (tasteOpen) closeTaste()
+      else setFiltersOpen(false)
     }
   })
-  // Escape closes the artist panel, then the taste centre.
+  // Escape closes the artist panel, then the taste centre, then the filters.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !dialogOpen()) closePanelRef.current()
@@ -2293,6 +2267,7 @@ function App() {
   }, [])
   // T opens the taste centre, unless the user is typing.
   useEffect(() => {
+    if (!SHOW_TASTE_CENTRE) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 't' || event.metaKey || event.ctrlKey || event.altKey || dialogOpen()) return
       const target = event.target as HTMLElement | null
@@ -2549,7 +2524,17 @@ function App() {
     track('bio_shown', selectedId, { source: bio.source })
   }, [bio, selectedId])
 
-  // Filter UIs, rendered in the desktop dock and (embedded) in the mobile sheet.
+  // The colour key names a filter that has no row of its own there (a subgenre, a festival).
+  const keyFamily =
+    genreFilter?.kind === 'family'
+      ? familyOf(genreFilter.value)
+      : genreFilter?.kind === 'genre'
+        ? familyOf(bands.find((band) => band.g === genreFilter.value)?.f)
+        : null
+  const keyLabel =
+    genreFilter?.kind === 'family' ? (keyFamily?.label ?? '') : (activeFestival?.name ?? genreFilter?.value ?? '')
+
+  // Filter UIs, rendered in the desktop column and (embedded) in the phone's sheet.
   const genreItems = (
     <>
     <button
@@ -2616,7 +2601,7 @@ function App() {
   const renderExplore = (embedded: boolean) => (
       <ExplorePanel
         embedded={embedded}
-        open={exploreOpen}
+        open={filterTab === 'explore'}
         onToggleOpen={() => togglePanel('explore')}
         place={placeFilter}
         status={statusFilter}
@@ -2653,7 +2638,7 @@ function App() {
   const renderStage = (embedded: boolean) => (
       <StagePanel
         embedded={embedded}
-        open={stageOpen}
+        open={filterTab === 'stage'}
         onToggleOpen={() => togglePanel('stage')}
         fame={fameFilter}
         era={eraFilter}
@@ -2687,7 +2672,7 @@ function App() {
         <input
           ref={searchInputRef}
           aria-label="Search artists"
-          placeholder="Find an artist..."
+          placeholder={bands.length ? `Search ${bands.length.toLocaleString()} artists…` : 'Search artists…'}
           value={searchQuery}
           role="combobox"
           aria-expanded={searchOpen && displayedResults.length > 0}
@@ -2818,29 +2803,29 @@ function App() {
             <span className="brand-name">My Music Universe</span>
           </span>
         </a>
-        {!isMobile && <div className="topbar-search">{searchPanel}</div>}
+        <div className="topbar-search">{searchPanel}</div>
         <div className="topbar-meta">
-          <span className="meta-number">{bands.length ? bands.length.toLocaleString() : '—'}</span>
-          <span className="meta-label">artists mapped</span>
-          <span className="topbar-meta-divider" />
-          <button
-            className={`about-button taste-button ${tasteOpen ? 'active' : ''}`}
-            onClick={() => (tasteOpen && !selectedBand ? closeTaste() : openTaste())}
-            aria-pressed={tasteOpen}
-            aria-label="Find my taste centre"
-            title="Find my taste centre (T)"
-          >
-            <Crosshair size={13} />
-            <span className="topbar-label">Taste centre</span>
-          </button>
-          <button
-            className="about-button"
-            onClick={() => setAboutOpen(true)}
-            aria-label="About this map"
-          >
-            <Info size={13} />
-            <span className="topbar-label">About this map</span>
-          </button>
+          {SHOW_TASTE_CENTRE && (
+            <button
+              className={`about-button taste-button ${tasteOpen ? 'active' : ''}`}
+              onClick={() => (tasteOpen && !selectedBand ? closeTaste() : openTaste())}
+              aria-pressed={tasteOpen}
+              aria-label="Find my taste centre"
+              title="Find my taste centre (T)"
+            >
+              <Crosshair size={17} />
+            </button>
+          )}
+          {!isMobile && (
+            <button
+              className="about-button"
+              onClick={() => setAboutOpen(true)}
+              aria-label="About this map"
+              title="About this map"
+            >
+              <Info size={17} />
+            </button>
+          )}
           {SHOW_FAME_HEIGHT_TOGGLE && viewMode === '3d' && (
             <button
               className={`fame-toggle ${fameHeight ? 'active' : ''}`}
@@ -2866,81 +2851,20 @@ function App() {
               ))}
             </div>
           )}
-          {auth.user ? (
-            <div className="account-menu-wrap" ref={accountWrapRef}>
-              <button
-                className="account-avatar"
-                onClick={() => setAccountOpen((open) => !open)}
-                aria-label="Account"
-                aria-haspopup="menu"
-                aria-expanded={accountOpen}
-                title={auth.user.email ?? 'Account'}
-              >
-                {typeof auth.user.user_metadata?.avatar_url === 'string' ? (
-                  <img src={auth.user.user_metadata.avatar_url} alt="" referrerPolicy="no-referrer" />
-                ) : (
-                  <span>{(auth.user.email ?? '?').charAt(0).toUpperCase()}</span>
-                )}
-              </button>
-              {accountOpen && (
-                <div className="account-menu" role="menu">
-                  <div className="account-email">{auth.user.email}</div>
-                  <div className="account-count">
-                    {favourites.ids.size} favourite{favourites.ids.size === 1 ? '' : 's'}
-                  </div>
-                  <button
-                    role="menuitem"
-                    className="account-signout"
-                    onClick={() => {
-                      setAccountOpen(false)
-                      setGenreFilter((current) => (current?.kind === 'favourites' ? null : current))
-                      void auth.signOut()
-                    }}
-                  >
-                    <LogOut size={13} />
-                    Sign out
-                  </button>
-                  <a className="account-privacy" href="/privacy.html">
-                    Privacy policy
-                  </a>
-                </div>
-              )}
-            </div>
-          ) : (
-            auth.available &&
-            !auth.loading && (
-              <div className="account-menu-wrap" ref={accountWrapRef}>
-                <button
-                  className={`account-avatar is-guest ${accountOpen ? 'open' : ''}`}
-                  onClick={() => setAccountOpen((open) => !open)}
-                  aria-label="Account"
-                  aria-haspopup="menu"
-                  aria-expanded={accountOpen}
-                  title="Account"
-                >
-                  <UserRound size={15} />
-                </button>
-                {accountOpen && (
-                  <div className="account-menu" role="menu">
-                    <div className="account-count">Sign in with Google to save favourite artists</div>
-                    <button
-                      role="menuitem"
-                      className="account-signout account-signin"
-                      onClick={() => {
-                        setAccountOpen(false)
-                        void auth.signIn()
-                      }}
-                    >
-                      <LogIn size={13} />
-                      Sign in
-                    </button>
-                    <a className="account-privacy" href="/privacy.html">
-                      Privacy policy
-                    </a>
-                  </div>
-                )}
-              </div>
-            )
+          {(isMobile || auth.user || (auth.available && !auth.loading)) && (
+            <AccountMenu
+              open={accountOpen}
+              setOpen={setAccountOpen}
+              user={auth.user}
+              canSignIn={auth.available && !auth.loading}
+              favouriteCount={favourites.ids.size}
+              onSignIn={() => void auth.signIn()}
+              onSignOut={() => {
+                setGenreFilter((current) => (current?.kind === 'favourites' ? null : current))
+                void auth.signOut()
+              }}
+              onAbout={isMobile ? () => setAboutOpen(true) : undefined}
+            />
           )}
         </div>
       </header>
@@ -2950,10 +2874,7 @@ function App() {
         className={`map-stage ${selectedBand || tasteOpen ? 'has-side-panel' : ''}`}
         aria-label="Interactive artist similarity map"
       >
-        <div className="map-grid" />
         <div className="map-vignette" />
-        <div className="map-crosshair crosshair-one" />
-        <div className="map-crosshair crosshair-two" />
 
         {loading && (
           <div className="loading-state" role="status">
@@ -3185,95 +3106,97 @@ function App() {
           />
         )}
 
-        <div className="map-instructions">
-          <span className="pan-icon">
-            <ArrowDownRight size={14} />
-          </span>
-          <span>{viewMode === '3d' ? 'Drag to rotate' : 'Drag to explore'}</span>
-          <span className="instruction-dot">·</span>
-          <span>Scroll to zoom</span>
-        </div>
-
-        {isMobile && searchPanel}
-
         {!isMobile && (
-        <div className="filter-dock">
-        <div className={`genre-legend ${legendOpen ? 'is-open' : 'is-closed'}`}>
-          <button
-            className="legend-heading"
-            onClick={() => togglePanel('genres')}
-            aria-expanded={legendOpen}
-          >
-            <span className="legend-heading-left">
-              <SlidersHorizontal size={14} />
-              <span>GENRES</span>
-            </span>
-            {legendOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-          </button>
-          {legendOpen && (
-            <div className="legend-list">
-              {genreItems}
-            </div>
-          )}
-          <div className="size-key" aria-label="Dot size shows popularity within the genre">
-            <span className="size-key-dots" aria-hidden="true">
-              <i style={{ width: 4, height: 4 }} />
-              <i style={{ width: 7, height: 7 }} />
-              <i style={{ width: 12, height: 12 }} />
-            </span>
-            <span>
-              DOT SIZE · <b>underground</b> → <b>legend</b> of its genre
-            </span>
-          </div>
-          <div className="legend-footer">
-            <span className="legend-footer-line" />
-            <span>CLICK TO ISOLATE · ▸ FOR SUBGENRES</span>
-          </div>
-        </div>
-
-        {renderExplore(false)}
-        {renderStage(false)}
-        <div className={`festival-panel ${festivalsOpen ? 'is-open' : 'is-closed'}`}>
-          <button
-            className="legend-heading"
-            onClick={() => togglePanel('festivals')}
-            aria-expanded={festivalsOpen}
-          >
-            <span className="legend-heading-left">
-              <Ticket size={14} />
-              <span>FESTIVALS {festivals[0]?.edition ?? ''}</span>
-            </span>
-            <span className="festival-heading-right">
-              {activeFestival && (
-                <span className="festival-active-chip" title="Festival filter is on">
-                  {activeFestival.name}
-                </span>
+          <div className="filter-dock" ref={filterDockRef}>
+            {filtersOpen ? (
+              <>
+                <div className="filter-dock-head">
+                  <strong>Filters</strong>
+                  <button
+                    className="panel-close"
+                    aria-label="Close filters"
+                    onClick={() => setFiltersOpen(false)}
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+                <div className={`genre-legend ${filterTab === 'genres' ? 'is-open' : 'is-closed'}`}>
+                  <button
+                    className="legend-heading"
+                    onClick={() => togglePanel('genres')}
+                    aria-expanded={filterTab === 'genres'}
+                  >
+                    <span className="legend-heading-left">
+                      <Music2 size={14} />
+                      <span>Genres</span>
+                    </span>
+                    {filterTab === 'genres' ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  </button>
+                  {filterTab === 'genres' && <div className="legend-list">{genreItems}</div>}
+                </div>
+                {renderExplore(false)}
+                {renderStage(false)}
+                <div className={`festival-panel ${filterTab === 'festivals' ? 'is-open' : 'is-closed'}`}>
+                  <button
+                    className="legend-heading"
+                    onClick={() => togglePanel('festivals')}
+                    aria-expanded={filterTab === 'festivals'}
+                  >
+                    <span className="legend-heading-left">
+                      <Ticket size={14} />
+                      <span>Festivals {festivals[0]?.edition ?? ''}</span>
+                    </span>
+                    <span className="festival-heading-right">
+                      {activeFestival && (
+                        <span className="festival-active-chip" title="Festival filter is on">
+                          {activeFestival.name}
+                        </span>
+                      )}
+                      {filterTab === 'festivals' ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </span>
+                  </button>
+                  {filterTab === 'festivals' && (
+                    <div className="legend-list festival-list">{festivalSection}</div>
+                  )}
+                </div>
+              </>
+            ) : (
+              bands.length > 0 && (
+                <ColourKey
+                  families={familyStats.map(({ family }) => family)}
+                  filter={genreFilter}
+                  filterLabel={keyLabel}
+                  filterColor={keyFamily && rgb(keyFamily.color)}
+                  favourites={auth.user && favourites.ids.size > 0 ? favourites.ids : null}
+                  onSelect={setGenreFilter}
+                  onMore={() => {
+                    setFilterTab('genres')
+                    setFiltersOpen(true)
+                  }}
+                />
+              )
+            )}
+            <div className="filter-bar">
+              {!filtersOpen && (
+                <button
+                  className={`filter-button ${anyFilterActive ? 'is-active' : ''}`}
+                  aria-expanded={false}
+                  onClick={() => setFiltersOpen(true)}
+                >
+                  <SlidersHorizontal size={15} />
+                  <span>Filters</span>
+                  {activeFilterTabs.size > 0 && (
+                    <span className="filter-badge">{activeFilterTabs.size}</span>
+                  )}
+                </button>
               )}
-              {festivalsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            </span>
-          </button>
-          {festivalsOpen && (
-            <div className="legend-list festival-list">
-              {festivalSection}
+              {anyFilterActive && (
+                <button className="filter-clear" onClick={clearAllFilters}>
+                  Clear all
+                </button>
+              )}
             </div>
-          )}
-          {festivalsOpen && (
-            <div className="legend-footer">
-              <span className="legend-footer-line" />
-              <span>HIGHLIGHT ANNOUNCED ACTS · CLICK AGAIN TO CLEAR</span>
-            </div>
-          )}
-        </div>
-        <button
-          className="clear-all-filters"
-          onClick={clearAllFilters}
-          disabled={!anyFilterActive}
-          title={anyFilterActive ? 'Remove every filter' : 'No filters are on'}
-        >
-          <X size={13} />
-          <span>Clear all filters</span>
-        </button>
-        </div>
+          </div>
         )}
 
         {isMobile && (
@@ -3281,7 +3204,7 @@ function App() {
             <div className={`mobile-filter-bar ${selectedBand || tasteOpen ? 'is-hidden' : ''}`}>
               <button
                 className={`mobile-filter-button ${anyFilterActive ? 'is-active' : ''}`}
-                onClick={() => setFilterSheetOpen(true)}
+                onClick={() => setFiltersOpen(true)}
               >
                 <SlidersHorizontal size={16} />
                 <span>Filters</span>
@@ -3296,9 +3219,9 @@ function App() {
               )}
             </div>
             <MobileFilterSheet
-              open={filterSheetOpen}
-              onClose={() => setFilterSheetOpen(false)}
-              tab={filterTab}
+              open={filtersOpen}
+              onClose={() => setFiltersOpen(false)}
+              tab={filterTab ?? 'genres'}
               onTab={setFilterTab}
               activeTabs={activeFilterTabs}
               matchCount={matchCount}
@@ -3346,10 +3269,14 @@ function App() {
             onClose={closeTaste}
             mode={sharedTaste ? 'shared' : 'own'}
             sharedCount={sharedTaste?.ids.length ?? 0}
-            onOpenOwn={() => {
-              leaveSharedTaste()
-              focusTaste('all')
-            }}
+            onOpenOwn={
+              SHOW_TASTE_CENTRE
+                ? () => {
+                    leaveSharedTaste()
+                    focusTaste('all')
+                  }
+                : undefined
+            }
             authAvailable={auth.available}
             authLoading={auth.loading}
             signedIn={auth.user !== null}
@@ -3420,9 +3347,6 @@ function App() {
           onOpenArtist={flyToBand}
         />
 
-        <div className="map-credit">
-          <span>ARTIST DATA: MUSICBRAINZ &amp; DISCOGS</span>
-        </div>
       </section>
       {aboutOpen && <AboutPanel onClose={closeAbout} onShowGuide={showGuide} />}
       {arrivalNote && !welcomeOpen && (

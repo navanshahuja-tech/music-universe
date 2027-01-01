@@ -121,7 +121,7 @@ export function WelcomePanel({ onClose, onOpenAbout, isMobile }: WelcomePanelPro
       text: (
         <>
           {tap} the <b>☆</b> next to an artist’s name to save them (sign in with Google).
-          Favourites get a gold ring on the map and build your <b>taste centre</b>.
+          Favourites get a gold ring on the map.
         </>
       ),
     },
