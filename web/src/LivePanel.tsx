@@ -36,6 +36,10 @@ function formatRange(from: string | null, to: string | null): string {
   return `${month(from, !sameYear)}–${month(to, true)}`
 }
 
+/** What the two long lists start with; "Show all" opens the rest. */
+const FIRST_SHOWS = 3
+const FIRST_SONGS = 5
+
 type SongPreviewState = 'searching' | 'none' | TrackPreview
 
 function ShowRow({ show, upcoming = false }: { show: LiveShow; upcoming?: boolean }) {
@@ -58,7 +62,7 @@ function ShowRow({ show, upcoming = false }: { show: LiveShow; upcoming?: boolea
         {upcoming
           ? ''
           : empty
-            ? 'setlist not yet added'
+            ? 'No setlist yet'
             : `${show.songs} ${show.songs === 1 ? 'song' : 'songs'}`}
       </span>
     </>
@@ -140,7 +144,7 @@ function SongRow({
         </span>
       </span>
       <span className="live-song-count">
-        {song.count} of {sampleSize} <i>({share}%)</i>
+        {song.count} of {sampleSize}
       </span>
       <span className="live-song-links">
         <a
@@ -168,6 +172,16 @@ function SongRow({
   )
 }
 
+/** Opens the rest of a list, or folds it again. Nothing when the whole list already shows. */
+function ShowAll({ total, first, open, onToggle }: { total: number; first: number; open: boolean; onToggle: () => void }) {
+  if (total <= first) return null
+  return (
+    <button className="live-show-all" aria-expanded={open} onClick={onToggle}>
+      {open ? 'Show fewer' : `Show all ${total}`}
+    </button>
+  )
+}
+
 /** The artist panel's Live tab: recent concerts and most-played songs (setlist.fm). */
 export function LivePanel({
   bandName,
@@ -182,6 +196,8 @@ export function LivePanel({
 }) {
   // Keyed by artist in App, so this resets when another artist is selected.
   const [previews, setPreviews] = useState<Record<string, SongPreviewState>>({})
+  const [allShows, setAllShows] = useState(false)
+  const [allSongs, setAllSongs] = useState(false)
   // Aborted when the panel closes or another artist is shown, so a lookup that
   // finishes late never starts a song nobody can see or stop.
   const lookupsRef = useRef<AbortController | null>(null)
@@ -278,23 +294,27 @@ export function LivePanel({
       <div className="detail-section live-section">
         <div className="section-title">
           <span>RECENT CONCERTS</span>
-          <span>{Math.min(10, data.recent.length)} LATEST</span>
         </div>
         <div className="live-show-list">
-          {data.recent.map((show, index) => (
+          {data.recent.slice(0, allShows ? undefined : FIRST_SHOWS).map((show, index) => (
             <ShowRow key={`${show.url ?? index}`} show={show} />
           ))}
         </div>
+        <ShowAll
+          total={data.recent.length}
+          first={FIRST_SHOWS}
+          open={allShows}
+          onToggle={() => setAllShows((open) => !open)}
+        />
       </div>
 
       <div className="detail-section live-section">
         <div className="section-title">
           <span>MOST PLAYED</span>
-          <span>{data.topSongs.length ? 'TAP ▶ FOR A PREVIEW' : ''}</span>
         </div>
         {data.topSongs.length ? (
           <div className="live-song-list">
-            {data.topSongs.map((song) => (
+            {data.topSongs.slice(0, allSongs ? undefined : FIRST_SONGS).map((song) => (
               <SongRow
                 key={song.name}
                 bandName={bandName}
@@ -309,6 +329,12 @@ export function LivePanel({
         ) : (
           <div className="preview-empty">No setlists with songs yet.</div>
         )}
+        <ShowAll
+          total={data.topSongs.length}
+          first={FIRST_SONGS}
+          open={allSongs}
+          onToggle={() => setAllSongs((open) => !open)}
+        />
         <div className="live-footnote">
           {data.sampleSize > 0 && (
             <span>

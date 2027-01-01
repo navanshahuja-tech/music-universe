@@ -8,7 +8,7 @@ type AboutPanelProps = {
   onShowGuide?: () => void
 }
 
-/** What the map is for, how to use it and how to read it. */
+/** What the map is for in three lines; the details are folded until someone wants them. */
 export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -34,56 +34,52 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="about-header">
-          <div>
-            <span className="about-kicker">ABOUT THIS MAP</span>
-            <h2 id="about-title">What you can do here</h2>
-          </div>
+          <h2 id="about-title">About this map</h2>
           <button ref={closeRef} className="panel-close" aria-label="Close" onClick={onClose}>
             <X size={17} />
           </button>
         </div>
 
         <div className="about-body">
+          <ul className="about-lines">
+            <li>
+              <b>Find artists who sound alike.</b> Search for one you like: its most similar artists
+              are joined to it by lines.
+            </li>
+            <li>
+              <b>Hear them straight away.</b> Opening an artist plays 30-second previews of their
+              top songs.
+            </li>
+            <li>
+              <b>Keep the ones you love.</b> Sign in and tap the ☆ next to an artist’s name.
+            </li>
+          </ul>
           {onShowGuide && (
-            <p className="about-guide">
-              New here?{' '}
-              <button className="welcome-link" onClick={onShowGuide}>
-                Show the tutorial
-              </button>
-            </p>
+            <button className="about-guide" onClick={onShowGuide}>
+              Show the tutorial
+            </button>
           )}
-          <section>
-            <h3>Why use it</h3>
+
+          <details>
+            <summary>How to read the map</summary>
             <ul>
               <li>
-                <b>Explore the genres you love</b>, down to subgenres, and discover the artists
-                that sound like the ones you already know.
+                <b>Every dot is an artist.</b> Its <b>colour</b> is the genre family (Metal, Rock,
+                Hip Hop…).
               </li>
               <li>
-                <b>See where music comes from</b>: switch to <b>Origins</b> to explore artists
-                around their home cities, country by country.
+                <b>Size</b> is how big the artist is within their own genre: <b>Legend</b>{' '}
+                (top 2%), <b>Established</b>, <b>Known</b>, <b>Cult</b> and{' '}
+                <b>Underground</b> (smallest dots).
               </li>
               <li>
-                <b>Mark your favourites</b>: they get a gold ring on the map, and you can show
-                only them.
-              </li>
-              <li>
-                <b>Plan festivals</b>: see who is announced for the big 2027 rock and metal festivals and
-                discover the acts you don’t know yet.
-              </li>
-              <li>
-                <b>See what artists play live</b>: upcoming shows, recent concerts with full
-                setlists and their most-played songs.
-              </li>
-              <li>
-                <b>Listen as you go</b>: 30-second previews of top songs and setlist songs,
-                with links to Apple Music and YouTube for each, to build your playlists.
+                <b>Lines</b> from a selected artist go to their 5 most similar artists.
               </li>
             </ul>
-          </section>
+          </details>
 
-          <section>
-            <h3>Two globes: Echoes and Origins</h3>
+          <details>
+            <summary>Two globes: Echoes and Origins</summary>
             <ul>
               <li>
                 <b>The switch</b> at the top turns one globe into the other. The artist you’ve
@@ -91,10 +87,8 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
               </li>
               <li>
                 <b>Echoes</b> is the globe of sound: close together means a similar sound.
-                Neighbourhoods are scenes: wander around an artist you like to find more.
                 Directions mean nothing: left, right, up and down aren’t genres or moods. Each
-                genre’s legends float above the globe, underground artists sit on its surface,
-                and dots fade toward the edge.
+                genre’s legends float above the globe, and underground artists sit on its surface.
               </li>
               <li>
                 <b>Origins</b> is the world map: each artist sits by their home city, where the
@@ -113,81 +107,49 @@ export function AboutPanel({ onClose, onShowGuide }: AboutPanelProps) {
                 compass to turn it freely (on a touch screen, a two-finger twist turns it too), and again to
                 straighten it: north up, with the equator across the middle.
               </li>
-              <li>
-                <b>Country names</b> appear as you zoom in.
-              </li>
             </ul>
-          </section>
+          </details>
 
-          <section>
-            <h3>Reading the map</h3>
+          <details>
+            <summary>Genres, filters and favourites</summary>
             <ul>
-              <li>
-                <b>Every dot is an artist.</b>
-              </li>
-              <li>
-                <b>Colour</b> is the genre family (Metal, Rock, Hip Hop…).
-              </li>
-              <li>
-                <b>Size</b> is how big the artist is within their own genre: <b>Legend</b>{' '}
-                (top 2%), <b>Established</b>, <b>Known</b>, <b>Cult</b> and{' '}
-                <b>Underground</b> (smallest dots).
-              </li>
-              <li>
-                <b>Lines</b> from a selected artist go to their 5 most similar artists.
-              </li>
-            </ul>
-          </section>
-
-          <section>
-            <h3>Finding artists</h3>
-            <ul>
-              <li>
-                <b>Search</b>: start typing a name and matches appear from the first letter.
-              </li>
               <li>
                 <b>Genres</b>: click a genre to show only that genre, and again to show them all.
                 Its subgenres are in <b>Filters</b>, with the filters below.
-              </li>
-              <li>
-                <b>Fame &amp; era</b>: show only legends or underground acts, or artists from a
-                decade. Combine them: “Underground + 2020s+” finds genuinely new acts.
               </li>
               <li>
                 <b>Country &amp; type</b>: filter by region and country, by acts that are still active or
                 have ended, and by bands, solo artists, orchestras and more.
               </li>
               <li>
+                <b>Fame &amp; era</b>: show only legends or underground acts, or artists from a
+                decade. Combine them: “Underground + 2020s+” finds genuinely new acts.
+              </li>
+              <li>
                 <b>Festivals 2027</b>: highlight a festival’s announced lineup on the map; acts
                 that aren’t on the map are listed below it.
               </li>
+              <li>
+                <b>Favourites</b> get a gold ring on the map. Click <b>Favourites</b> with the
+                genres to show only them.
+              </li>
             </ul>
-          </section>
+          </details>
 
-          <section>
-            <h3>Favourites</h3>
-            <p>
-              Sign in with Google and tap the <b>☆</b> next to an artist’s name to save them.
-              Favourites get a gold ring on the map. Click <b>Favourites</b> with the genres to
-              show only them.
-            </p>
-          </section>
-
-          <section>
-            <h3>Listening &amp; live</h3>
+          <details>
+            <summary>Songs and concerts</summary>
             <ul>
               <li>
-                Opening an artist plays 30-second previews of their top songs; each one opens
-                in Apple Music or YouTube, so you can add it to your playlists. If none are
-                found, their most-played live songs are used.
+                Each top song opens in Apple Music or YouTube, so you can add it to your
+                playlists. If none are found, their most-played live songs are used.
               </li>
               <li>
                 The <b>Live</b> tab lists upcoming shows and recent concerts, each opening its
                 full setlist, and the songs the artist plays most, each with a <b>▶</b> to hear
-                a preview and a YouTube link.
+                a preview.
               </li>
             </ul>
-          </section>
+          </details>
 
           <p className="about-owner">
             Made by <strong>Navansh Ahuja</strong>
