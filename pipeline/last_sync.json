@@ -1,14 +1,14 @@
 {
-  "dump": "20261205-001001",
-  "built_at": "2026-12-06T10:37:54Z",
-  "run_id": "47635576165",
+  "dump": "20261230-001001",
+  "built_at": "2027-01-01T04:49:31Z",
+  "run_id": "53083767348",
   "artists": 155000,
-  "qualifying": 479288,
+  "qualifying": 481223,
   "min_music_tags": 3,
   "quality": {
-    "neighbours_same_family": 0.817,
-    "similar_same_family": 0.87,
-    "in_clumps": 0.079,
-    "largest_clump": 3544
+    "neighbours_same_family": 0.795,
+    "similar_same_family": 0.852,
+    "in_clumps": 0.076,
+    "largest_clump": 3542
   }
 }
