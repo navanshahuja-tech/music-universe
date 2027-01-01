@@ -27,6 +27,8 @@ describe('genre pages', () => {
     expect(html).toContain('<a href="/artist/ciara">Ciara</a><small>United States, born 1985</small>')
     expect(html).toContain('王菲 (Faye Wong)</a><small>formed in 1990</small>')
     expect(html).toContain('of the 1,234 R&amp;B artists')
+    // The artists come before the Wikipedia text.
+    expect(html.indexOf('R&amp;B is music.')).toBeGreaterThan(html.indexOf('/artist/local'))
     expect(html).toContain('href="/?genre=r%26b"')
     expect(html).toContain('More R&amp;B artists from the United Kingdom')
     expect(html).toContain('<a href="/genre/soul">Soul</a>')

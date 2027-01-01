@@ -685,6 +685,8 @@ function App() {
   // First-visit intro: shown until dismissed once (remembered in localStorage).
   // Shared artist links skip it for that visit, so the artist is visible straight away.
   const [welcomeOpen, setWelcomeOpen] = useState(() => !hasSeenWelcome() && !urlArtistId() && !urlHasTaste())
+  /** The tutorial opened from About has every step; a first visit gets the three that matter most. */
+  const [fullTutorial, setFullTutorial] = useState(false)
   /** A line shown to someone arriving by an artist link: what the site is, or that the artist is missing. */
   const [arrivalNote, setArrivalNote] = useState<'welcome' | 'missing' | null>(null)
   const dismissArrivalNote = useCallback(() => {
@@ -702,6 +704,7 @@ function App() {
   }, [])
   const showGuide = useCallback(() => {
     setAboutOpen(false)
+    setFullTutorial(true)
     setWelcomeOpen(true)
   }, [])
   const [viewState, setViewState] = useState<MapState>({
@@ -3349,6 +3352,7 @@ function App() {
               className="arrival-note-more"
               onClick={() => {
                 setArrivalNote(null)
+                setFullTutorial(false)
                 setWelcomeOpen(true)
               }}
             >
@@ -3361,7 +3365,7 @@ function App() {
         </div>
       )}
       {welcomeOpen && (
-        <WelcomePanel onClose={closeWelcome} onOpenAbout={welcomeToAbout} isMobile={isMobile} />
+        <WelcomePanel onClose={closeWelcome} onOpenAbout={welcomeToAbout} isMobile={isMobile} full={fullTutorial} />
       )}
       {/* Single shared element so only one preview plays at a time. */}
       <audio ref={player.audioRef} preload="none" />

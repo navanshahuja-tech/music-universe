@@ -137,10 +137,6 @@ export function renderGenrePage(genre: Genre, all: Genre[], intro: Intro): strin
       <nav><a href="/">My Music Universe</a> › <a href="/genres">Genres</a> › ${escapeHtml(capitalise(label))}</nav>
       <h1>${escapeHtml(capitalise(label))} artists</h1>`,
   ]
-  if (intro) {
-    parts.push(`
-      <p>${escapeHtml(intro.text)} <a href="${escapeHtml(intro.url)}" rel="noopener">Wikipedia</a> <span class="licence">(CC BY-SA)</span></p>`)
-  }
   parts.push(
     `
       <p>${escapeHtml(facts)}</p>
@@ -153,6 +149,15 @@ export function renderGenrePage(genre: Genre, all: Genre[], intro: Intro): strin
   }
   if (related.length) {
     parts.push(section(`Genres that sound close to ${label}`, genreList(related)))
+  }
+  // Below the artists: they are what people come for.
+  if (intro) {
+    parts.push(
+      section(
+        `About ${label}`,
+        `<p>${escapeHtml(intro.text)} <a href="${escapeHtml(intro.url)}" rel="noopener">Wikipedia</a> <span class="licence">(CC BY-SA)</span></p>`,
+      ),
+    )
   }
   parts.push(`
       <p><a href="/genres">All genres</a></p>`)

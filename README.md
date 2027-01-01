@@ -651,6 +651,14 @@ first tap. Nothing is requested until the tab is opened.
 lines what the map is for. How to read it, the two globes, the filters, and songs and
 concerts are folded below (`web/src/AboutPanel.tsx`).
 
+### Tutorial
+
+A first visit gets three steps: every dot is an artist, search for yours, hear who sounds alike.
+About → **Show the tutorial** opens all eight (`web/src/WelcomePanel.tsx`). When a screen changes,
+retake the pictures: `npm run build`, `npx playwright test -c tutorial/playwright.config.ts`, then
+`python3 tutorial/encode.py`, all from `web/`. If a desktop picture's size changed, update its
+width and height in `WelcomePanel.tsx`.
+
 ### Text sizes and colours
 
 Nothing is set smaller than 11 px, and reading text is at least 12 px
