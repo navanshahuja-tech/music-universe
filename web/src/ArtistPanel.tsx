@@ -1,5 +1,6 @@
-import { useState, type RefObject } from 'react'
-import { ArrowUpRight, ExternalLink, Link as LinkIcon, Star, X } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { ArrowUpRight, Link as LinkIcon, Star, X } from 'lucide-react'
+import { ArtistRow } from './ArtistRow'
 import { familyOf, rgb } from './genres'
 import type { MapPoint } from './mapLayers'
 import { popularityTier } from './popularity'
@@ -44,7 +45,7 @@ export type ArtistBio = {
 export type PanelTab = 'overview' | 'live'
 
 /** Tags shown before "+N more". */
-const MAX_TAGS = 12
+const MAX_TAGS = 5
 
 type ArtistPanelProps = {
   /** The selected artist; null hides the panel. */
@@ -84,6 +85,49 @@ type ArtistPanelProps = {
   /** Loads the artist's details again after an error. */
   onRetry: () => void
   onOpenArtist: (band: MapPoint) => void
+}
+
+/** The bio, cut to three lines until "More" is pressed. */
+function Bio({ bio }: { bio: ArtistBio }) {
+  const textRef = useRef<HTMLParagraphElement>(null)
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  // Only offer "More" when the three lines hide something; the width decides, and on phones
+  // the text has no size until the sheet is pulled up.
+  useLayoutEffect(() => {
+    const element = textRef.current
+    if (!element || open) return
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [open, bio.text])
+  return (
+    <>
+      <div className="artist-bio-body">
+        <p ref={textRef} className={`artist-bio-text ${open ? '' : 'is-short'}`}>
+          {bio.text}
+        </p>
+        {bio.thumbnail && <img className="artist-bio-thumb" src={bio.thumbnail} alt="" loading="lazy" />}
+      </div>
+      {(cut || bio.url) && (
+        <div className="artist-bio-source">
+          {cut && (
+            <button aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+              {open ? 'Less' : 'More'}
+            </button>
+          )}
+          {bio.url && (
+            <a href={bio.url} target="_blank" rel="noopener noreferrer">
+              Wikipedia
+              <ArrowUpRight size={12} />
+            </a>
+          )}
+        </div>
+      )}
+    </>
+  )
 }
 
 /** The artist panel: a side panel on desktop, a bottom sheet with a "peek" on phones. */
@@ -131,6 +175,10 @@ export function ArtistPanel({
   const [allTagsFor, setAllTagsFor] = useState<string | null>(null)
   const tags = metadata ? soundTags(metadata.tags, metadata.name) : []
   const shownTags = allTagsFor === band?.id ? tags : tags.slice(0, MAX_TAGS)
+  const country = band?.c
+  let year: string | null = null
+  if (band?.t === 'p') year = metadata?.begin_year ? `Born ${metadata.begin_year}` : null
+  else if (band?.b && !band.e) year = `Formed ${band.b}`
   return (
     <aside
       ref={panelRef}
@@ -233,43 +281,33 @@ export function ArtistPanel({
                   </div>
                 </div>
               )}
-              <span className="artist-genre">
-                <span
-                  className="genre-dot"
-                  style={{
-                    backgroundColor: rgb(familyOf(band.f).color),
-                  }}
-                />
-                {band.g}
-              </span>
-              {(() => {
-                const country = band.c
-                const year =
-                  band.t === 'p'
-                    ? metadata?.begin_year
-                      ? `Born ${metadata.begin_year}`
-                      : null
-                    : band.b && !band.e
-                      ? `Formed ${band.b}`
-                      : null
-                if (!country && !year) return null
-                return (
-                  <span className="artist-origin">
-                    {country && (
-                      <span>
-                        {countryFlag(country) && (
-                          <span className="artist-origin-flag" aria-hidden="true">
-                            {countryFlag(country)}
-                          </span>
-                        )}
-                        {countryName(country)}
-                      </span>
-                    )}
-                    {country && year && <span className="artist-origin-dot">·</span>}
-                    {year && <span>{year}</span>}
-                  </span>
-                )
-              })()}
+              {/* The separators end a line rather than start one when this wraps. */}
+              <p className="artist-facts">
+                <span className="artist-genre">
+                  <span
+                    className="genre-dot"
+                    style={{
+                      backgroundColor: rgb(familyOf(band.f).color),
+                    }}
+                  />
+                  {band.g}
+                </span>
+                {country && (
+                  <>
+                    {' · '}
+                    <span>
+                      {countryFlag(country) && <span aria-hidden="true">{countryFlag(country)} </span>}
+                      {countryName(country)}
+                    </span>
+                  </>
+                )}
+                {year && (
+                  <>
+                    {' · '}
+                    <span>{year}</span>
+                  </>
+                )}
+              </p>
               {offOrigins && (
                 <div className="off-origins" role="status">
                   Home city unknown, so not on Origins.{' '}
@@ -317,24 +355,10 @@ export function ArtistPanel({
           {(loading || bioMetadata) && (
             <div className="artist-bio" aria-busy={!bio}>
               {bio ? (
-                <>
-                  <p className="artist-bio-text">
-                    {bio.thumbnail && (
-                      <img className="artist-bio-thumb" src={bio.thumbnail} alt="" loading="lazy" />
-                    )}
-                    {bio.text}
-                  </p>
-                  {bio.url && (
-                    <div className="artist-bio-source">
-                      <a href={bio.url} target="_blank" rel="noopener noreferrer">
-                        Read more on Wikipedia
-                        <ArrowUpRight size={11} />
-                      </a>
-                    </div>
-                  )}
-                </>
+                <Bio key={band.id} bio={bio} />
               ) : (
                 <div className="artist-bio-skeleton" role="status" aria-label="Loading bio">
+                  <span />
                   <span />
                   <span />
                 </div>
@@ -362,7 +386,6 @@ export function ArtistPanel({
                   className={`tag-pill ${index === 0 ? 'primary-tag' : ''}`}
                   key={`${index}-${tag}`}
                 >
-                  {index === 0 && <span className="tag-spark">✳</span>}
                   {tag}
                 </span>
               ))}
@@ -383,49 +406,30 @@ export function ArtistPanel({
               <span>SIMILAR ARTISTS</span>
             </div>
             <div className="neighbor-list" aria-busy={loading}>
-              {similar.map((band, index) => {
-                const color = familyOf(band.f).color
-                return (
-                  <button
-                    className="neighbor-row"
-                    key={band.id}
-                    onClick={() => {
-                      track('similar_clicked', band.id, { rank: index + 1 })
-                      onOpenArtist(band)
-                    }}
-                  >
-                    <span className={`neighbor-rank rank-${index + 1}`}>
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <span
-                      className="neighbor-signal"
-                      style={{ backgroundColor: `rgb(${color.join(',')})` }}
-                    />
-                    <span className="neighbor-copy">
-                      <strong>{band.name}</strong>
-                      <span>{band.g}</span>
-                    </span>
-                    <span className="neighbor-tier">
-                      {popularityTier(band.fp, familyOf(band.f).label).label}
-                    </span>
-                    <ArrowUpRight size={14} className="neighbor-arrow" />
-                  </button>
-                )
-              })}
+              {similar.map((band, index) => (
+                <ArtistRow
+                  key={band.id}
+                  band={band}
+                  detail={`${band.g} · ${popularityTier(band.fp, familyOf(band.f).label).label}`}
+                  onOpen={() => {
+                    track('similar_clicked', band.id, { rank: index + 1 })
+                    onOpenArtist(band)
+                  }}
+                />
+              ))}
             </div>
           </div>
           </>
           )}
 
           <a
-            className="lastfm-link"
+            className="musicbrainz-link"
             href={`https://musicbrainz.org/artist/${encodeURIComponent(band.id)}`}
             target="_blank"
             rel="noreferrer"
           >
-            <span className="lastfm-icon">mb</span>
-            <span>Explore on MusicBrainz</span>
-            <ExternalLink size={14} />
+            See on MusicBrainz
+            <ArrowUpRight size={12} />
           </a>
           </div>
           <MusicControlBar player={player} bandName={band.name} />
