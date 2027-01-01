@@ -1,4 +1,5 @@
-import { ArrowUpRight, Crosshair, Link as LinkIcon, Star, X } from 'lucide-react'
+import { Crosshair, Link as LinkIcon, Star, X } from 'lucide-react'
+import { ArtistRow } from './ArtistRow'
 import { familyOf, rgb } from './genres'
 import type { MapPoint } from './mapLayers'
 import { popularityTier } from './popularity'
@@ -44,33 +45,20 @@ type TastePanelProps = {
   shareNote: string | null
 }
 
-function ArtistRow({
+function PickRow({
   band,
-  index,
   detail,
   onOpen,
   onAdd,
 }: {
   band: MapPoint
-  index?: number
   detail: string
   onOpen: () => void
   onAdd?: () => void
 }) {
   return (
     <div className="taste-near-row">
-      <button className="neighbor-row" onClick={onOpen}>
-        {index !== undefined && (
-          <span className={`neighbor-rank rank-${index + 1}`}>{String(index + 1).padStart(2, '0')}</span>
-        )}
-        <span className="neighbor-signal" style={{ backgroundColor: rgb(familyOf(band.f).color) }} />
-        <span className="neighbor-copy">
-          <strong>{band.name}</strong>
-          <span>{detail}</span>
-        </span>
-        <span className="neighbor-tier">{popularityTier(band.fp, familyOf(band.f).label).label}</span>
-        <ArrowUpRight size={14} className="neighbor-arrow" />
-      </button>
+      <ArtistRow band={band} detail={detail} onOpen={onOpen} />
       {onAdd && (
         <button
           className="taste-add"
@@ -320,12 +308,11 @@ export function TastePanel({
             </button>
           </div>
           <div className="neighbor-list">
-            {nearby.map((band, index) => (
-              <ArtistRow
+            {nearby.map((band) => (
+              <PickRow
                 key={band.id}
                 band={band}
-                index={index}
-                detail={band.g}
+                detail={`${band.g} · ${popularityTier(band.fp, familyOf(band.f).label).label}`}
                 onOpen={() => onOpenArtist(band)}
                 onAdd={own ? () => onAddPick(band.id) : undefined}
               />
@@ -341,7 +328,7 @@ export function TastePanel({
             <p className="taste-hint">Similar to {own ? 'your' : 'their'} picks, from another genre.</p>
             <div className="neighbor-list">
               {stretch.map(({ band, via }) => (
-                <ArtistRow
+                <PickRow
                   key={band.id}
                   band={band}
                   detail={`${band.g} · like ${nameOf(via)}`}

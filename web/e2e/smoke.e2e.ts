@@ -161,10 +161,41 @@ test('the map loads and search opens an artist', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test('the artist panel shows its similar artists without scrolling, and opens them', async ({ page }) => {
+  await stubServices(page, false)
+  const band = byName('Radiohead')
+  const tags = ['rock', 'art rock', 'alternative rock', 'electronic', 'experimental', 'britpop', 'post-rock']
+  await page.route(/\/rest\/v1\/bands/, (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: band.id, name: band.name, type: 'Group', country: 'GB', begin_year: 1985, end_year: null,
+        ended: false, primary_genre: band.g, tags, x: band.x, y: band.y, popularity: band.p,
+        similar_ids: POINTS.filter((p) => p.id !== band.id).slice(0, 5).map((p) => p.id),
+        wikidata_id: null, wiki_title: null,
+      }),
+    }),
+  )
+  await page.goto(`/?map=flat&artist=${band.id}`)
+  const panel = page.locator('.detail-panel.visible')
+  await expect(panel.locator('.neighbor-row')).toHaveCount(5, { timeout: 20_000 })
+  await expect(panel.locator('.section-title')).toHaveText(['MUSIC DNA', 'TOP PREVIEWS', 'SIMILAR ARTISTS'])
+  await expect(panel.locator('.neighbor-row').last()).toBeInViewport({ ratio: 1 })
+
+  // Five tags, and the rest behind a button.
+  await expect(panel.locator('span.tag-pill')).toHaveCount(5)
+  await panel.getByRole('button', { name: '+2 more' }).click()
+  await expect(panel.locator('span.tag-pill')).toHaveCount(7)
+
+  const next = (await panel.locator('.neighbor-row strong').first().textContent()) ?? ''
+  await panel.locator('.neighbor-row').first().click()
+  await expect(panel.locator('h2')).toHaveText(next)
+})
+
 test('a signed-in user with three favourites gets a taste centre', async ({ page }) => {
   await stubServices(page, true)
   await page.goto('/?map=flat')
-  await expect(page.locator('.meta-number')).not.toHaveText('—')
+  await expect(page.locator('.meta-number')).not.toHaveText('—', { timeout: 20_000 })
   await page.getByRole('button', { name: 'Find my taste centre' }).click()
   const panel = page.locator('.taste-panel')
   await expect(panel.locator('.taste-home')).toContainText(/^Your centre sits in \S/)

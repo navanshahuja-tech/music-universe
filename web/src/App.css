@@ -384,8 +384,7 @@
   text-transform: capitalize;
 }
 
-.result-tier,
-.neighbor-tier {
+.result-tier {
   flex: none;
   color: #71818b;
   font-size: 9px;
@@ -677,7 +676,7 @@
   align-items: center;
   gap: 15px;
   /* Clear of the close button, which sits in the top-right corner. */
-  margin: 0 0 16px;
+  margin: 0 0 8px;
   padding-right: 28px;
 }
 
@@ -687,7 +686,7 @@
 
 .artist-copy h2 {
   overflow: hidden;
-  margin: 5px 0 8px;
+  margin: 2px 0 4px;
   color: #edf5f4;
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(19px, 2.1vw, 24px);
@@ -697,13 +696,26 @@
   white-space: nowrap;
 }
 
-.artist-genre {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+/* One line under the name: "● Progressive Metal · 🇸🇪 Sweden · Formed 1990". */
+.artist-facts {
+  margin: 0;
   color: #a8b7b9;
-  font-size: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.artist-facts > span {
+  white-space: nowrap;
+}
+
+.artist-genre {
   text-transform: capitalize;
+}
+
+.artist-genre .genre-dot {
+  display: inline-block;
+  margin-right: 7px;
+  vertical-align: 1px;
 }
 
 .genre-dot {
@@ -711,27 +723,8 @@
   height: 6px;
 }
 
-/* Under the genre: "🇬🇧 United Kingdom · Formed 1962". */
-.artist-origin {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 3px;
-  color: #8d9ca2;
-  font-size: 10px;
-}
-
-.artist-origin-flag {
-  margin-right: 5px;
-}
-
-.artist-origin-dot {
-  color: #55636c;
-}
-
 .detail-section {
-  padding: 18px 0 15px;
+  padding: 12px 0 11px;
   border-bottom: 1px solid rgba(196, 218, 226, 0.09);
 }
 
@@ -739,22 +732,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #829199;
-  font-size: 8px;
+  color: #94a3aa;
+  font-size: 11px;
   font-weight: 650;
-  letter-spacing: 0.14em;
-}
-
-.section-title > span:last-child {
-  color: #667780;
-  font-size: 7px;
+  letter-spacing: 0.08em;
 }
 
 .tag-list {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 11px;
+  margin-top: 8px;
 }
 
 .tag-pill {
@@ -767,7 +755,7 @@
   border-radius: 4px;
   color: #a8b4b8;
   background: rgba(198, 218, 225, 0.035);
-  font-size: 9px;
+  font-size: 11px;
   text-transform: capitalize;
 }
 
@@ -777,26 +765,21 @@
   background: rgba(164, 245, 217, 0.07);
 }
 
-.tag-spark {
-  color: #9aebcb;
-  font-size: 10px;
-}
-
 .neighbor-section {
-  padding: 16px 0 10px;
+  padding: 12px 0 6px;
 }
 
 .neighbor-title {
-  margin-bottom: 7px;
+  margin-bottom: 4px;
 }
 
 .neighbor-row {
   display: flex;
   width: 100%;
-  min-height: 43px;
+  min-height: 44px;
   align-items: center;
-  gap: 8px;
-  padding: 5px 4px;
+  gap: 10px;
+  padding: 3px 4px;
   border: 0;
   border-bottom: 1px solid rgba(196, 218, 226, 0.055);
   text-align: left;
@@ -810,87 +793,36 @@
   background: rgba(205, 229, 232, 0.055);
 }
 
-.neighbor-rank {
-  width: 14px;
-  color: #667780;
-  font-size: 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.neighbor-rank.rank-1 {
-  color: #a9ecd3;
-}
-
-.neighbor-signal {
-  width: 6px;
-  height: 6px;
-}
-
 .neighbor-copy {
-  gap: 2px;
+  gap: 1px;
 }
 
+/* The next artist to open is what the panel is for: as readable as the name at the top. */
 .neighbor-copy strong {
-  font-size: 10px;
+  color: #edf5f4;
+  font-size: 14px;
+  line-height: 1.25;
 }
 
 .neighbor-copy > span {
-  font-size: 8px;
+  color: #a0aeb5;
+  font-size: 12px;
+  line-height: 1.25;
 }
 
-.neighbor-arrow {
-  flex: none;
-  margin-left: 1px;
-  color: #768a8c;
-  opacity: 0;
-  transition: opacity 130ms ease;
-}
-
-.neighbor-row:hover .neighbor-arrow {
-  opacity: 1;
-}
-
-.lastfm-link {
-  display: flex;
-  min-height: 38px;
+.musicbrainz-link {
+  display: inline-flex;
+  min-height: 32px;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  padding: 0 10px;
-  border: 1px solid rgba(164, 245, 217, 0.18);
-  border-radius: 5px;
-  color: #c3ebdc;
+  gap: 3px;
+  color: #94a3aa;
+  font-size: 12px;
   text-decoration: none;
-  background: rgba(164, 245, 217, 0.05);
-  font-size: 10px;
-  transition:
-    border-color 130ms ease,
-    background 130ms ease;
 }
 
-.lastfm-link:hover {
-  border-color: rgba(164, 245, 217, 0.42);
-  background: rgba(164, 245, 217, 0.1);
-}
-
-.lastfm-link > span:nth-child(2) {
-  flex: 1;
-}
-
-.lastfm-link svg {
-  color: #89bfa9;
-}
-
-.lastfm-icon {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border-radius: 4px;
-  color: #122018;
-  background: #c7f0dd;
-  font-size: 11px;
-  font-weight: 750;
+.musicbrainz-link:hover {
+  color: var(--mint);
+  text-decoration: underline;
 }
 
 .map-credit {
@@ -1326,8 +1258,12 @@
 }
 
 .tag-more {
-  font: inherit;
+  text-transform: none;
   cursor: pointer;
+}
+
+.tag-more:hover {
+  color: var(--mint);
 }
 
 /* An open artist or taste panel (right, 365px) moves these to the middle of what is left
@@ -2238,16 +2174,15 @@
 .preview-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 10px;
+  margin-top: 4px;
 }
 
 .preview-row {
   display: flex;
-  min-height: 38px;
+  min-height: 36px;
   align-items: center;
   gap: 10px;
-  padding: 4px 6px;
+  padding: 2px 4px;
   border-radius: 6px;
 }
 
@@ -2283,19 +2218,20 @@
 .preview-copy strong,
 .preview-copy span {
   overflow: hidden;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .preview-copy strong {
   color: #e6eff1;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 
 .preview-copy span {
-  color: #6f7f89;
-  font-size: 10px;
+  color: #94a3aa;
+  font-size: 11px;
 }
 
 .preview-link {
@@ -2303,8 +2239,8 @@
   flex: none;
   align-items: center;
   gap: 3px;
-  color: #6f8a86;
-  font-size: 9px;
+  color: #94a3aa;
+  font-size: 11px;
   text-decoration: none;
 }
 
@@ -2318,13 +2254,13 @@
   flex: none;
   flex-direction: column;
   align-items: flex-end;
-  gap: 3px;
+  line-height: 1.35;
 }
 
 .preview-empty {
-  margin-top: 10px;
-  color: #6f7f89;
-  font-size: 11px;
+  margin-top: 8px;
+  color: #94a3aa;
+  font-size: 12px;
 }
 
 .preview-skeleton .skeleton-dot {
@@ -2379,7 +2315,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  margin: 14px -20px -16px;
+  margin: 0 -20px -16px;
   padding: 11px 16px 13px;
   border-top: 1px solid rgba(164, 245, 217, 0.16);
   background: rgba(11, 17, 22, 0.97);
@@ -2443,8 +2379,8 @@
   min-width: 0;
   max-width: 45%;
   overflow: hidden;
-  color: #6f8a86;
-  font-size: 10px;
+  color: #94a3aa;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2454,8 +2390,8 @@
   align-items: center;
   gap: 7px;
   margin-top: 5px;
-  color: #6f7f89;
-  font-size: 9px;
+  color: #94a3aa;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -3294,28 +3230,37 @@
 
 /* Short bio (Wikipedia or a MusicBrainz-based line) under the artist's name. */
 .artist-bio {
-  margin: 14px 0 16px;
+  margin: 12px 0 0;
+}
+
+.artist-bio-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .artist-bio-text {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
   color: #c3d0d6;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
-.artist-bio-text::after {
-  content: '';
-  display: block;
-  clear: both;
+.artist-bio-text.is-short {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .artist-bio-thumb {
-  float: right;
+  flex: none;
   width: 52px;
   height: 52px;
-  margin: 3px 0 4px 12px;
+  margin-top: 3px;
   border: 1px solid rgba(192, 215, 221, 0.12);
   border-radius: 6px;
   object-fit: cover;
@@ -3324,27 +3269,31 @@
 
 .artist-bio-source {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  margin-top: 7px;
-  color: #74858b;
-  font-size: 10px;
+  gap: 14px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.artist-bio-source button {
+  padding: 0;
+  border: 0;
+  color: var(--mint);
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .artist-bio-source a {
-  color: #8fa0a6;
-  text-decoration: none;
-}
-
-.artist-bio-source > a {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: #a4f5d9;
-  font-weight: 600;
+  color: #94a3aa;
+  text-decoration: none;
 }
 
+.artist-bio-source button:hover,
 .artist-bio-source a:hover {
   text-decoration: underline;
 }
@@ -3483,26 +3432,22 @@
 /* Artist panel tabs: Overview | Live. */
 .panel-tabs {
   display: flex;
-  gap: 4px;
-  margin: 4px 0 2px;
-  padding: 3px;
-  border: 1px solid rgba(195, 216, 225, 0.1);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
+  gap: 20px;
+  border-bottom: 1px solid rgba(195, 216, 225, 0.12);
 }
 
 .panel-tab {
   display: inline-flex;
-  flex: 1;
-  height: 30px;
+  height: 32px;
   align-items: center;
-  justify-content: center;
   gap: 6px;
+  margin-bottom: -1px;
+  padding: 0;
   border: 0;
-  border-radius: 6px;
-  color: #8d9ca2;
+  border-bottom: 2px solid transparent;
+  color: #94a3aa;
   background: transparent;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -3512,21 +3457,17 @@
 }
 
 .panel-tab.active {
-  color: #0b1015;
-  background: var(--mint);
+  border-bottom-color: var(--mint);
+  color: #edf5f4;
 }
 
 .panel-tab-badge {
   padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(164, 245, 217, 0.14);
+  background: rgba(195, 216, 225, 0.1);
   color: inherit;
-  font-size: 9px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-
-.panel-tab.active .panel-tab-badge {
-  background: rgba(11, 16, 21, 0.14);
 }
 
 /* Live tab (setlist.fm). */
@@ -3833,6 +3774,11 @@ a.live-show:hover {
     top: 28px;
   }
 
+  /* Finger-sized. */
+  .panel-tab {
+    height: 44px;
+  }
+
   /* Peek shows only the artist and the music bar; tabs and content appear when expanded. */
   .detail-panel.is-peek .panel-tabs,
   .detail-panel.is-peek .detail-scroll {
@@ -3858,11 +3804,8 @@ a.live-show:hover {
   .detail-panel.is-moving .panel-tabs,
   .detail-panel.is-peek.is-moving .panel-tabs {
     display: flex;
-    max-height: calc(var(--sheet-progress, 1) * 48px);
-    margin-top: calc(var(--sheet-progress, 1) * 4px);
-    margin-bottom: calc(var(--sheet-progress, 1) * 2px);
-    padding-block: calc(var(--sheet-progress, 1) * 3px);
-    border-width: calc(var(--sheet-progress, 1) * 1px);
+    max-height: calc(var(--sheet-progress, 1) * 45px);
+    border-bottom-width: calc(var(--sheet-progress, 1) * 1px);
     overflow: hidden;
     opacity: var(--sheet-progress, 1);
   }
